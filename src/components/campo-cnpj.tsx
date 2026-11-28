@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { buscarDadosCnpj } from "@/app/(app)/cnpj/actions";
 import type { PreenchimentoCnpj } from "@/lib/empresa/consulta-cnpj";
 import { DEFINIR_MUNICIPIO } from "@/components/campo-municipio";
 
-type Chave = Exclude<keyof PreenchimentoCnpj, "aviso">;
+type Chave = Exclude<keyof PreenchimentoCnpj, "aviso" | "tributacao">;
+
+const SELO: Record<Exclude<PreenchimentoCnpj["tributacao"], "">, { texto: string; classe: string }> = {
+  SIMPLES: { texto: "Simples Nacional", classe: "simples" },
+  MEI: { texto: "MEI (Simples)", classe: "mei" },
+  NAO_OPTANTE: { texto: "Não optante pelo Simples", classe: "nao-optante" },
+};
 
 /**
  * Campo de CPF/CNPJ que, ao completar um CNPJ, busca os dados públicos (BrasilAPI) e preenche os outros campos do
@@ -28,7 +35,9 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
   const ref = useRef<HTMLInputElement>(null);
   const preenchido = useRef<Record<string, string>>({});
   const ultimo = useRef(0);
-  const [cnpj, setCnpj] = useState("");
+  // já gravado (edição): mostra o botão de buscar, sem buscar sozinho (exceto com buscarAoAbrir)
+  const [cnpj, setCnpj] = useState(() => { const d = String(defaultValue ?? "").replace(/\D/g, ""); return d.length === 14 ? d : ""; });
+  const [selo, setSelo] = useState<{ alvo: Element; trib: PreenchimentoCnpj["tributacao"] } | null>(null);
   const [estado, setEstado] = useState<{ tipo: "carregando" | "ok" | "erro"; texto: string } | null>(null);
 
   function campo(nome: string) {
@@ -43,6 +52,8 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
     if (n !== ultimo.current) return;
     if ("erro" in r) { setEstado({ tipo: "erro", texto: `${r.erro} Você pode preencher à mão.` }); return; }
     const d = r.dados;
+    const alvo = ref.current?.form?.querySelector("[data-selo-tributacao]");
+    setSelo(alvo ? { alvo, trib: d.tributacao } : null);
     const anterior = preenchido.current;
     const agora: Record<string, string> = {};
     for (const [chave, nome] of Object.entries(campos) as [Chave, string][]) {
@@ -70,11 +81,14 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
     const sel = tipo ? campo(tipo) : null;
     if (sel && (num.length === 11 || num.length === 14)) sel.value = num.length === 14 ? "CNPJ" : "CPF";
     if (num.length === 14 && num !== cnpj) { setCnpj(num); void buscar(num, false); }
-    else if (num.length !== 14) { setCnpj(""); ++ultimo.current; setEstado(null); }
+    else if (num.length !== 14) { setCnpj(""); ++ultimo.current; setEstado(null); setSelo(null); }
   }
 
   useEffect(() => {
-    if (buscarAoAbrir && ref.current) digitar(ref.current.value);
+    if (!buscarAoAbrir || !ref.current) return;
+    const num = ref.current.value.replace(/\D/g, "");
+    if (num.length === 14) void buscar(num, false);
+    else digitar(ref.current.value);
     // só ao abrir
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -86,8 +100,16 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
       {estado && <span className={estado.tipo === "erro" ? "aviso-campo" : "suave"} role="status">
         {estado.tipo === "carregando" && <span className="giro" aria-hidden />}{estado.texto}
       </span>}
+      {selo && createPortal(
+        <span className="selo-trib-rotulo">Tributação na Receita
+          {selo.trib
+            ? <span className={`selo-trib ${SELO[selo.trib].classe}`}>{SELO[selo.trib].texto}</span>
+            : <span className="selo-trib">Não informada</span>}
+        </span>,
+        selo.alvo,
+      )}
       {cnpj && estado?.tipo !== "carregando" && (
-        <button type="button" className="link" onClick={() => void buscar(cnpj, true)}>Buscar de novo e substituir os dados</button>
+        <button type="button" className="link" onClick={() => void buscar(cnpj, true)}>{estado ? "Buscar de novo e substituir os dados" : "Buscar os dados na Receita"}</button>
       )}
     </>
   );

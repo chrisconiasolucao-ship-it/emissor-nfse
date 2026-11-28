@@ -87,7 +87,7 @@ describe("preenchimento do cadastro pelo CNPJ", () => {
 
 describe("completar o endereço que a Receita não trouxe", () => {
   const base = { razao_social: "MEI", nome_fantasia: "", email: "", telefone: "", cep: "", cod_municipio: "4302808", logradouro: "",
-    numero: "", complemento: "", bairro: "CENTRO", regime: "MEI" as const, aviso: null };
+    numero: "", complemento: "", bairro: "CENTRO", regime: "MEI" as const, tributacao: "MEI" as const, aviso: null };
   it("CEP geral da cidade (termina em 000): não consulta o CEP e avisa para preencher à mão", async () => {
     const { completarEndereco } = await import("@/lib/empresa/consulta-cnpj");
     const urls: string[] = [];
@@ -109,5 +109,15 @@ describe("completar o endereço que a Receita não trouxe", () => {
     const f = (async (u: string) => new Response(JSON.stringify(u.includes("minhareceita") ? { logradouro: "RUA A", numero: "10" } : {}), { status: 200 })) as unknown as typeof fetch;
     const p = await completarEndereco("24484359000140", { ...base, cep: "96570000" }, f);
     expect(p).toMatchObject({ logradouro: "RUA A", numero: "10", aviso: null });
+  });
+});
+
+describe("tributação do tomador pela consulta", () => {
+  it("MEI, Simples, não optante e não informado", async () => {
+    const { preenchimentoDoCnpj } = await import("@/lib/empresa/consulta-cnpj");
+    expect(preenchimentoDoCnpj({ opcao_pelo_mei: true, opcao_pelo_simples: true }).tributacao).toBe("MEI");
+    expect(preenchimentoDoCnpj({ opcao_pelo_mei: false, opcao_pelo_simples: true }).tributacao).toBe("SIMPLES");
+    expect(preenchimentoDoCnpj({ opcao_pelo_mei: false, opcao_pelo_simples: false }).tributacao).toBe("NAO_OPTANTE");
+    expect(preenchimentoDoCnpj({}).tributacao).toBe("");
   });
 });

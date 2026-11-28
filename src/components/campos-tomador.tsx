@@ -18,6 +18,8 @@ export function CamposTomador({ e, buscarAoAbrir }: { e: Linha; buscarAoAbrir?: 
       <label>Telefone<input name="telefone" defaultValue={s(e.telefone)} /></label>
       <label>CEP<input name="cep" defaultValue={s(e.cep)} /></label>
       <label>Município<CampoMunicipio name="cod_municipio" codigo={s(e.cod_municipio)} /></label>
+      {/* selo Simples/MEI/não optante, preenchido pela busca do CNPJ */}
+      <div data-selo-tributacao aria-live="polite" />
       <label className="largo">Logradouro<input name="logradouro" defaultValue={s(e.logradouro)} /></label>
       <label>Número<input name="numero" defaultValue={s(e.numero)} /></label>
       <label>Complemento<input name="complemento" defaultValue={s(e.complemento)} /></label>

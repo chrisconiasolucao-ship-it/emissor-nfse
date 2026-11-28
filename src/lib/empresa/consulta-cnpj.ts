@@ -131,6 +131,8 @@ export type PreenchimentoCnpj = {
   complemento: string;
   bairro: string;
   regime: "ME" | "EPP" | "MEI" | "";
+  /** opção pelo Simples na Receita; "" quando a consulta não informa */
+  tributacao: "MEI" | "SIMPLES" | "NAO_OPTANTE" | "";
   aviso: string | null;
 };
 
@@ -158,6 +160,7 @@ export function preenchimentoDoCnpj(d: DadosCnpj): PreenchimentoCnpj {
     complemento: limpo(d.complemento),
     bairro: limpo(d.bairro),
     regime: d.opcao_pelo_mei ? "MEI" : porte.includes("MICRO") ? "ME" : porte.includes("PEQUENO") ? "EPP" : "",
+    tributacao: d.opcao_pelo_mei ? "MEI" : d.opcao_pelo_simples === true ? "SIMPLES" : d.opcao_pelo_simples === false ? "NAO_OPTANTE" : "",
     aviso: situacao && situacao.toUpperCase() !== "ATIVA" ? `Atenção: na Receita este CNPJ está com situação ${situacao}.` : null,
   };
 }
