@@ -42,6 +42,7 @@ const tomadorSchema = z
     numero: opc(60),
     complemento: opc(),
     bairro: opc(),
+    tributacao: z.enum(["MEI", "SIMPLES", "NAO_OPTANTE", ""]).optional().transform((v) => v || null),
   })
   .refine((d) => (d.tipo_documento === "CPF" ? cpfValido(d.documento) : cnpjValido(d.documento)), { message: "CPF/CNPJ inválido", path: ["documento"] })
   .refine((d) => !d.cep || /^\d{8}$/.test(d.cep), { message: "CEP com 8 dígitos", path: ["cep"] });
@@ -50,9 +51,12 @@ export async function salvarTomador(_: Estado, form: FormData): Promise<Estado> 
   const perfil = await perfilAtual();
   const r = tomadorSchema.safeParse(Object.fromEntries(form));
   if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
-  const { id, ...d } = r.data;
-  exigir(podeEmitir(perfil, d.empresa_id));
+  const { id, tributacao, ...base } = r.data;
+  exigir(podeEmitir(perfil, base.empresa_id));
   const db = await supabaseServidor();
+  // coluna tributacao vem do SQL 0021; sem ela no banco, grava o resto (não derruba o cadastro)
+  const temColuna = (await db.from("tomador").select("tributacao").limit(1)).error == null;
+  const d = temColuna ? { ...base, tributacao } : base;
   // cadastro aberto pela Nova nota: grava e volta para a nota com o tomador escolhido
   const voltar = String(form.get("voltar") ?? "");
   if (!id && voltar.startsWith("/notas/nova?")) {

@@ -16,6 +16,7 @@ import { arquivarServico, excluirTomador, salvarServico, salvarTomador } from ".
 export type Busca = { q?: string; editar?: string; novo?: string; arquivados?: string };
 type Linha = Record<string, string | number | boolean | null>;
 const s = (v: unknown) => (v == null ? "" : String(v));
+const TRIBUTACAO: Record<string, string> = { SIMPLES: "Simples", MEI: "MEI", NAO_OPTANTE: "Não optante" };
 const ORIGEM: Record<string, string> = { manual: "cadastro", nota: "nota emitida", planilha: "planilha", xml: "XML importado", adn: "ADN" };
 
 /**
@@ -90,13 +91,14 @@ export async function TelaCadastros({ aba, p }: { aba: "tomadores" | "servicos";
         {aba === "tomadores" ? (
           <div className="tabela sem-borda">
             <table>
-              <thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>E-mail</th><th>Origem</th><th><span className="so-leitor">Ações</span></th></tr></thead>
+              <thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>Tributação</th><th>E-mail</th><th>Origem</th><th><span className="so-leitor">Ações</span></th></tr></thead>
               <tbody>
-                {linhas.length === 0 && <tr><td colSpan={5} className="suave">Nenhum tomador{termo ? " encontrado" : " ainda"}. Use “+ Novo tomador”.</td></tr>}
+                {linhas.length === 0 && <tr><td colSpan={6} className="suave">Nenhum tomador{termo ? " encontrado" : " ainda"}. Use “+ Novo tomador”.</td></tr>}
                 {linhas.map((t) => (
                   <tr key={s(t.id)}>
                     <td><Link href={url({ editar: s(t.id) })} scroll={false} className="nome-link">{s(t.nome)}</Link></td>
                     <td className="nowrap">{documento(s(t.documento))}</td>
+                    <td>{TRIBUTACAO[s(t.tributacao)] ? <span className={`etiqueta trib-${s(t.tributacao).toLowerCase()}`}>{TRIBUTACAO[s(t.tributacao)]}</span> : <span className="suave">—</span>}</td>
                     <td className="suave">{s(t.email)}</td>
                     <td><span className={`etiqueta ${s(t.origem)}`}>{ORIGEM[s(t.origem)] ?? s(t.origem)}</span></td>
                     <td className="num">
