@@ -28,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/servicos", rotulo: "Serviços" },
     { href: "/importar", rotulo: "Importar" },
     { href: "/baixar", rotulo: "Baixar em lote" },
+    { href: "/relatorios", rotulo: "Relatórios" },
   ];
   // Escritório sem empresa aberta: painel inicial e as telas do escritório. Com empresa aberta: só as telas dela,
   // a troca rápida no topo e a volta ao painel inicial (que fecha a empresa).
@@ -42,6 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           { titulo: "Escritório", itens: [
             { href: "/empresas", rotulo: "Painel inicial" },
             { href: "/empresas/gerenciar", rotulo: "Gerenciar empresas" },
+            { href: "/relatorios", rotulo: "Relatórios" },
             { href: "/avisos", rotulo: "Avisos" },
             { href: "/municipios", rotulo: "Municípios" },
           ] },
