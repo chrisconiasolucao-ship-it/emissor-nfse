@@ -187,7 +187,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
   /* ---------------------------------------------------------------- 3. ISS e retenções */
   if (chave === "iss") {
     const notas = await todas((a, b) => {
-      let q = db.from("nota").select("competencia, valor_servico, iss_retido, aliquota_iss, cod_municipio_prestacao")
+      let q = db.from("nota").select("competencia, valor_servico, iss_retido, aliquota_iss, cod_municipio_prestacao, valor_ret_inss, valor_ret_irrf, valor_ret_csll, valor_ret_pis, valor_ret_cofins")
         .eq("situacao", "autorizada").gte("competencia", ini).lte("competencia", fim).order("competencia").range(a, b);
       if (empresaId) q = q.eq("empresa_id", empresaId);
       return q;
@@ -197,27 +197,40 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
     const { data: municipios } = codigos.length ? await db.from("municipio_situacao").select("cod_ibge, nome, uf").in("cod_ibge", codigos) : { data: [] };
     const nome = new Map((municipios ?? []).map((m) => [m.cod_ibge, `${m.nome}/${m.uf}`]));
     const comRet = total(grupos.map((g) => g.comRetencao));
+    // Retenções federais (SQL 0018): soma por município e por tributo.
+    const FEDERAIS = [["valor_ret_inss", "INSS"], ["valor_ret_irrf", "IRRF"], ["valor_ret_csll", "CSLL"], ["valor_ret_pis", "PIS"], ["valor_ret_cofins", "COFINS"]] as const;
+    const federalDe = (n: Record<string, unknown>) => total(FEDERAIS.map(([k]) => (n[k] == null ? null : String(n[k]))));
+    const federalPorMunicipio = new Map<string, string>();
+    for (const n of notas) {
+      const cod = n.cod_municipio_prestacao ?? "";
+      federalPorMunicipio.set(cod, total([federalPorMunicipio.get(cod) ?? "0", federalDe(n)]));
+    }
+    const porTributo = FEDERAIS.map(([k, rot]) => [rot, total(notas.map((n) => (n[k] == null ? null : String(n[k]))))] as const);
+    const totalFederal = total(porTributo.map(([, v]) => v));
     return {
       ...base,
       relatorio: {
         titulo: "ISS e retenções",
         subtitulo: `${nomeEscopo} · competência ${periodo(f.de, f.ate)}`,
-        colunas: [{ rotulo: "Município de prestação", largura: 1.6 }, { rotulo: "Notas", tipo: "inteiro" }, { rotulo: "Receita", tipo: "valor" }, { rotulo: "ISS no DAS (sem retenção)", tipo: "valor" }, { rotulo: "Com ISS retido", tipo: "valor" }, { rotulo: "Alíquota retida" }, { rotulo: "ISS retido pelo tomador", tipo: "valor" }],
+        colunas: [{ rotulo: "Município de prestação", largura: 1.6 }, { rotulo: "Notas", tipo: "inteiro" }, { rotulo: "Receita", tipo: "valor" }, { rotulo: "ISS no DAS (sem retenção)", tipo: "valor" }, { rotulo: "Com ISS retido", tipo: "valor" }, { rotulo: "Alíquota retida" }, { rotulo: "ISS retido pelo tomador", tipo: "valor" }, { rotulo: "Retenções federais", tipo: "valor" }],
         linhas: grupos.map((g) => [
           g.codigo ? (nome.get(g.codigo) ?? `IBGE ${g.codigo}`) : "Sem município",
           g.notas, g.receita, g.semRetencao, g.comRetencao,
           g.aliquotas.length ? g.aliquotas.map((x) => `${x.replace(".", ",")}%`).join(", ") : "—",
           g.issRetido,
+          federalPorMunicipio.get(g.codigo) ?? "0.00",
         ]),
-        total: ["Total", grupos.reduce((s, g) => s + g.notas, 0), total(grupos.map((g) => g.receita)), total(grupos.map((g) => g.semRetencao)), comRet, null, total(grupos.map((g) => g.issRetido))],
+        total: ["Total", grupos.reduce((s, g) => s + g.notas, 0), total(grupos.map((g) => g.receita)), total(grupos.map((g) => g.semRetencao)), comRet, null, total(grupos.map((g) => g.issRetido)), totalFederal],
         destaques: [
           { rotulo: "Receita do período", valor: `R$ ${valorCurto(total(grupos.map((g) => g.receita)))}` },
           { rotulo: "Receita com ISS retido", valor: `R$ ${valorCurto(comRet)}`, sub: "no PGDAS-D: com retenção de ISS" },
           { rotulo: "ISS retido pelos tomadores", valor: `R$ ${valorCurto(total(grupos.map((g) => g.issRetido)))}` },
+          { rotulo: "Retenções federais", valor: `R$ ${valorCurto(totalFederal)}`, sub: "INSS, IRRF, CSLL, PIS e COFINS" },
         ],
         observacoes: [
           "Só notas autorizadas. Sem retenção, o ISS é recolhido no DAS e o valor sai no cálculo do PGDAS-D, não aqui.",
           "No PGDAS-D, informe a receita com ISS retido separada, para não pagar o ISS duas vezes.",
+          `Retenções federais no período: ${porTributo.map(([rot, v]) => `${rot} R$ ${valorCurto(v)}`).join(" · ")}.`,
         ],
         vazio: "Nenhuma nota autorizada neste período.",
       },

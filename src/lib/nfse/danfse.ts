@@ -2,6 +2,7 @@ import { XMLParser } from "fast-xml-parser";
 import { PDFDocument, type PDFFont, type PDFPage, StandardFonts, degrees, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import { lerValor } from "@/lib/money";
+import { LOGO_NFSE_PNG_BASE64 } from "./logo-nfse";
 
 /**
  * DANFSe gerado pelo próprio sistema a partir do XML autorizado, no leiaute da NT 008 SE/CGNFS-e v1.02
@@ -10,6 +11,15 @@ import { lerValor } from "@/lib/money";
  */
 export type SituacaoDanfse = "autorizada" | "cancelada" | "substituida";
 export type NomeMunicipio = (codIbge: string) => Promise<string | null> | string | null;
+/** Onde sai a logo da empresa: ao lado da logomarca da NFS-e (padrão) ou no lugar dela. */
+export type PosicaoLogo = "ao_lado" | "no_lugar";
+export type OpcoesDanfse = {
+  nomeMunicipio?: NomeMunicipio;
+  situacao?: SituacaoDanfse;
+  /** Logo da empresa (PNG ou JPEG). Sem logo, ou se a imagem não abrir, sai só a logomarca da NFS-e. */
+  logoEmpresa?: Uint8Array | null;
+  posicaoLogo?: PosicaoLogo;
+};
 
 const CM = 28.3465;
 const ALTURA_A4 = 841.89;
@@ -190,8 +200,47 @@ class Desenho {
   }
 }
 
+type Imagem = Awaited<ReturnType<PDFDocument["embedPng"]>>;
+
+/** Desenha a imagem dentro da caixa (cm a partir do topo), sem distorcer, centrada na vertical. */
+function encaixar(page: PDFPage, img: Imagem, esq: number, sup: number, largMax: number, altMax: number) {
+  const escala = Math.min((largMax * CM) / img.width, (altMax * CM) / img.height);
+  const w = img.width * escala;
+  const h = img.height * escala;
+  page.drawImage(img, { x: esq * CM, y: ALTURA_A4 - sup * CM - (altMax * CM + h) / 2, width: w, height: h });
+}
+
+/** Abre PNG ou JPEG pela assinatura do arquivo; imagem inválida vira null (o PDF sai sem ela). */
+async function abrirImagem(doc: PDFDocument, bytes: Uint8Array | null): Promise<Imagem | null> {
+  if (!bytes || bytes.length < 4) return null;
+  // cópia própria: o leitor de JPEG do pdf-lib ignora o deslocamento de Buffers que dividem memória
+  bytes = Uint8Array.from(bytes);
+  try {
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return await doc.embedPng(bytes);
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) return await doc.embedJpg(bytes);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Cabeçalho, canto esquerdo: logomarca colorida da NFS-e (NT 008 item 2.4.3; tabela 2.4.5: 4,00 x 0,85 cm em 0,49 / 0,44).
+ * Com logo da empresa: "ao_lado" põe a logo dela entre a logomarca e o título; "no_lugar" troca a logomarca pela dela.
+ */
+async function desenharLogos(doc: PDFDocument, page: PDFPage, logoEmpresa: Uint8Array | null, posicao: PosicaoLogo) {
+  const empresa = await abrirImagem(doc, logoEmpresa);
+  if (empresa && posicao === "no_lugar") {
+    encaixar(page, empresa, 0.49, 0.36, 4.6, 1.0);
+    return;
+  }
+  const nfse = await doc.embedPng(Buffer.from(LOGO_NFSE_PNG_BASE64, "base64"));
+  encaixar(page, nfse, 0.49, 0.44, 4.0, 0.85);
+  if (empresa) encaixar(page, empresa, 4.75, 0.36, 3.3, 1.0);
+}
+
 /** Gera o DANFSe (PDF) a partir do XML da NFS-e autorizada. */
-export async function gerarDanfse(xml: string, opts: { nomeMunicipio?: NomeMunicipio; situacao?: SituacaoDanfse } = {}): Promise<Buffer> {
+export async function gerarDanfse(xml: string, opts: OpcoesDanfse = {}): Promise<Buffer> {
   const nomeMun: NomeMunicipio = opts.nomeMunicipio ?? ((c) => c);
   const raiz = no(parser.parse(xml));
   const inf = no(no(raiz.NFSe).infNFSe);
@@ -223,8 +272,7 @@ export async function gerarDanfse(xml: string, opts: { nomeMunicipio?: NomeMunic
 
   // CABEÇALHO
   d.caixa(X0, 0.3, LARGURA, 1.16, true);
-  d.texto("NFS-e", 0.49, 1.15, 18, d.negrito);
-  d.texto("Nota Fiscal de Serviço eletrônica", 0.49, 1.42, 5.5, d.normal);
+  await desenharLogos(doc, page, opts.logoEmpresa ?? null, opts.posicaoLogo ?? "ao_lado");
   d.centro("DANFSe v2.0", 5.41, 10.19, 0.68, 9, d.negrito);
   d.centro("Documento Auxiliar da NFS-e", 5.41, 10.19, 1.02, 9, d.negrito);
   if (tpAmb === "2") d.centro("NFS-e SEM VALIDADE JURÍDICA", 5.41, 10.19, 1.36, 9, d.negrito, VERMELHO);
@@ -394,7 +442,11 @@ export async function gerarDanfse(xml: string, opts: { nomeMunicipio?: NomeMunic
   const vPis = txt(piscofins.vPis);
   const vCofins = txt(piscofins.vCofins);
   const vCsll = txt(tribFed.vRetCSLL);
-  const contribRetidas = tpRetPC === "1" ? [vCsll, vPis, vCofins].reduce((s, v) => s.plus(lerValor(v ?? "0")), lerValor("0")).toFixed(2) : vCsll;
+  // soma o que o tpRetPisCofins diz que foi retido (PIS, COFINS e CSLL)
+  const pisRet = ["1", "3", "4", "5", "9"].includes(tpRetPC ?? "");
+  const cofinsRet = ["1", "3", "4", "6", "7"].includes(tpRetPC ?? "");
+  const partesRet = [vCsll, pisRet ? vPis : null, cofinsRet ? vCofins : null];
+  const contribRetidas = partesRet.some((v) => v) ? partesRet.reduce((s, v) => s.plus(lerValor(v ?? "0")), lerValor("0")).toFixed(2) : null;
   d.campo("IRRF", moeda(txt(tribFed.vRetIRRF)), COL[1]!, L1);
   d.campo("Contribuição Previdenciária - Retida", moeda(txt(tribFed.vRetCP)), COL[2]!, L1);
   d.campo("Contribuições Sociais - Retidas", moeda(contribRetidas), COL[3]!, L1);
@@ -414,7 +466,16 @@ export async function gerarDanfse(xml: string, opts: { nomeMunicipio?: NomeMunic
   const gCBS = no(totCIBS.gCBS);
   d.linhaDivisoria(d.y);
   d.tituloBloco("Tributação IBS / CBS");
-  if (Object.keys(ibscbs).length) {
+  const gTribSN = no(totCIBS.gTribSN);
+  const tribDps = no(no(no(dps.IBSCBS).valores).trib);
+  if (Object.keys(gTribSN).length) {
+    // Simples Nacional (NT 009): a Sefin calcula IBS e CBS sobre a receita bruta do SN
+    const cst = [txt(tribDps.CST), txt(tribDps.cClassTrib)].filter(Boolean).join(" / ");
+    d.campo("CST / cClassTrib", cst || TRACO, COL[0]!, L1);
+    d.campo("Receita Bruta - Simples Nacional", moeda(txt(no(ibscbs.valores).vReceitaBrutaSN)), COL[1]!, L1);
+    d.campo(`IBS - Simples Nacional${txt(gTribSN.pIBSSN) ? ` (${percentual(txt(gTribSN.pIBSSN))})` : ""}`, moeda(txt(gTribSN.vIBSSN)), COL[2]!, L1);
+    d.campo(`CBS - Simples Nacional${txt(gTribSN.pCBSSN) ? ` (${percentual(txt(gTribSN.pCBSSN))})` : ""}`, moeda(txt(gTribSN.vCBSSN)), COL[3]!, L1);
+  } else if (Object.keys(ibscbs).length) {
     const vIbsCbs = no(ibscbs.valores);
     d.campo("Base de Cálculo Após Exclusões e Reduções", moeda(txt(vIbsCbs.vBC)), COL[1]!, L1);
     d.campo("Valor Total Apurado - IBS", moeda(txt(gIBS.vIBSTot)), COL[2]!, L1);
@@ -431,7 +492,11 @@ export async function gerarDanfse(xml: string, opts: { nomeMunicipio?: NomeMunic
   d.campo("Desconto Incondicionado", moeda(txt(descontos.vDescIncond)), COL[2]!, L1);
   d.campo("Desconto Condicionado", moeda(txt(descontos.vDescCond)), COL[3]!, L1);
   d.y += 0.69;
-  const totIbsCbs = txt(gIBS.vIBSTot) || txt(gCBS.vCBS) ? lerValor(txt(gIBS.vIBSTot) ?? "0").plus(lerValor(txt(gCBS.vCBS) ?? "0")).toFixed(2) : null;
+  const totIbsCbs = txt(gIBS.vIBSTot) || txt(gCBS.vCBS)
+    ? lerValor(txt(gIBS.vIBSTot) ?? "0").plus(lerValor(txt(gCBS.vCBS) ?? "0")).toFixed(2)
+    : txt(gTribSN.vIBSSN) || txt(gTribSN.vCBSSN)
+      ? lerValor(txt(gTribSN.vIBSSN) ?? "0").plus(lerValor(txt(gTribSN.vCBSSN) ?? "0")).toFixed(2)
+      : null;
   d.campo("Total das Retenções (ISSQN / Federais)", moeda(txt(valoresNfse.vTotalRet)), COL[0]!, L1);
   d.campo("Valor Líquido da NFS-e", moeda(txt(valoresNfse.vLiq)), COL[1]!, L1);
   d.campo("Total do IBS/CBS", moeda(totIbsCbs), COL[2]!, L1);

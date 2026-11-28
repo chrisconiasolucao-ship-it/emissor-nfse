@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { Estado } from "@/app/(app)/notas/actions";
 import { exigir, podeEmitir } from "@/lib/auth/permissoes";
@@ -9,6 +10,7 @@ import { guardarServico } from "@/lib/cadastros/aprender";
 import { cnpjValido, cpfValido } from "@/lib/importacao/planilha";
 import { codigoServico, documento } from "@/lib/formato";
 import { lerValor, reais } from "@/lib/money";
+import { lerPercentual } from "@/lib/nfse/retencoes";
 import { supabaseServidor } from "@/lib/supabase/server";
 
 const opc = (max = 255) => z.string().trim().max(max).optional().transform((v) => (v ? v : null));
@@ -40,6 +42,7 @@ const tomadorSchema = z
     numero: opc(60),
     complemento: opc(),
     bairro: opc(),
+    tributacao: z.enum(["MEI", "SIMPLES", "NAO_OPTANTE", ""]).optional().transform((v) => v || null),
   })
   .refine((d) => (d.tipo_documento === "CPF" ? cpfValido(d.documento) : cnpjValido(d.documento)), { message: "CPF/CNPJ inválido", path: ["documento"] })
   .refine((d) => !d.cep || /^\d{8}$/.test(d.cep), { message: "CEP com 8 dígitos", path: ["cep"] });
@@ -48,9 +51,21 @@ export async function salvarTomador(_: Estado, form: FormData): Promise<Estado> 
   const perfil = await perfilAtual();
   const r = tomadorSchema.safeParse(Object.fromEntries(form));
   if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
-  const { id, ...d } = r.data;
-  exigir(podeEmitir(perfil, d.empresa_id));
+  const { id, tributacao, ...base } = r.data;
+  exigir(podeEmitir(perfil, base.empresa_id));
   const db = await supabaseServidor();
+  // coluna tributacao vem do SQL 0021; sem ela no banco, grava o resto (não derruba o cadastro)
+  const temColuna = (await db.from("tomador").select("tributacao").limit(1)).error == null;
+  const d = temColuna ? { ...base, tributacao } : base;
+  // cadastro aberto pela Nova nota: grava e volta para a nota com o tomador escolhido
+  const voltar = String(form.get("voltar") ?? "");
+  if (!id && voltar.startsWith("/notas/nova?")) {
+    const { data: novo, error } = await db.from("tomador").insert({ ...d, origem: "manual" }).select("id").single();
+    if (error?.code === "23505") return { erro: "Já existe um tomador com este CPF/CNPJ nesta empresa. Feche a janela e procure por ele na lista." };
+    if (error || !novo) return { erro: error?.message ?? "Não foi possível cadastrar o tomador." };
+    revalidatePath("/tomadores");
+    redirect(`${voltar}&tomador=${novo.id}`);
+  }
   const q = id
     ? db.from("tomador").update(d).eq("empresa_id", d.empresa_id).eq("id", id)
     : db.from("tomador").insert({ ...d, origem: "manual" });
@@ -78,6 +93,21 @@ export async function excluirTomador(_: Estado, form: FormData): Promise<Estado>
 
 /* ---------- Serviços ---------- */
 
+const pctOpc = z
+  .string()
+  .trim()
+  .max(10)
+  .optional()
+  .refine((v) => {
+    try {
+      lerPercentual(v);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "percentual de retenção precisa ser maior que 0, menor que 100 e ter até 2 casas")
+  .transform((v) => lerPercentual(v));
+
 const servicoSchema = z
   .object({
     id: idOpc,
@@ -90,6 +120,15 @@ const servicoSchema = z
     valor_padrao: decimal("valor"),
     iss_retido: z.string().optional().transform((v) => v === "on" || v === "true"),
     aliquota_iss: decimal("alíquota"),
+    ret_inss: pctOpc,
+    ret_irrf: pctOpc,
+    ret_csll: pctOpc,
+    ret_pis: pctOpc,
+    ret_cofins: pctOpc,
+    // IBS/CBS (NT 009): vazio = automático pela correlação oficial / atividade da empresa
+    cclasstrib: z.string().trim().optional().transform((v) => v || null).refine((v) => v === null || /^\d{6}$/.test(v), "escolha a classificação na lista"),
+    cind_op: z.string().trim().optional().transform((v) => v || null).refine((v) => v === null || /^\d{6}$/.test(v), "escolha o indicador da operação na lista"),
+    cativ_sn: z.string().trim().optional().transform((v) => v || null).refine((v) => v === null || /^\d{2}$/.test(v), "escolha a atividade do Simples na lista"),
   })
   .refine((d) => !d.iss_retido || !!d.aliquota_iss, { message: "ISS retido exige alíquota", path: ["aliquota_iss"] });
 
@@ -97,10 +136,15 @@ export async function salvarServico(_: Estado, form: FormData): Promise<Estado> 
   const perfil = await perfilAtual();
   const r = servicoSchema.safeParse(Object.fromEntries(form));
   if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
-  const { id, ...d } = r.data;
+  const { id, ret_inss, ret_irrf, ret_csll, ret_pis, ret_cofins, ...d } = r.data;
   exigir(podeEmitir(perfil, d.empresa_id));
   const linha = {
     ...d,
+    pct_ret_inss: ret_inss,
+    pct_ret_irrf: ret_irrf,
+    pct_ret_csll: ret_csll,
+    pct_ret_pis: ret_pis,
+    pct_ret_cofins: ret_cofins,
     valor_padrao: d.valor_padrao ? lerValor(d.valor_padrao).toFixed(2) : null,
     aliquota_iss: d.aliquota_iss ? lerValor(d.aliquota_iss).toFixed(2) : null,
   };

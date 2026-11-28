@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CampoCnpj } from "@/components/campo-cnpj";
 import { CampoMunicipio } from "@/components/campo-municipio";
+import { CamposIbsCbsEmpresa } from "@/components/campos-ibscbs-empresa";
 import { Formulario } from "@/components/formulario";
 import { podeGerirEmpresas } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
@@ -26,7 +28,8 @@ export default async function NovaEmpresa() {
       <h2>Cadastrar à mão</h2>
       <div className="cartao">
         <Formulario acao={salvarEmpresa} className="grade" botao={<button type="submit">Cadastrar</button>}>
-          <label>CNPJ<input name="cnpj" required /></label>
+          <label>CNPJ<CampoCnpj name="cnpj" required municipio="cod_municipio"
+            campos={{ razao_social: "razao_social", nome_fantasia: "nome_fantasia", regime: "regime", cod_municipio: "cod_municipio", email: "email", telefone: "telefone" }} /></label>
           <label className="largo">Razão social<input name="razao_social" required /></label>
           <label>Nome fantasia<input name="nome_fantasia" /></label>
           <label>Regime
@@ -42,6 +45,8 @@ export default async function NovaEmpresa() {
           <label>Telefone<input name="telefone" /></label>
           <label>Série da DPS<input name="serie_dps" defaultValue="900" pattern="\d{1,5}" /></label>
           <label>Alíquota do Simples (%)<input name="aliquota_simples" inputMode="decimal" placeholder="ex.: 6,00" defaultValue="" /><span className="suave">ME/EPP: vai na nota como percentual aproximado de tributos.</span></label>
+            <label>Regime do ISS<select name="regime_iss" defaultValue="normal"><option value="normal">Normal (ISS pela alíquota, no DAS ou retido)</option><option value="sociedade_profissionais">ISS fixo · sociedade de profissionais</option></select><span className="suave">ISS fixo: a nota sai sem alíquota e sem ISS retido.</span></label>
+            <CamposIbsCbsEmpresa />
         </Formulario>
       </div>
             </>
