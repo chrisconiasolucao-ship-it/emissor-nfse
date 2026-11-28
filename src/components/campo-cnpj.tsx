@@ -35,7 +35,8 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
   const ref = useRef<HTMLInputElement>(null);
   const preenchido = useRef<Record<string, string>>({});
   const ultimo = useRef(0);
-  const [cnpj, setCnpj] = useState("");
+  // já gravado (edição): mostra o botão de buscar, sem buscar sozinho (exceto com buscarAoAbrir)
+  const [cnpj, setCnpj] = useState(() => { const d = String(defaultValue ?? "").replace(/\D/g, ""); return d.length === 14 ? d : ""; });
   const [selo, setSelo] = useState<{ alvo: Element; trib: PreenchimentoCnpj["tributacao"] } | null>(null);
   const [estado, setEstado] = useState<{ tipo: "carregando" | "ok" | "erro"; texto: string } | null>(null);
 
@@ -84,7 +85,10 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
   }
 
   useEffect(() => {
-    if (buscarAoAbrir && ref.current) digitar(ref.current.value);
+    if (!buscarAoAbrir || !ref.current) return;
+    const num = ref.current.value.replace(/\D/g, "");
+    if (num.length === 14) void buscar(num, false);
+    else digitar(ref.current.value);
     // só ao abrir
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -105,7 +109,7 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
         selo.alvo,
       )}
       {cnpj && estado?.tipo !== "carregando" && (
-        <button type="button" className="link" onClick={() => void buscar(cnpj, true)}>Buscar de novo e substituir os dados</button>
+        <button type="button" className="link" onClick={() => void buscar(cnpj, true)}>{estado ? "Buscar de novo e substituir os dados" : "Buscar os dados na Receita"}</button>
       )}
     </>
   );
