@@ -20,7 +20,7 @@ const SELO: Record<Exclude<PreenchimentoCnpj["tributacao"], "">, { texto: string
  * busca anterior), para não apagar o que o usuário digitou; o botão "Buscar de novo" substitui tudo. Se a consulta
  * falhar ou demorar, o cadastro segue à mão.
  */
-export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipio, buscarAoAbrir }: {
+export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipio, buscarAoAbrir, tributacaoInicial }: {
   name: string;
   defaultValue?: string;
   required?: boolean;
@@ -31,6 +31,8 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
   municipio?: string;
   /** já abre buscando, quando o CNPJ veio digitado de outra tela */
   buscarAoAbrir?: boolean;
+  /** tributação já gravada (edição): mostra o selo ao abrir */
+  tributacaoInicial?: string | null;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const preenchido = useRef<Record<string, string>>({});
@@ -54,6 +56,8 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
     const d = r.dados;
     const alvo = ref.current?.form?.querySelector("[data-selo-tributacao]");
     setSelo(alvo ? { alvo, trib: d.tributacao } : null);
+    const oculto = campo("tributacao");
+    if (oculto) oculto.value = d.tributacao;
     const anterior = preenchido.current;
     const agora: Record<string, string> = {};
     for (const [chave, nome] of Object.entries(campos) as [Chave, string][]) {
@@ -81,8 +85,20 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
     const sel = tipo ? campo(tipo) : null;
     if (sel && (num.length === 11 || num.length === 14)) sel.value = num.length === 14 ? "CNPJ" : "CPF";
     if (num.length === 14 && num !== cnpj) { setCnpj(num); void buscar(num, false); }
-    else if (num.length !== 14) { setCnpj(""); ++ultimo.current; setEstado(null); setSelo(null); }
+    else if (num.length !== 14) {
+      setCnpj(""); ++ultimo.current; setEstado(null); setSelo(null);
+      const oculto = campo("tributacao");
+      if (oculto) oculto.value = "";
+    }
   }
+
+  useEffect(() => {
+    const t = tributacaoInicial;
+    const alvo = ref.current?.form?.querySelector("[data-selo-tributacao]");
+    if (alvo && (t === "MEI" || t === "SIMPLES" || t === "NAO_OPTANTE")) setSelo({ alvo, trib: t });
+    // só ao abrir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!buscarAoAbrir || !ref.current) return;
