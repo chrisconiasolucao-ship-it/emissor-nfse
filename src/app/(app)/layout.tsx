@@ -85,6 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ))}
           <ItensMenu grupos={grupos} />
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
+          <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>
         </aside>
         <main>{avisoConta && <div className="msg erro" role="status">{avisoConta}</div>}{children}</main>
       </div>
