@@ -2,7 +2,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Exige sessão em tudo, menos login, convite (criar senha) e rotas dos workers (que conferem o segredo). */
+/** Exige sessão em tudo, menos login, convite (criar senha), imagens públicas (logo da tela de entrada) e rotas dos workers (que conferem o segredo). */
 export async function proxy(req: NextRequest) {
   let res = NextResponse.next({ request: req });
   const db = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", {
@@ -26,5 +26,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|convite|api/auth/login|api/worker/|n/|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!login|convite|api/auth/login|api/worker/|n/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)"],
 };
