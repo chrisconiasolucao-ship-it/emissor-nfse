@@ -3,7 +3,8 @@ import { gerarDanfse, type NomeMunicipio } from "@/lib/nfse/danfse";
 import { ErroCadastroDps, montarDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
 import { resolverIbsCbs, type EntradaIbsCbs, type IbsCbsDps, type ModoIbsCbs } from "@/lib/nfse/ibscbs";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
-import { lerNfse } from "@/lib/nfse/nfse-parser";
+import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
+import { dinheiro } from "@/lib/money";
 import { avaliarRegraMunicipio, type SituacaoMunicipio } from "@/lib/nfse/regra-municipio";
 import type { ResultadoEmissao } from "@/lib/nfse/sefin-client";
 import { assinarXml } from "@/lib/nfse/xml-signer";
@@ -21,6 +22,8 @@ export type NotaNaFila = {
   serieDps: string;
   numeroDps: bigint;
   tentativas: number;
+  /** quando a nota foi criada no sistema: NFS-e mais antiga que isso não pode ser desta nota */
+  criadaEm?: Date;
 };
 
 export type ContextoNota = {
@@ -58,6 +61,8 @@ export type Portas = {
   marcarRejeitada(n: NotaNaFila, codigo: string, motivo: string): Promise<void>;
   marcarAutorizada(n: NotaNaFila, a: { chave: string; numeroNfse: string | null; documentoId: string; danfseDocumentoId: string | null }): Promise<void>;
   pausarEmpresa(empresaId: string, motivo: string): Promise<void>;
+  /** Número da DPS já usado por outra NFS-e: dá à nota o próximo número da empresa e devolve à fila. Retorna o id novo. */
+  renumerarDps(n: NotaNaFila): Promise<string>;
   devolverParaFila(n: NotaNaFila): Promise<void>;
   registrarUsoCertificado(n: NotaNaFila, cert: CertificadoAberto): Promise<void>;
   auditar(n: NotaNaFila, acao: string, depois: Record<string, unknown>): Promise<void>;
@@ -77,7 +82,7 @@ export class SemCertificado extends Error {
 export type Resultado =
   | { nota: string; resultado: "autorizada"; chave: string; reaproveitada: boolean }
   | { nota: string; resultado: "rejeitada"; codigo: string; motivo: string }
-  | { nota: string; resultado: "nova_tentativa" | "desistiu"; detalhe: string }
+  | { nota: string; resultado: "nova_tentativa" | "desistiu" | "renumerada"; detalhe: string }
   | { nota: string; resultado: "empresa_pausada"; motivo: string }
   | { nota: string; resultado: "erro_interno"; detalhe: string };
 
@@ -143,6 +148,25 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     let chave: string | null = await sefin.consultarDps(n.idDps);
     if (chave) {
       nfseXml = await sefin.baixarNfse(chave);
+      // O número da DPS pode já ter sido usado por outro emissor (programa antigo, Emissor Nacional):
+      // a Sefin devolve a NFS-e daquela DPS, que não é esta nota. Só aproveita se for a mesma nota;
+      // senão pega o próximo número e a nota volta para a fila, sem gastar tentativa.
+      const achada = lerNfse(nfseXml);
+      const diferencas = diferencasDaNota(achada, ctx);
+      if (diferencas.length > 0) {
+        const emitida = achada.emitidaEm ? new Date(achada.emitidaEm) : null;
+        const deOutroEmissor = !!(n.criadaEm && emitida && !Number.isNaN(emitida.getTime()) && emitida < n.criadaEm);
+        if (deOutroEmissor) {
+          const novo = await p.renumerarDps(n);
+          await p.auditar(n, "dps_ja_usada", { id_dps: n.idDps, chave_encontrada: chave, numero_nfse_encontrada: achada.numeroNfse, diferencas, novo_id_dps: novo });
+          return { nota: n.id, resultado: "renumerada", detalhe: `DPS ${n.serieDps}/${n.numeroDps} já usada pela NFS-e ${achada.numeroNfse ?? chave}; a nota vai com ${novo}` };
+        }
+        // NFS-e desta DPS feita depois da nota existir, mas com outros dados: não aproveita nem emite outra
+        const motivo = `A Receita já tem a NFS-e nº ${achada.numeroNfse ?? "?"} para esta DPS, com dados diferentes (${diferencas.join(", ")}). Confira no portal da NFS-e antes de emitir de novo.`;
+        await p.auditar(n, "dps_divergente", { id_dps: n.idDps, chave_encontrada: chave, diferencas });
+        await p.marcarRejeitada(n, "DPS_DIVERGENTE", motivo);
+        return { nota: n.id, resultado: "rejeitada", codigo: "DPS_DIVERGENTE", motivo };
+      }
       reaproveitada = true;
     }
     if (!chave) {
@@ -182,6 +206,19 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     await p.reagendar(n, e.detalhe);
     return { nota: n.id, resultado: d.acao === "reagendar" ? "nova_tentativa" : "desistiu", detalhe: e.detalhe };
   }
+}
+
+/**
+ * Confere se a NFS-e que a Sefin devolveu para o id da DPS é desta nota (mesmo prestador, tomador,
+ * valor e competência). Devolve a lista do que difere; vazia = é a mesma nota.
+ */
+export function diferencasDaNota(m: ModeloNota, ctx: ContextoNota): string[] {
+  const d: string[] = [];
+  if (m.prestadorCnpj !== ctx.empresa.cnpj) d.push(`prestador ${m.prestadorCnpj ?? "?"}`);
+  if ((m.tomador?.documento ?? "") !== ctx.dados.tomador.documento) d.push(`tomador ${m.tomador?.documento ?? "?"}`);
+  if (m.valorServico !== dinheiro(ctx.dados.valores.valorServico)) d.push(`valor ${m.valorServico}`);
+  if (m.competencia !== `${ctx.competencia.slice(0, 7)}-01`) d.push(`competência ${m.competencia ?? "?"}`);
+  return d;
 }
 
 /** Uma nota por vez até a fila esvaziar ou o orçamento acabar (AT-008). */
