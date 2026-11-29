@@ -3,7 +3,7 @@ import { Marca } from "@/components/marca";
 import { ItensMenu, type GrupoMenu } from "@/components/menu-lateral";
 import { TrocarEmpresa } from "@/components/trocar-empresa";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { eEscritorio } from "@/lib/auth/permissoes";
+import { contaEmite, eDono, eEscritorio } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { documento } from "@/lib/formato";
@@ -48,11 +48,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/avisos", rotulo: "Avisos" },
             { href: "/municipios", rotulo: "Municípios" },
           ] },
+          ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }] }] : []),
         ];
   const lista = escritorio && empresa
     ? ((await (await supabaseServidor()).from("empresa").select("id, razao_social, cnpj, regime").eq("ativa", true).order("razao_social")).data ?? [])
     : [];
   const nome = perfil.nome ?? perfil.email ?? "";
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const fimCortesia = perfil.conta?.situacao === "teste" && perfil.conta.cortesiaAte ? perfil.conta.cortesiaAte : null;
+  const diasCortesia = fimCortesia ? Math.round((Date.parse(`${fimCortesia}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86_400_000) : null;
+  const avisoConta = !contaEmite(perfil, hoje)
+    ? "O seu acesso está sem emissão: você pode ver e baixar as notas, mas não emitir novas. Fale com o suporte do emissor."
+    : diasCortesia !== null && diasCortesia <= 10
+      ? `O seu período de cortesia termina em ${new Date(`${fimCortesia}T12:00:00`).toLocaleDateString("pt-BR")}.`
+      : null;
   return (
     <>
       <div className={`faixa ${producao ? "producao" : "restrita"}`}>
@@ -75,8 +84,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ))}
           <ItensMenu grupos={grupos} />
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
+          <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>
         </aside>
-        <main>{children}</main>
+        <main>{avisoConta && <div className="msg erro" role="status">{avisoConta}</div>}{children}</main>
       </div>
     </>
   );
