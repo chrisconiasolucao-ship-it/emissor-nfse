@@ -70,16 +70,26 @@ export async function cenario(tx: Tx) {
   const id = () => tx.uuid();
   const A = id();
   const B = id();
-  const u = { escritorio: id(), adminA: id(), userA: id(), userB: id() };
+  const u = { escritorio: id(), adminA: id(), userA: id(), userB: id(), escritorioOutro: id() };
+  // conta do escritório (empresas A e B) e outra conta, com a empresa C e outro escritório (0023)
+  const conta = id();
+  const contaOutra = id();
+  const C = id();
+  await tx.query("insert into conta (id, nome, situacao) values ($1, 'CONTA TESTE', 'ativa'), ($2, 'OUTRA CONTA', 'ativa')", [conta, contaOutra]);
   const cnpjA = `9${String(Date.now()).slice(-12)}1`.slice(0, 14);
   const cnpjB = `8${String(Date.now()).slice(-12)}2`.slice(0, 14);
-  await tx.query("insert into empresa (id, cnpj, razao_social, regime, cod_municipio) values ($1,$2,'EMPRESA A','ME','4301602'), ($3,$4,'EMPRESA B','EPP','4314902')", [A, cnpjA, B, cnpjB]);
+  const cnpjC = `7${String(Date.now()).slice(-12)}3`.slice(0, 14);
+  await tx.query(
+    "insert into empresa (id, cnpj, razao_social, regime, cod_municipio, conta_id) values ($1,$2,'EMPRESA A','ME','4301602',$5), ($3,$4,'EMPRESA B','EPP','4314902',$5), ($6,$7,'EMPRESA C','ME','4301602',$8)",
+    [A, cnpjA, B, cnpjB, conta, C, cnpjC, contaOutra],
+  );
   for (const [k, v] of Object.entries(u)) await tx.query("insert into auth.users (id, email) values ($1, $2)", [v, `${k}.${v.slice(0, 8)}@teste.invalid`]);
   await tx.query(
-    `insert into perfil_usuario (usuario_id, empresa_id, papel, email) values
-     ($1, null, 'escritorio_admin', 'esc@teste.invalid'), ($2, $5, 'cliente_admin', 'adminA@teste.invalid'),
-     ($3, $5, 'cliente_usuario', 'userA@teste.invalid'), ($4, $6, 'cliente_usuario', 'userB@teste.invalid')`,
-    [u.escritorio, u.adminA, u.userA, u.userB, A, B],
+    `insert into perfil_usuario (usuario_id, empresa_id, papel, email, conta_id) values
+     ($1, null, 'escritorio_admin', 'esc@teste.invalid', $7), ($2, $5, 'cliente_admin', 'adminA@teste.invalid', $7),
+     ($3, $5, 'cliente_usuario', 'userA@teste.invalid', $7), ($4, $6, 'cliente_usuario', 'userB@teste.invalid', $7),
+     ($8, null, 'escritorio_admin', 'outro@teste.invalid', $9)`,
+    [u.escritorio, u.adminA, u.userA, u.userB, A, B, conta, u.escritorioOutro, contaOutra],
   );
   const tomA = id();
   const tomB = id();
@@ -100,5 +110,5 @@ export async function cenario(tx: Tx) {
             ($7,$8,'autorizada',$9,'Serviço B',200.00,'2026-11-01','010601','4314902',$10,$11,'900',900001,$12)`,
     [A, notaA, tomA, chave(cnpjA), docA, `DPS${cnpjA}A`.slice(0, 45), B, notaB, tomB, chave(cnpjB), docB, `DPS${cnpjB}B`.slice(0, 45)],
   );
-  return { A, B, u, tomA, tomB, docA, docB, notaA, notaB, cnpjA, cnpjB };
+  return { A, B, C, conta, contaOutra, u, tomA, tomB, docA, docB, notaA, notaB, cnpjA, cnpjB };
 }
