@@ -47,13 +47,10 @@ const contaSchema = z.object({
   dias: z.coerce.number().int().min(0).max(365).default(DIAS_CORTESIA),
 });
 
-/** Conta nova do grupo fechado: cria a conta em teste (cortesia), o 1º usuário como administrador e o link de convite. */
-export async function criarConta(_: Estado, form: FormData): Promise<Estado> {
-  const perfil = await perfilAtual();
-  exigir(eDono(perfil), "Só o dono do produto cria contas.");
-  const r = contaSchema.safeParse(Object.fromEntries(form));
-  if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
-  const d = r.data;
+type DadosConta = { nome: string; tipo: "escritorio" | "empresario"; documento: string | null; responsavel: string; email: string; telefone: string | null; dias: number };
+
+/** Cria a conta em cortesia, o 1º usuário como administrador e o link para criar a senha. Desfaz tudo se falhar. */
+async function abrirConta(d: DadosConta, quem: string): Promise<{ contaId: string; link: string } | { erro: string }> {
   const admin = supabaseAdmin();
   const cortesia = d.dias > 0 ? new Date(Date.now() + d.dias * 86_400_000).toISOString().slice(0, 10) : null;
   const { data: conta, error } = await admin.from("conta")
@@ -66,15 +63,52 @@ export async function criarConta(_: Estado, form: FormData): Promise<Estado> {
     return { erro: l.erro };
   }
   // empresário também administra a própria conta: cadastra a empresa dele e os usuários
-  const p = await admin.from("perfil_usuario").insert({ usuario_id: l.usuarioId, conta_id: conta.id, empresa_id: null, papel: "escritorio_admin", nome: d.responsavel, email: d.email, criado_por: perfil.usuarioId });
+  const p = await admin.from("perfil_usuario").insert({ usuario_id: l.usuarioId, conta_id: conta.id, empresa_id: null, papel: "escritorio_admin", nome: d.responsavel, email: d.email, criado_por: quem });
   if (p.error) {
     await admin.auth.admin.deleteUser(l.usuarioId);
     await admin.from("conta").delete().eq("id", conta.id);
     return { erro: p.error.message };
   }
-  await auditar(admin, { empresaId: null, acao: "criar_conta", entidade: "conta", entidadeId: conta.id, depois: { nome: d.nome, tipo: d.tipo, email: d.email, cortesia_ate: cortesia }, quem: perfil.usuarioId });
+  await auditar(admin, { empresaId: null, acao: "criar_conta", entidade: "conta", entidadeId: conta.id, depois: { nome: d.nome, tipo: d.tipo, email: d.email, cortesia_ate: cortesia }, quem });
+  return { contaId: conta.id, link: l.link };
+}
+
+/** Conta nova criada direto pelo dono do produto. */
+export async function criarConta(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  exigir(eDono(perfil), "Só o dono do produto cria contas.");
+  const r = contaSchema.safeParse(Object.fromEntries(form));
+  if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
+  const c = await abrirConta(r.data, perfil.usuarioId);
+  if ("erro" in c) return c;
   revalidatePath("/contas");
-  return { ok: true, mensagem: `Conta criada. Envie este link para ${d.responsavel} criar a senha: ${l.link}` };
+  return { ok: true, mensagem: `Conta criada. Envie este link para ${r.data.responsavel} criar a senha: ${c.link}` };
+}
+
+/** Pedido de acesso feito na página pública: aprovar abre a conta e gera o link; recusar só marca. */
+export async function decidirPedido(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  exigir(eDono(perfil), "Só o dono do produto libera acessos.");
+  const id = z.uuid().parse(form.get("pedido_id"));
+  const aprovar = form.get("decisao") === "aprovar";
+  const dias = z.coerce.number().int().min(0).max(365).catch(DIAS_CORTESIA).parse(form.get("dias") ?? DIAS_CORTESIA);
+  const admin = supabaseAdmin();
+  const { data: p } = await admin.from("pedido_acesso").select("*").eq("id", id).eq("situacao", "pendente").maybeSingle();
+  if (!p) return { erro: "Pedido não encontrado ou já decidido." };
+  let contaId: string | null = null;
+  let link = "";
+  if (aprovar) {
+    const c = await abrirConta({ nome: p.nome_conta, tipo: p.tipo, documento: p.documento, responsavel: p.responsavel, email: p.email, telefone: p.telefone, dias }, perfil.usuarioId);
+    if ("erro" in c) return c;
+    contaId = c.contaId;
+    link = c.link;
+  }
+  await admin.from("pedido_acesso").update({ situacao: aprovar ? "aprovado" : "recusado", conta_id: contaId, decidido_em: new Date().toISOString(), decidido_por: perfil.usuarioId }).eq("id", id);
+  await auditar(admin, { empresaId: null, acao: aprovar ? "aprovar_pedido_acesso" : "recusar_pedido_acesso", entidade: "pedido_acesso", entidadeId: id, depois: { email: p.email, conta_id: contaId }, quem: perfil.usuarioId });
+  revalidatePath("/contas");
+  if (!aprovar) return { ok: true, mensagem: `Pedido de ${p.responsavel} recusado.` };
+  const zap = p.telefone ? ` WhatsApp: ${p.telefone}.` : "";
+  return { ok: true, mensagem: `Acesso liberado. Envie este link para ${p.responsavel} criar a senha (${p.email}).${zap} ${link}` };
 }
 
 /** Novo link para quem ainda não criou a senha ou esqueceu. */

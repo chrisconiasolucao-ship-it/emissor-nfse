@@ -35,6 +35,7 @@ export default function Login() {
         {erro && <div className="msg erro">{erro}</div>}
         <button type="submit" disabled={pendente}>{pendente ? "Entrando…" : "Entrar"}</button>
         <p className="suave" style={{ margin: 0 }}>Depois de 3 senhas erradas o acesso fica bloqueado por 15 minutos.</p>
+        <p className="suave" style={{ margin: 0 }}>Ainda não tem acesso? <a href="/cadastro">Pedir acesso</a></p>
       </form>
     </main>
   );

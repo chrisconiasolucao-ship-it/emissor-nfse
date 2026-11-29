@@ -4,7 +4,7 @@ import { eDono } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { documento } from "@/lib/formato";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { alterarSituacao, criarConta, novoLink } from "./actions";
+import { alterarSituacao, criarConta, decidirPedido, novoLink } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +25,11 @@ export default async function Contas() {
   const perfil = await perfilAtual();
   if (!eDono(perfil)) redirect("/painel");
   const admin = supabaseAdmin();
-  const [{ data: contas }, { data: empresas }, { data: usuarios }] = await Promise.all([
+  const [{ data: contas }, { data: empresas }, { data: usuarios }, { data: pedidos }] = await Promise.all([
     admin.from("conta").select("id, nome, tipo, documento, email, situacao, cortesia_ate, criado_em").order("criado_em"),
     admin.from("empresa").select("conta_id, ativa"),
     admin.from("perfil_usuario").select("usuario_id, conta_id, nome, email, papel, ativo").order("nome"),
+    admin.from("pedido_acesso").select("id, tipo, nome_conta, documento, responsavel, email, telefone, mensagem, criado_em").eq("situacao", "pendente").order("criado_em"),
   ]);
   const lista = (contas ?? []) as Conta[];
   const qtdEmpresas = (id: string) => (empresas ?? []).filter((e) => e.conta_id === id && e.ativa).length;
@@ -42,6 +43,31 @@ export default async function Contas() {
           <p>Cada conta é um escritório ou um empresário, e só enxerga as próprias empresas. Conta em cortesia emite até a data de fim. Suspensa entra, vê e baixa as notas, mas não emite. Encerrada não entra.</p>
         </div>
       </div>
+
+      <section className="cartao">
+        <h2>Pedidos de acesso {(pedidos ?? []).length > 0 && <span className="selo na_fila">{(pedidos ?? []).length} esperando</span>}</h2>
+        <p className="suave">Quem se cadastra na página pública <code>/cadastro</code> aparece aqui. Ao liberar, a conta é criada em cortesia e sai o link para a pessoa criar a senha.</p>
+        {(pedidos ?? []).length === 0 && <p className="suave">Nenhum pedido esperando.</p>}
+        {(pedidos ?? []).map((p) => (
+          <div key={p.id} className="cartao" style={{ marginTop: 8 }}>
+            <strong>{p.nome_conta}</strong>
+            <span className="suave"> · {p.tipo === "empresario" ? "Empresário" : "Escritório"}{p.documento ? ` · ${documento(p.documento)}` : ""} · pedido em {new Date(p.criado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
+            <p style={{ margin: "4px 0" }}>{p.responsavel} · {p.email} · {p.telefone}</p>
+            {p.mensagem && <p className="suave" style={{ margin: "4px 0" }}>“{p.mensagem}”</p>}
+            <div className="acoes">
+              <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit">Liberar acesso</button>}>
+                <input type="hidden" name="pedido_id" value={p.id} />
+                <input type="hidden" name="decisao" value="aprovar" />
+                <label>Dias de cortesia <input name="dias" type="number" min={0} max={365} defaultValue={60} style={{ width: 80 }} /></label>
+              </Formulario>
+              <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit" className="secundario">Recusar</button>}>
+                <input type="hidden" name="pedido_id" value={p.id} />
+                <input type="hidden" name="decisao" value="recusar" />
+              </Formulario>
+            </div>
+          </div>
+        ))}
+      </section>
 
       <section className="cartao">
         <h2>Liberar acesso para uma conta nova</h2>
