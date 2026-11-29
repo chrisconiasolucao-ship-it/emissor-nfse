@@ -113,6 +113,7 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
   return {
     agora: () => new Date(),
     ambiente: c.NFSE_AMBIENTE,
+    leiaute: c.NFSE_LEIAUTE,
     retryMinutos: c.RETRY_MINUTOS,
     modoIbsCbs: c.NFSE_IBSCBS_SIMPLES,
 

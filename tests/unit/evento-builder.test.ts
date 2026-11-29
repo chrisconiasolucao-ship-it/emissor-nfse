@@ -22,4 +22,17 @@ describe("pedido de cancelamento", () => {
     catch (e) { saida = (e as { stderr?: Buffer }).stderr?.toString() ?? String(e); }
     expect(saida).toBe("");
   });
+  it("na produção (leiaute 1.00 até 07/12/2026) é válido no esquema v1.00", () => {
+    const { xml } = montarPedidoCancelamento({
+      ambiente: "producao", cnpjAutor: "11222333000181", chaveAcesso: "43028082150581610001030000000000000126110000000013", codigoMotivo: "1",
+      motivo: "Erro na emissão: valor do serviço informado errado", em: new Date("2026-11-26T15:00:00Z"), versao: "1.00",
+    });
+    expect(xml).toContain('versao="1.00"');
+    const dir = mkdtempSync(join(tmpdir(), "evt-"));
+    writeFileSync(join(dir, "e.xml"), xml);
+    let saida = "";
+    try { execFileSync("xmllint", ["--noout", "--schema", resolve(__dirname, "../fixtures/xsd/pedRegEvento_v1.00.xsd"), join(dir, "e.xml")], { stdio: "pipe" }); }
+    catch (e) { saida = (e as { stderr?: Buffer }).stderr?.toString() ?? String(e); }
+    expect(saida).toBe("");
+  });
 });

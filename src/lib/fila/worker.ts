@@ -48,6 +48,8 @@ export type ClienteSefin = {
 export type Portas = {
   agora(): Date;
   ambiente: "restrita" | "producao";
+  /** leiaute da DPS; ausente = padrão do ambiente */
+  leiaute?: "1.00" | "1.01";
   retryMinutos: number[];
   /** IBS/CBS do Simples na DPS (NFSE_IBSCBS_SIMPLES); ausente = desligado */
   modoIbsCbs?: ModoIbsCbs;
@@ -127,6 +129,7 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
   const { xml, idDps } = montarDps({
     ...ctx.dados,
     ambiente: p.ambiente,
+    leiaute: p.leiaute,
     emitidaEm: p.agora(),
     serie: n.serieDps,
     numero: n.numeroDps,
