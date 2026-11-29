@@ -41,7 +41,7 @@ Feito pelo próprio escritório para a sua carteira: um único sistema onde o co
 
 ## Brand Commitments
 
-Usar a paleta do logo "CHRISCON I.A" (decisão do José, 26/11/2026): azul vivo da seta (~#1565D8, variando até ~#0B4FB3) para ações e seleção, e grafite azulado (~#1E252C a ~#2B3441) para o menu e áreas de destaque, sobre fundo claro. O símbolo do logo (seta e barras) pode aparecer no menu. Códigos exatos de cor podem vir do José depois; quando vierem, eles valem.
+Nome do produto: **Teu Emissor** (decisão do José, 29/11/2026), domínio teuemissor.com.br. Marca: símbolo de uma mão apontando para o usuário, num quadrado azul arredondado, ao lado da palavra "teuemissor" com "teu" em azul. A marca do escritório CHRISCON não aparece mais no produto. Paleta continua azul vivo (~#1565D8, até ~#0B4FB3) para ações e seleção e grafite azulado (~#1E252C a ~#2B3441) no menu e na tela de entrar. O produto vai ser liberado a um grupo e depois cobrado.
 
 ## Evidence on Hand
 

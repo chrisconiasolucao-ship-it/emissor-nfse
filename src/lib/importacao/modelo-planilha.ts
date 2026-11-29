@@ -33,7 +33,7 @@ export type ChaveColuna = (typeof COLUNAS)[number]["chave"];
 
 export async function gerarModeloPlanilha(): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "CHRISCON Emissor NFS-e";
+  wb.creator = "Teu Emissor";
   const ws = wb.addWorksheet("notas");
   ws.addRow(COLUNAS.map((c) => c.chave));
   ws.addRow(COLUNAS.map((c) => c.exemplo));

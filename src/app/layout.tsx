@@ -4,7 +4,7 @@ import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--fonte-inter", display: "swap" });
 
-export const metadata: Metadata = { title: "Emissor NFS-e · CHRISCON", description: "Emissão de NFS-e Nacional para clientes do Simples e MEI", icons: { icon: "/logo-chriscon.svg" } };
+export const metadata: Metadata = { title: "Teu Emissor", description: "Emissão de NFS-e Nacional para empresas do Simples e MEI", icons: { icon: "/marca/simbolo.svg" } };
 
 export default function RaizLayout({ children }: { children: React.ReactNode }) {
   return (

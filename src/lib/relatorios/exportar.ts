@@ -39,7 +39,7 @@ export function textoExibido(c: Celula, col: Coluna): string {
 
 export async function relatorioXlsx(r: Relatorio, rodape: Rodape): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "CHRISCON · NFS-e";
+  wb.creator = "Teu Emissor";
   wb.created = new Date();
   const ws = wb.addWorksheet(r.titulo.slice(0, 31).replace(/[\\/?*[\]:]/g, " "));
   const n = r.colunas.length;
@@ -108,7 +108,7 @@ function cortar(font: PDFFont, s: string, tamanho: number, largura: number): str
 export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${r.titulo} · ${r.subtitulo}`);
-  pdf.setCreator("CHRISCON · NFS-e");
+  pdf.setCreator("Teu Emissor");
   const normal = await pdf.embedFont(StandardFonts.Helvetica);
   const negrito = await pdf.embedFont(StandardFonts.HelveticaBold);
   // Tabela larga sai em paisagem.
@@ -157,7 +157,7 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8A
     paginas.push(page);
     y = H - M;
     page.drawRectangle({ x: M, y: y - 4, width: 4, height: 20, color: AZUL });
-    escrever(page, "CHRISCON · NFS-e", M + 10, y + 6, { font: negrito, size: 11, color: GRAFITE });
+    escrever(page, "Teu Emissor", M + 10, y + 6, { font: negrito, size: 11, color: GRAFITE });
     escrever(page, r.titulo, M + 10, y - 6, { size: 9, color: SUAVE });
     const dir = [r.subtitulo, `Gerado em ${rodape.geradoEm} por ${rodape.geradoPor}`];
     dir.forEach((t, k) => escrever(page, t, W / 2, y + 6 - k * 11, { size: 8, color: k ? SUAVE : TEXTO, largura: W / 2 - M, direita: true }));

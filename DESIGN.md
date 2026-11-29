@@ -1,11 +1,14 @@
-# Design do emissor (visual F · marca CHRISCON)
+# Design do Teu Emissor (visual F)
 
 Fonte única das decisões visuais. Os valores vivem em `src/app/globals.css` (`:root`). Direção registrada em `.impeccable/surfaces/src-app-app-layout-tsx.md`.
 
 ## Mundo
 - Modo: ferramenta de trabalho (Operate), uso no computador.
-- Casca: faixa de ambiente no topo (laranja na restrita, verde na produção), menu lateral grafite fixo com o símbolo do logo, área de trabalho clara com cartões brancos de borda fina.
+- Casca: faixa de ambiente no topo (laranja na restrita, verde na produção), menu lateral grafite fixo com a marca Teu Emissor (símbolo da mão + "teuemissor", `src/components/marca.tsx`, `public/marca/simbolo.svg`), área de trabalho clara com cartões brancos de borda fina.
 - Assinatura: nos cartões de empresa do painel, as barras do logo viram o faturamento autorizado dos últimos 6 meses, com o mês atual em azul.
+
+## Tela de entrar
+Duas colunas: painel grafite com a marca, a frase do produto e uma nota autorizada de exemplo; formulário branco à direita. Na produção restrita aparece a pílula âmbar "Produção restrita". No celular o painel encolhe e a nota de exemplo some.
 
 ## Cores (tokens)
 | Token | Valor | Uso |

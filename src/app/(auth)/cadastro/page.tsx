@@ -1,3 +1,4 @@
+import { Marca } from "@/components/marca";
 import { FormPedido } from "./form";
 
 export const metadata = { title: "Pedir acesso" };
@@ -6,6 +7,7 @@ export const metadata = { title: "Pedir acesso" };
 export default function Cadastro() {
   return (
     <main className="entrada">
+      <Marca tamanho={40} escuro />
       <FormPedido />
     </main>
   );

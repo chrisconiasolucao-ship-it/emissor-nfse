@@ -1,42 +1,30 @@
-"use client";
+import { Marca } from "@/components/marca";
+import { FormularioEntrar } from "./formulario-entrar";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+export const metadata = { title: "Entrar · Teu Emissor" };
 
 export default function Login() {
-  const router = useRouter();
-  const [erro, setErro] = useState<string | null>(null);
-  const [pendente, setPendente] = useState(false);
-
-  async function entrar(form: FormData) {
-    setPendente(true);
-    setErro(null);
-    const r = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: form.get("email"), senha: form.get("senha") }),
-    });
-    setPendente(false);
-    if (r.ok) return router.replace("/painel");
-    const j = (await r.json().catch(() => ({}))) as { erro?: string };
-    setErro(j.erro ?? "Não foi possível entrar.");
-  }
-
+  const producao = process.env.NFSE_AMBIENTE === "producao";
   return (
-    <main className="entrada">
-      <form action={entrar} className="cartao">
-        <div className="marca">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-chriscon.svg" alt="" width={44} height={44} />
-          <span><strong>CHRISCON · NFS-e</strong><small>emissor de notas</small></span>
+    <main className="entrar">
+      <section className="entrar-lado">
+        <Marca tamanho={44} escuro />
+        <div className="entrar-frase">
+          <h2>A nota de serviço da tua empresa, emitida do jeito certo.</h2>
+          <p>NFS-e no padrão nacional para empresas do Simples e MEI, com fila, novas tentativas e certificado A1 guardado cifrado.</p>
         </div>
-        <label>E-mail<input name="email" type="email" autoComplete="username" required /></label>
-        <label>Senha<input name="senha" type="password" autoComplete="current-password" required /></label>
-        {erro && <div className="msg erro">{erro}</div>}
-        <button type="submit" disabled={pendente}>{pendente ? "Entrando…" : "Entrar"}</button>
-        <p className="suave" style={{ margin: 0 }}>Depois de 3 senhas erradas o acesso fica bloqueado por 15 minutos.</p>
-        <p className="suave" style={{ margin: 0 }}>Ainda não tem acesso? <a href="/cadastro">Pedir acesso</a></p>
-      </form>
+        <div className="entrar-nota" aria-hidden="true">
+          <span className="selo autorizada">Autorizada</span>
+          <div><span>NFS-e nº</span><strong>1.284</strong></div>
+          <div><span>DPS série 900</span><span>nº 1.302</span></div>
+          <div><span>Código de tributação</span><span className="codigo">01.07.01</span></div>
+          <div><span>Valor do serviço</span><strong>R$ 2.450,00</strong></div>
+        </div>
+      </section>
+      <section className="entrar-caixa">
+        {!producao && <span className="entrar-ambiente">Produção restrita · teste, sem valor fiscal</span>}
+        <FormularioEntrar />
+      </section>
     </main>
   );
 }
