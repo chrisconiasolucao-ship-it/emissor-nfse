@@ -80,6 +80,7 @@ export function notaDaFila(l: Linha): NotaNaFila {
     serieDps: String(l.serie_dps),
     numeroDps: BigInt(String(l.numero_dps)),
     tentativas: Number.parseInt(String(l.tentativas ?? 0), 10),
+    criadaEm: l.criado_em ? new Date(String(l.criado_em)) : undefined,
   };
 }
 
@@ -238,6 +239,9 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
     },
     async pausarEmpresa(empresaId, motivo) {
       await rpc(db, "fn_pausar_empresa", { p_empresa_id: empresaId, p_motivo: motivo });
+    },
+    async renumerarDps(n) {
+      return String(await rpc(db, "fn_renumerar_dps", { p_empresa_id: n.empresaId, p_id: n.id }));
     },
     async devolverParaFila(n) {
       await rpc(db, "fn_devolver_para_fila", { p_empresa_id: n.empresaId, p_id: n.id });

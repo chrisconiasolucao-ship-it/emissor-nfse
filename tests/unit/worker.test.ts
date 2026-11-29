@@ -64,6 +64,13 @@ function montar(opts: { fila: NotaNaFila[]; sefin?: Partial<ClienteSefin>; abrir
       log.push(`pausar:${e}:${motivo}`);
     },
     devolverParaFila: async (n) => void log.push(`devolver:${n.id}`),
+    renumerarDps: async (n) => {
+      const numero = n.numeroDps + 100n;
+      const idDps = montarIdDps("4301602", "11222333000181", "900", Number(numero));
+      fila.unshift({ ...n, numeroDps: numero, idDps });
+      log.push(`renumerar:${n.id}:${numero}`);
+      return idDps;
+    },
     registrarUsoCertificado: async (n) => void log.push(`uso_cert:${n.id}`),
     auditar: async (n, acao) => void log.push(`auditar:${n.id}:${acao}`),
     registrarSubstituicao: async (n, sub) => void log.push(`substituiu:${sub.notaId}->${n.id}`),
@@ -104,6 +111,41 @@ describe("worker de emissão", () => {
     const r = await rodarFila(p, 50_000);
     expect(r[0]).toMatchObject({ resultado: "autorizada", chave: CHAVE, reaproveitada: true });
     expect(emitiu).toBe(0);
+  });
+  it("DPS já usada por outro emissor (NFS-e de outro tomador, anterior à nota): não aproveita, renumera e emite", async () => {
+    const antiga = nota(1);
+    antiga.criadaEm = new Date("2026-11-28T20:00:00Z"); // a NFS-e da fixture é de 10/11
+    const consultadas: string[] = [];
+    const emitidas: string[] = [];
+    const { p, log } = montar({
+      fila: [antiga],
+      sefin: {
+        consultarDps: async (id) => (consultadas.push(id), id === antiga.idDps ? CHAVE : null),
+        emitir: async (x) => (emitidas.push(x), { tipo: "autorizada", chaveAcesso: "4".repeat(50), nfseXml: nfse170, alertas: [] }),
+      },
+    });
+    const ctx = p.carregarContexto;
+    p.carregarContexto = async (n) => { const c = await ctx(n); return { ...c, dados: { ...c.dados, valores: { ...c.dados.valores, valorServico: "1.00" } } }; };
+    const r = await rodarFila(p, 50_000);
+    expect(r.map((x) => x.resultado)).toEqual(["renumerada", "autorizada"]);
+    expect(log).toContain("renumerar:n1:101");
+    expect(log).toContain("auditar:n1:dps_ja_usada");
+    expect(consultadas).toEqual([antiga.idDps, montarIdDps("4301602", "11222333000181", "900", 101)]);
+    expect(emitidas).toHaveLength(1);
+    expect(emitidas[0]).toContain("<nDPS>101</nDPS>");
+    expect(r[1]).toMatchObject({ reaproveitada: false });
+  });
+  it("NFS-e da DPS feita depois da nota mas com outros dados: rejeita sem emitir outra", async () => {
+    const n = nota(5, 1);
+    n.criadaEm = new Date("2026-11-01T00:00:00Z");
+    let emitiu = 0;
+    const { p, log } = montar({ fila: [n], sefin: { consultarDps: async () => CHAVE, emitir: async () => { emitiu++; throw new Error("x"); } } });
+    const ctx = p.carregarContexto;
+    p.carregarContexto = async (x) => { const c = await ctx(x); return { ...c, dados: { ...c.dados, tomador: { ...c.dados.tomador, documento: "11144477735" } } }; };
+    const r = await rodarFila(p, 50_000);
+    expect(r[0]).toMatchObject({ resultado: "rejeitada", codigo: "DPS_DIVERGENTE" });
+    expect(emitiu).toBe(0);
+    expect(log.some((l) => l.startsWith("autorizada") || l.startsWith("renumerar"))).toBe(false);
   });
   it("AT-005: falha técnica reagenda; após a 3ª desiste", async () => {
     const falha = { emitir: async () => { throw new ErroTecnicoSefin("HTTP 503"); } };
