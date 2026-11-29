@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Formulario } from "@/components/formulario";
 import { auditar } from "@/lib/auditoria/audit";
-import { eEscritorio } from "@/lib/auth/permissoes";
+import { eDono, eEscritorio } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { lerMunicipios } from "@/lib/importacao/municipios";
 import { sha256 } from "@/lib/importacao/planilha";
@@ -13,7 +13,7 @@ import type { Estado } from "../notas/actions";
 async function importarMunicipios(_: Estado, form: FormData): Promise<Estado> {
   "use server";
   const perfil = await perfilAtual();
-  if (!eEscritorio(perfil)) return { erro: "Só o escritório importa a situação dos municípios." };
+  if (!eDono(perfil)) return { erro: "Só o suporte do emissor importa a situação dos municípios." };
   const arquivo = form.get("arquivo");
   if (!(arquivo instanceof File) || arquivo.size === 0 || arquivo.size > 10 * 1024 * 1024) return { erro: "Escolha o arquivo exportado do painel (até 10 MB)." };
   const buf = Buffer.from(await arquivo.arrayBuffer());
@@ -50,11 +50,11 @@ export default async function Municipios({ searchParams }: { searchParams: Promi
     <>
       <h1>Situação dos municípios</h1>
       <p className="suave">Última importação: {ultima ? new Date(ultima.importado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "nunca"}. Importe o painel da Receita pelo menos 1 vez por mês.</p>
-      <div className="cartao">
+      {eDono(perfil) && <div className="cartao">
         <Formulario acao={importarMunicipios} className="grade" botao={<button type="submit">Importar</button>}>
           <label className="largo">Arquivo do painel (.xlsx ou .csv)<input name="arquivo" type="file" accept=".xlsx,.csv" required /></label>
         </Formulario>
-      </div>
+      </div>}
       <form method="get" className="acoes"><input name="busca" placeholder="nome ou código IBGE" defaultValue={busca} /><button type="submit">Buscar</button></form>
       <div className="tabela" style={{ marginTop: 12 }}>
         <table>

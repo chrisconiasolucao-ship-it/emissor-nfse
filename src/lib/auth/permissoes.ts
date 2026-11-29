@@ -8,7 +8,11 @@ export type Papel = "escritorio_admin" | "escritorio_operador" | "cliente_admin"
  * empresasDaConta: ids das empresas que o escritório enxerga (só as da conta dele). O servidor usa o
  * cliente admin em várias ações; esta lista impede que um escritório mexa em empresa de outra conta.
  */
-export type Perfil = { usuarioId: string; papel: Papel; empresaId: string | null; ativo: boolean; contaId: string; empresasDaConta: readonly string[] };
+export type Perfil = { usuarioId: string; papel: Papel; empresaId: string | null; ativo: boolean; contaId: string; empresasDaConta: readonly string[]; dono?: boolean;
+  conta?: { situacao: "teste" | "ativa" | "suspensa" | "encerrada"; cortesiaAte: string | null } };
+
+/** Dono do produto: gerencia as contas (assinantes). Não dá acesso às empresas das outras contas. */
+export const eDono = (p: Perfil) => p.ativo && p.dono === true;
 
 export class AcessoNegado extends Error {
   constructor(mensagem = "Você não tem permissão para esta ação.") {
@@ -46,4 +50,10 @@ export function podeCriarUsuario(p: Perfil, empresaId: string | null, papelNovo:
 
 export function exigir(condicao: boolean, mensagem?: string): void {
   if (!condicao) throw new AcessoNegado(mensagem);
+}
+
+/** Mesma regra do banco (app.conta_pode_emitir): ativa, ou cortesia dentro da data. hoje = AAAA-MM-DD em Brasília. */
+export function contaEmite(p: Perfil, hoje: string): boolean {
+  if (!p.conta) return true;
+  return p.conta.situacao === "ativa" || (p.conta.situacao === "teste" && (p.conta.cortesiaAte === null || p.conta.cortesiaAte >= hoje));
 }

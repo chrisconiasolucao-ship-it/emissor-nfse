@@ -2,6 +2,7 @@ import "server-only";
 import { timingSafeEqual } from "node:crypto";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import type { Perfil } from "./permissoes";
 
@@ -12,12 +13,15 @@ export const perfilAtual = cache(async (): Promise<Perfil & { email: string | nu
   if (!u.user) redirect("/login");
   const { data } = await db.from("perfil_usuario").select("usuario_id, papel, empresa_id, ativo, email, nome, conta_id").eq("usuario_id", u.user.id).maybeSingle();
   if (!data || !data.ativo) redirect("/login?motivo=perfil");
-  const { data: conta } = await db.from("conta").select("situacao").eq("id", data.conta_id).maybeSingle();
+  const { data: conta } = await db.from("conta").select("situacao, cortesia_ate").eq("id", data.conta_id).maybeSingle();
   if (!conta || conta.situacao === "encerrada") redirect("/login?motivo=conta");
   const escritorio = data.papel === "escritorio_admin" || data.papel === "escritorio_operador";
   // RLS já devolve só as empresas da conta (inclusive desativadas)
   const empresas = escritorio ? ((await db.from("empresa").select("id").eq("conta_id", data.conta_id)).data ?? []).map((e) => String(e.id)) : [];
+  const { data: dono } = await supabaseAdmin().from("dono_produto").select("usuario_id").eq("usuario_id", data.usuario_id).maybeSingle();
   return {
+    dono: Boolean(dono),
+    conta: { situacao: conta.situacao, cortesiaAte: conta.cortesia_ate },
     usuarioId: data.usuario_id, papel: data.papel, empresaId: data.empresa_id, ativo: data.ativo, email: data.email, nome: data.nome,
     contaId: data.conta_id, empresasDaConta: empresas,
   };
