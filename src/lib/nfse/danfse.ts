@@ -266,7 +266,7 @@ export async function gerarDanfse(xml: string, opts: OpcoesDanfse = {}): Promise
 
   const doc = await PDFDocument.create();
   doc.setTitle(`DANFSe ${txt(inf.nNFSe) ?? ""} - ${chave}`);
-  doc.setProducer("Emissor NFS-e CHRISCON");
+  doc.setProducer("Teu Emissor");
   const page = doc.addPage([LARGURA_A4, ALTURA_A4]);
   const d = new Desenho(page, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold));
 

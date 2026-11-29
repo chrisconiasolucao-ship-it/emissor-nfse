@@ -13,7 +13,7 @@ import { dataHoraBrasilia, el, esc, grupo } from "./xml";
  */
 export const NS_NFSE = "http://www.sped.fazenda.gov.br/nfse";
 export const VERSAO_DPS = "1.01";
-export const VER_APLIC = "CHRISCON-1.0";
+export const VER_APLIC = "TEUEMISSOR-1.0";
 
 export type LeiauteDps = "1.00" | "1.01";
 

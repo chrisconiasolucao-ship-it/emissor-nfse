@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Marca } from "@/components/marca";
 import { ItensMenu, type GrupoMenu } from "@/components/menu-lateral";
 import { TrocarEmpresa } from "@/components/trocar-empresa";
 import { supabaseServidor } from "@/lib/supabase/server";
@@ -60,9 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="casca">
         <aside className="menu">
           <Link href={escritorio ? "/empresas" : "/painel"} className="marca">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-chriscon.svg" alt="" width={38} height={38} />
-            <span><strong>CHRISCON · NFS-e</strong><small>emissor de notas</small></span>
+            <Marca tamanho={36} escuro />
           </Link>
           {escritorio && (empresa ? (
             <div className="aberta">
