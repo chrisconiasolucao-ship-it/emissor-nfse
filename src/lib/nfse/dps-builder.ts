@@ -15,8 +15,20 @@ export const NS_NFSE = "http://www.sped.fazenda.gov.br/nfse";
 export const VERSAO_DPS = "1.01";
 export const VER_APLIC = "CHRISCON-1.0";
 
+export type LeiauteDps = "1.00" | "1.01";
+
+/**
+ * Leiaute aceito por ambiente: a produção só recebe o leiaute da reforma (v1.01, NT 009 releases 1–3)
+ * a partir de 07/12/2026; até lá recusa finNFSe/indDest com E1235. NFSE_LEIAUTE troca sem novo deploy de código.
+ */
+export function leiautePadrao(ambiente: "restrita" | "producao"): LeiauteDps {
+  return ambiente === "producao" ? "1.00" : "1.01";
+}
+
 export type DadosDps = {
   ambiente: "restrita" | "producao";
+  /** ausente = leiautePadrao(ambiente) */
+  leiaute?: LeiauteDps;
   emitidaEm: Date;
   serie: string;
   numero: bigint | number;
@@ -95,7 +107,7 @@ export const REG_AP_TRIB_SN_ISS_FIXO = "2";
 export const CST_PIS_COFINS_SIMPLES = "00";
 
 /** Grupo tribFed (retenções federais) ou "" quando não há retenção. */
-export function tributosFederais(valorServico: string, bruto: PercentuaisRetencao | null | undefined): string {
+export function tributosFederais(valorServico: string, bruto: PercentuaisRetencao | null | undefined, leiaute: LeiauteDps = "1.01"): string {
   if (!bruto) return "";
   // "1.5" do banco vira "1.50" (o esquema pede 2 casas)
   const pct: PercentuaisRetencao = {};
@@ -112,7 +124,8 @@ export function tributosFederais(valorServico: string, bruto: PercentuaisRetenca
             (cofins ? el("pAliqCofins", pct.cofins!) : "") +
             (pis ? el("vPis", v.pis) : "") +
             (cofins ? el("vCofins", v.cofins) : "") +
-            el("tpRetPisCofins", tipoRetPisCofins(pis, cofins, csll)),
+            // v1.00 só tem 1 (retido) e 2 (não retido)
+            el("tpRetPisCofins", leiaute === "1.00" ? (pis || cofins ? "1" : "2") : tipoRetPisCofins(pis, cofins, csll)),
         )
       : "";
   const corpo =
@@ -136,6 +149,9 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     throw new ErroCadastroDps("Empresa com ISS fixo (sociedade de profissionais) não tem ISS retido pelo tomador. Desmarque o ISS retido.");
   }
   const totTrib = totalTributos(d.prestador);
+  const leiaute = d.leiaute ?? leiautePadrao(d.ambiente);
+  const v101 = leiaute === "1.01";
+  if (!v101 && d.ibscbs) throw new ErroCadastroDps("IBS/CBS na DPS só no leiaute 1.01 (produção a partir de 07/12/2026). Desligue NFSE_IBSCBS_SIMPLES ou mude NFSE_LEIAUTE.");
 
   const t = d.tomador;
   const endToma = t.endereco
@@ -178,7 +194,7 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     el("nDPS", BigInt(d.numero).toString()) +
     el("dCompet", d.competencia) +
     el("tpEmit", "1") +
-    el("finNFSe", "0") + // NFS-e regular (v1.01, reforma tributária)
+    (v101 ? el("finNFSe", "0") : "") + // NFS-e regular (só v1.01, reforma tributária)
     el("cLocEmi", d.prestador.codMunicipio) +
     subst +
     grupo(
@@ -197,22 +213,24 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
         el("fone", t.telefone ? so(t.telefone) : null) +
         el("email", t.email),
     ) +
-    el("indDest", "0") + // destinatário = o próprio tomador (v1.01)
+    (v101 ? el("indDest", "0") : "") + // destinatário = o próprio tomador (só v1.01)
     grupo(
       "serv",
       grupo("locPrest", el("cLocPrestacao", d.servico.codMunicipioPrestacao)) +
         grupo(
           "cServ",
-          el("cTribNac", d.servico.codigoTributacaoNacional) + el("cNBS", d.servico.codigoNbs) + el("cAtvSN", d.ibscbs?.cAtvSN ?? null) + el("xDescServ", d.servico.descricao),
+          v101
+            ? el("cTribNac", d.servico.codigoTributacaoNacional) + el("cNBS", d.servico.codigoNbs) + el("cAtvSN", d.ibscbs?.cAtvSN ?? null) + el("xDescServ", d.servico.descricao)
+            : el("cTribNac", d.servico.codigoTributacaoNacional) + el("xDescServ", d.servico.descricao) + el("cNBS", d.servico.codigoNbs), // v1.00: cNBS depois da descrição
         ),
     ) +
     grupo(
       "valores",
       grupo("vServPrest", el("vServ", vServ)) +
-        grupo("trib", grupo("tribMun", tribMun) + tributosFederais(vServ, d.valores.retencoes) + grupo("totTrib", totTrib)),
+        grupo("trib", grupo("tribMun", tribMun) + tributosFederais(vServ, d.valores.retencoes, leiaute) + grupo("totTrib", totTrib)),
     ) +
     grupoIbsCbs(d.ibscbs);
 
-  const xml = `<DPS xmlns="${NS_NFSE}" versao="${VERSAO_DPS}"><infDPS Id="${esc(idDps)}">${infDps}</infDPS></DPS>`;
+  const xml = `<DPS xmlns="${NS_NFSE}" versao="${leiaute}"><infDPS Id="${esc(idDps)}">${infDps}</infDPS></DPS>`;
   return { xml, idDps };
 }

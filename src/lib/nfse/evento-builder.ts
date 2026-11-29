@@ -21,13 +21,16 @@ export function montarPedidoCancelamento(a: {
   if (!/^\d{50}$/.test(a.chaveAcesso)) throw new Error("chave de acesso inválida");
   const motivo = a.motivo.trim();
   if (motivo.length < 15 || motivo.length > 255) throw new Error("motivo precisa ter de 15 a 255 caracteres");
-  const id = `PRE${a.chaveAcesso}${TIPO_CANCELAMENTO}`;
+  const v100 = a.versao === "1.00";
+  // v1.00 (produção até 07/12/2026): Id leva também o nPedRegEvento (001) e o campo vem depois de chNFSe
+  const id = v100 ? `PRE${a.chaveAcesso}${TIPO_CANCELAMENTO}001` : `PRE${a.chaveAcesso}${TIPO_CANCELAMENTO}`;
   const inf =
     el("tpAmb", a.ambiente === "producao" ? "1" : "2") +
     el("verAplic", VER_APLIC) +
     el("dhEvento", dataHoraBrasilia(a.em)) +
     el("CNPJAutor", a.cnpjAutor) +
     el("chNFSe", a.chaveAcesso) +
+    (v100 ? el("nPedRegEvento", "1") : "") +
     grupo("e101101", el("xDesc", "Cancelamento de NFS-e") + el("cMotivo", a.codigoMotivo) + el("xMotivo", motivo));
   return {
     xml: `<pedRegEvento xmlns="${NS_NFSE}" versao="${a.versao ?? VERSAO_DPS}"><infPedReg Id="${esc(id)}">${inf}</infPedReg></pedRegEvento>`,

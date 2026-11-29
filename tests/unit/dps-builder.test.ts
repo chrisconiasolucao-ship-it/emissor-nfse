@@ -8,12 +8,14 @@ import { montarIdDps } from "@/lib/nfse/dps-id";
 
 const XSD = resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd");
 
-function validarXsd(xml: string): { ok: boolean; saida: string } {
+const XSD_100 = resolve(__dirname, "../fixtures/xsd/DPS_v1.00.xsd");
+
+function validarXsd(xml: string, xsd = XSD): { ok: boolean; saida: string } {
   const dir = mkdtempSync(join(tmpdir(), "dps-"));
   const arq = join(dir, "dps.xml");
   writeFileSync(arq, xml);
   try {
-    const saida = execFileSync("xmllint", ["--noout", "--schema", XSD, arq], { stdio: "pipe" }).toString();
+    const saida = execFileSync("xmllint", ["--noout", "--schema", xsd, arq], { stdio: "pipe" }).toString();
     return { ok: true, saida };
   } catch (e) {
     const err = e as { stderr?: Buffer };
@@ -44,6 +46,30 @@ describe("dps-id", () => {
     const id = montarIdDps("4301602", "11222333000181", "900", 63);
     expect(id).toBe("DPS4301602211222333000181" + "00900" + "000000000000063");
     expect(id).toHaveLength(45);
+  });
+});
+
+describe("leiaute da produção (1.00 até 07/12/2026)", () => {
+  it("produção sai no leiaute 1.00, sem finNFSe nem indDest, válida no XSD v1.00 (E1235 na 1ª nota real)", () => {
+    const { xml } = montarDps({ ...base, ambiente: "producao" });
+    expect(xml).toContain('versao="1.00"');
+    expect(xml).toContain("<tpAmb>1</tpAmb>");
+    expect(xml).not.toContain("finNFSe");
+    expect(xml).not.toContain("indDest");
+    const v = validarXsd(xml, XSD_100);
+    expect(v.saida).not.toMatch(/fails to validate/);
+    expect(v.ok).toBe(true);
+  });
+  it("com retenções e ISS retido também valida no v1.00", () => {
+    const { xml } = montarDps({ ...base, ambiente: "producao", valores: { valorServico: "1000.00", issRetido: true, aliquotaIss: "2", retencoes: { inss: "11", irrf: "1.5", csll: "1", pis: "0.65", cofins: "3" } } });
+    const v = validarXsd(xml, XSD_100);
+    expect(v.saida).not.toMatch(/fails to validate/);
+  });
+  it("restrita continua 1.01; NFSE_LEIAUTE força o 1.01 na produção", () => {
+    expect(montarDps(base).xml).toContain("<finNFSe>0</finNFSe>");
+    const forcado = montarDps({ ...base, ambiente: "producao", leiaute: "1.01" }).xml;
+    expect(forcado).toContain('versao="1.01"');
+    expect(validarXsd(forcado).ok).toBe(true);
   });
 });
 
