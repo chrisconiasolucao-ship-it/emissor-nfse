@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auditar, ipDe, logSeguranca } from "@/lib/auditoria/audit";
-import { exigir, podeCriarUsuario, podeGerirCertificado, podeGerirEmpresas, type Papel } from "@/lib/auth/permissoes";
+import { exigir, podeCriarUsuario, podeGerirCertificado, podeGerirEmpresa, podeGerirEmpresas, type Papel } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { config } from "@/lib/config";
 import { COOKIE_EMPRESA } from "@/lib/empresa-atual";
@@ -53,6 +53,7 @@ export async function salvarEmpresa(_: Estado, form: FormData): Promise<Estado> 
   const { id, ...campos } = r.data;
   const db = await supabaseServidor();
   if (id) {
+    exigir(podeGerirEmpresa(perfil, id));
     const { error } = await db.from("empresa").update(campos).eq("id", id);
     if (error) return { erro: error.message };
     revalidatePath(`/empresas/${id}`);
@@ -120,8 +121,8 @@ async function guardarCertificado(empresaId: string, pfx: Buffer, senha: string,
 /** Logo da empresa para o PDF da nota (DANFSe): PNG ou JPEG até 500 KB, guardada no Storage pelo servidor. */
 export async function enviarLogo(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
-  exigir(podeGerirEmpresas(perfil), "Só o escritório muda a logo da empresa.");
   const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeGerirEmpresa(perfil, empresaId), "Só o escritório muda a logo da empresa.");
   const arquivo = form.get("arquivo");
   if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: "Escolha a imagem da logo (PNG ou JPG)." };
   if (arquivo.size > LOGO_TAMANHO_MAX) return { erro: "A imagem passa de 500 KB. Diminua o tamanho dela e envie de novo." };
@@ -142,8 +143,8 @@ export async function enviarLogo(_: Estado, form: FormData): Promise<Estado> {
 /** Tira a logo da empresa: o PDF volta a sair só com a logomarca da NFS-e. */
 export async function removerLogo(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
-  exigir(podeGerirEmpresas(perfil), "Só o escritório muda a logo da empresa.");
   const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeGerirEmpresa(perfil, empresaId), "Só o escritório muda a logo da empresa.");
   const { error } = await supabaseAdmin().from("empresa").update({ logo_path: null }).eq("id", empresaId);
   if (error) return { erro: error.message };
   revalidatePath(`/empresas/${empresaId}`);
@@ -153,8 +154,8 @@ export async function removerLogo(_: Estado, form: FormData): Promise<Estado> {
 /** Envio do pfx (AT-011, AT-013): abre com a senha, confere validade e CNPJ, guarda cifrado. */
 export async function enviarCertificado(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
-  exigir(podeGerirCertificado(perfil), "Só o escritório envia certificado.");
   const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeGerirCertificado(perfil) && podeGerirEmpresa(perfil, empresaId), "Só o escritório envia certificado.");
   const lido = await lerPfx(form);
   if ("erro" in lido) return lido;
   const aberto = abrirValido(lido.pfx, lido.senha);
@@ -240,7 +241,7 @@ export async function criarUsuario(_: Estado, form: FormData): Promise<Estado> {
   const senhaInicial = randomBytes(12).toString("base64url");
   const { data: u, error } = await admin.auth.admin.createUser({ email: d.email, password: senhaInicial, email_confirm: true, user_metadata: { nome: d.nome } });
   if (error || !u.user) return { erro: error?.message ?? "não criou o usuário" };
-  const p = await admin.from("perfil_usuario").insert({ usuario_id: u.user.id, empresa_id: empresaId, papel: d.papel, nome: d.nome, email: d.email });
+  const p = await admin.from("perfil_usuario").insert({ usuario_id: u.user.id, conta_id: perfil.contaId, empresa_id: empresaId, papel: d.papel, nome: d.nome, email: d.email });
   if (p.error) {
     await admin.auth.admin.deleteUser(u.user.id);
     return { erro: p.error.message };
@@ -252,8 +253,8 @@ export async function criarUsuario(_: Estado, form: FormData): Promise<Estado> {
 
 export async function retomarEmpresa(form: FormData): Promise<void> {
   const perfil = await perfilAtual();
-  exigir(podeGerirEmpresas(perfil));
   const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeGerirEmpresa(perfil, empresaId));
   await supabaseAdmin().rpc("fn_retomar_empresa", { p_empresa_id: empresaId, p_quem: perfil.usuarioId });
   revalidatePath(`/empresas/${empresaId}`);
 }
@@ -264,8 +265,8 @@ export async function retomarEmpresa(form: FormData): Promise<void> {
  */
 export async function alterarAtivaEmpresa(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
-  exigir(podeGerirEmpresas(perfil), "Só o escritório desativa empresa.");
   const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeGerirEmpresa(perfil, empresaId), "Só o escritório desativa empresa.");
   const ativa = form.get("ativa") === "true";
   const db = await supabaseServidor();
   const { error } = await db.from("empresa").update({ ativa }).eq("id", empresaId);
@@ -282,8 +283,8 @@ export async function alterarAtivaEmpresa(_: Estado, form: FormData): Promise<Es
  */
 export async function excluirEmpresa(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
-  exigir(podeGerirEmpresas(perfil), "Só o escritório exclui empresa.");
   const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeGerirEmpresa(perfil, empresaId), "Só o escritório exclui empresa.");
   const admin = supabaseAdmin();
   const { data: emp } = await admin.from("empresa").select("id, cnpj, razao_social").eq("id", empresaId).maybeSingle();
   if (!emp) return { erro: "Empresa não encontrada." };
