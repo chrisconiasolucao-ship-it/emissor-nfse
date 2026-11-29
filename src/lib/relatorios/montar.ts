@@ -5,6 +5,7 @@ import type { EmpresaAtual } from "@/lib/empresa-atual";
 import { codigoServico, documento } from "@/lib/formato";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { lerValor, somar } from "@/lib/money";
+import { semDuplicadas } from "@/lib/notas/importadas";
 import type { supabaseServidor } from "@/lib/supabase/server";
 import {
   AVISO_LIMITE, COMPETENCIA, LIMITE_ANUAL, dataBR, faturamentoMensal, intervalo, issPorMunicipio, issRetido,
@@ -27,7 +28,7 @@ export type Montado = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROTULO: Record<string, string> = { rascunho: "Rascunho", na_fila: "Na fila", enviando: "Enviando", autorizada: "Autorizada", rejeitada: "Rejeitada", cancelada: "Cancelada", substituida: "Substituída" };
-export const SITUACOES: [string, string][] = [["", "Emitidas (autorizadas, canceladas e substituídas)"], ["autorizada", "Só autorizadas"], ["cancelada", "Só canceladas"], ["substituida", "Só substituídas"], ["rejeitada", "Só rejeitadas"], ["na_fila", "Na fila"]];
+export const SITUACOES: [string, string][] = [["", "Todas (autorizadas, importadas, canceladas e substituídas)"], ["autorizada", "Autorizadas e importadas"], ["importada", "Só importadas (ADN/XML)"], ["cancelada", "Só canceladas"], ["substituida", "Só substituídas"], ["rejeitada", "Só rejeitadas"], ["na_fila", "Na fila"]];
 export const TIPOS_OCORRENCIA: [string, string][] = [["", "Todas"], ["cancelada", "Canceladas"], ["substituida", "Substituídas"], ["rejeitada", "Rejeitadas"]];
 
 /** PostgREST devolve no máximo 1000 linhas por vez: lê em páginas até acabar (limite de segurança 50 mil). */
@@ -88,6 +89,29 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
   const ini = `${f.de}-01`;
   const fim = `${f.ate}-01`;
 
+  /**
+   * NFS-e prestadas que vieram do ADN ou de XML enviado (documento xml_origem, papel prestada): também são
+   * faturamento da empresa. Sai a que já existe como nota deste sistema (mesma empresa e número), como no painel.
+   */
+  type Importada = { id: string; empresa_id: string; numero_nfse: string | null; competencia: string | null; valor: number | string | null; outra_parte: string | null; outra_parte_documento: string | null; criado_em: string; empresa: unknown };
+  const importadasPrestadas = async (de: string, ateInclusive: string): Promise<Importada[]> => {
+    const [docs, numeros] = await Promise.all([
+      todas<Importada>((a, b) => {
+        let q = db.from("documento").select("id, empresa_id, numero_nfse, competencia, valor, outra_parte, outra_parte_documento, criado_em, empresa:empresa_id(razao_social)")
+          .eq("tipo", "xml_origem").eq("papel", "prestada").gte("competencia", de).lt("competencia", `${somarMeses(ateInclusive.slice(0, 7), 1)}-01`)
+          .order("competencia").order("criado_em").range(a, b);
+        if (empresaId) q = q.eq("empresa_id", empresaId);
+        return q;
+      }),
+      todas<{ empresa_id: string; numero_nfse: string | null }>((a, b) => {
+        let q = db.from("nota").select("empresa_id, numero_nfse").not("numero_nfse", "is", null).order("empresa_id").range(a, b);
+        if (empresaId) q = q.eq("empresa_id", empresaId);
+        return q;
+      }),
+    ]);
+    return semDuplicadas(docs, numeros);
+  };
+
   /* ---------------------------------------------------------------- 1. Notas emitidas */
   if (chave === "notas") {
     const situacoes = f.situacao && ROTULO[f.situacao] ? [f.situacao] : ["autorizada", "cancelada", "substituida"];
@@ -101,8 +125,12 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
       if (f.servico && UUID.test(f.servico)) q = q.eq("servico_id", f.servico);
       return q;
     });
-    const autorizadas = notas.filter((n) => n.situacao === "autorizada");
-    const linhas: Celula[][] = notas.map((n) => {
+    // importadas entram junto das autorizadas, salvo quando o filtro é de tomador, serviço ou outra situação
+    const comImportadas = (!f.situacao || f.situacao === "autorizada" || f.situacao === "importada") && !f.tomador && !f.servico;
+    const importadas = comImportadas ? await importadasPrestadas(ini, fim) : [];
+    const soImportadas = f.situacao === "importada";
+    const autorizadas = soImportadas ? [] : notas.filter((n) => n.situacao === "autorizada");
+    const linhas: Celula[][] = (soImportadas ? [] : notas).map((n) => {
       const t = um<{ nome: string; documento: string }>(n.tomador);
       return [
         { texto: numeroNota(n), href: `/notas/${n.id}` },
@@ -117,6 +145,15 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         { selo: n.situacao, texto: ROTULO[n.situacao] ?? n.situacao },
       ];
     });
+    for (const d of importadas) {
+      linhas.push([
+        d.numero_nfse ?? "—", "—", mesAno(d.competencia),
+        ...(varias ? [um<{ razao_social: string }>(d.empresa)?.razao_social ?? "—"] : []),
+        d.outra_parte ?? "—", documento(d.outra_parte_documento), "—",
+        d.valor == null ? null : String(d.valor), null,
+        { selo: "autorizada", texto: "Importada (ADN/XML)" },
+      ]);
+    }
     const colunas = [
       { rotulo: "Nº NFS-e" }, { rotulo: "Emissão" }, { rotulo: "Compet." },
       ...(varias ? [{ rotulo: "Empresa", largura: 1.4 }] : []),
@@ -124,7 +161,8 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
       { rotulo: "Valor", tipo: "valor" as const }, { rotulo: "ISS retido", tipo: "valor" as const }, { rotulo: "Situação", tipo: "selo" as const },
     ];
     const vazios = colunas.length - 6;
-    const totalValor = total(autorizadas.map((n) => n.valor_servico));
+    const totalValor = total([...autorizadas.map((n) => n.valor_servico), ...importadas.map((d) => d.valor)]);
+    const qtdTotal = autorizadas.length + importadas.length;
     return {
       ...base,
       relatorio: {
@@ -132,13 +170,16 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         subtitulo: `${nomeEscopo} · competência ${periodo(f.de, f.ate)}`,
         colunas,
         linhas,
-        total: [`Total das autorizadas (${autorizadas.length} ${autorizadas.length === 1 ? "nota" : "notas"})`, ...Array<Celula>(vazios).fill(null), totalValor, total(autorizadas.map(issRetido)), null],
+        total: [`Total autorizadas e importadas (${qtdTotal} ${qtdTotal === 1 ? "nota" : "notas"})`, ...Array<Celula>(vazios).fill(null), totalValor, total(autorizadas.map(issRetido)), null],
         destaques: [
-          { rotulo: "Notas autorizadas", valor: String(autorizadas.length) },
+          { rotulo: "Notas autorizadas", valor: String(autorizadas.length), sub: importadas.length ? `+ ${importadas.length} importada${importadas.length > 1 ? "s" : ""} do ADN ou XML` : undefined },
           { rotulo: "Valor autorizado", valor: `R$ ${valorCurto(totalValor)}` },
           { rotulo: "Canceladas ou substituídas", valor: String(notas.filter((n) => n.situacao === "cancelada" || n.situacao === "substituida").length) },
         ],
-        observacoes: ["Canceladas e substituídas aparecem na lista mas não entram no total."],
+        observacoes: [
+          "Canceladas e substituídas aparecem na lista mas não entram no total.",
+          "Importadas são NFS-e prestadas trazidas do ADN ou de XML (emitidas fora deste sistema); entram no total, sem repetir as que já são notas daqui.",
+        ],
         vazio: "Nenhuma nota neste período com estes filtros.",
       },
     };
@@ -153,7 +194,8 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
       if (empresaId) q = q.eq("empresa_id", empresaId);
       return q;
     });
-    const meses = faturamentoMensal(notas, f.ano);
+    const importadas = await importadasPrestadas(`${Number(f.ano) - 1}-01-01`, `${f.ano}-12-01`);
+    const meses = faturamentoMensal([...notas, ...importadas.map((d) => ({ competencia: d.competencia, valor_servico: d.valor }))], f.ano);
     const doAno = meses.at(-1)!.acumuladoAno;
     const corrente = f.ano === hoje.slice(0, 4);
     const decorridos = corrente ? Number(hoje.slice(5, 7)) : 12;
@@ -166,7 +208,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
       { rotulo: "Média mensal", valor: `R$ ${valorCurto(media)}`, sub: corrente ? `${decorridos} ${decorridos === 1 ? "mês" : "meses"} do ano` : undefined },
       { rotulo: "Notas autorizadas", valor: String(meses.reduce((s, m) => s + m.notas, 0)) },
     ];
-    const observacoes = ["Soma só notas autorizadas emitidas por este sistema, pela competência. Canceladas e substituídas não entram.", "RBT12: receita dos 12 meses anteriores ao mês, como no PGDAS-D."];
+    const observacoes = ["Soma as notas autorizadas deste sistema e as prestadas importadas do ADN ou de XML (sem repetir), pela competência. Canceladas e substituídas não entram.", "RBT12: receita dos 12 meses anteriores ao mês, como no PGDAS-D."];
     if (pct != null && pct >= AVISO_LIMITE * 100) observacoes.unshift(`Atenção: o faturamento do ano já está em ${pct.toLocaleString("pt-BR")}% do limite do ${empresa!.regime}.`);
     return {
       ...base,
@@ -230,6 +272,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         observacoes: [
           "Só notas autorizadas. Sem retenção, o ISS é recolhido no DAS e o valor sai no cálculo do PGDAS-D, não aqui.",
           "No PGDAS-D, informe a receita com ISS retido separada, para não pagar o ISS duas vezes.",
+          "Notas importadas do ADN ou de XML ainda não entram aqui (o resumo guardado delas não traz município nem retenções).",
           `Retenções federais no período: ${porTributo.map(([rot, v]) => `${rot} R$ ${valorCurto(v)}`).join(" · ")}.`,
         ],
         vazio: "Nenhuma nota autorizada neste período.",
@@ -331,12 +374,14 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
   if (!escritorio) throw new Error("O resumo da carteira é só para o escritório.");
   const c = f.competencia;
   const doRegime = empresas.filter((e) => !f.regime || e.regime === f.regime);
-  const [notas, pendentes, certs] = await Promise.all([
+  const [emitidas, importadasCarteira, pendentes, certs] = await Promise.all([
     todas((a, b) => db.from("nota").select("empresa_id, competencia, valor_servico").eq("situacao", "autorizada")
       .gte("competencia", `${somarMeses(c, -12)}-01`).lte("competencia", `${c}-01`).order("empresa_id").range(a, b)),
+    importadasPrestadas(`${somarMeses(c, -12)}-01`, `${c}-01`),
     todas((a, b) => db.from("nota").select("empresa_id, situacao").in("situacao", ["rejeitada", "na_fila", "enviando"]).order("empresa_id").range(a, b)),
     db.from("certificado").select("empresa_id, valido_ate").eq("ativo", true),
   ]);
+  const notas = [...emitidas, ...importadasCarteira.map((d) => ({ empresa_id: d.empresa_id, competencia: d.competencia, valor_servico: d.valor }))];
   const anoIni = `${c.slice(0, 4)}-01`;
   const certDe = new Map((certs.data ?? []).map((x) => [x.empresa_id, x.valido_ate as string]));
   const linhas: Celula[][] = [];
@@ -388,7 +433,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         { rotulo: `Faturado em ${mesLongo(c)}`, valor: `R$ ${valorCurto(somaMes.length ? somar(...somaMes) : "0.00")}` },
         { rotulo: "Precisam de atenção", valor: String(atencao), sub: "rejeitadas, fila, limite ou certificado" },
       ],
-      observacoes: ["Faturamento só de notas autorizadas emitidas por este sistema. RBT12: 12 meses anteriores à competência.", "Rejeitadas e notas na fila contam em qualquer competência."],
+      observacoes: ["Faturamento: notas autorizadas deste sistema mais as prestadas importadas do ADN ou de XML, sem repetir. RBT12: 12 meses anteriores à competência.", "Rejeitadas e notas na fila contam em qualquer competência."],
       vazio: "Nenhuma empresa ativa com estes filtros.",
     },
   };
