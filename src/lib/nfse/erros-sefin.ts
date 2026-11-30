@@ -8,7 +8,7 @@ export type ErroSefin = { codigo: string; descricao: string; complemento?: strin
 export type Classificacao = { tipo: "tecnico" | "dado"; codigo: string; mensagem: string };
 
 const ORIENTACAO: Record<string, string> = {
-  E0008: "Já existe nota para esta DPS (número repetido).",
+  E0008: "A hora da nota ficou à frente do relógio da Receita; o sistema tenta de novo sozinho.",
   E0014: "A DPS informada já foi utilizada.",
 };
 

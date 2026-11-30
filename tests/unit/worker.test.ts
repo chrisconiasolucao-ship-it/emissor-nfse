@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { abrirPfx, CertificadoVencido, SenhaCertificadoInvalida } from "@/lib/crypto/pfx";
 import { montarIdDps } from "@/lib/nfse/dps-id";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
-import { rodarFila, type ClienteSefin, type NotaNaFila, type Portas } from "@/lib/fila/worker";
+import { horaDeEmissao, rodarFila, type ClienteSefin, type NotaNaFila, type Portas } from "@/lib/fila/worker";
 
 const pfx = readFileSync(resolve(__dirname, "../fixtures/cert-teste.pfx"));
 const aberto = abrirPfx(pfx, "senha-de-teste");
@@ -167,6 +167,19 @@ describe("worker de emissão", () => {
     expect(log).toContain("renumerar:n1:101");
     expect(log.some((l) => l.startsWith("rejeitada"))).toBe(false);
     expect(emitidas[1]).toContain("<nDPS>101</nDPS>");
+  });
+  it("E0008 (hora da DPS à frente da Receita): não rejeita, tenta de novo como falha técnica", async () => {
+    const { p, log } = montar({ fila: [nota(1, 0)], sefin: { consultarDps: async () => null, emitir: async () => ({ tipo: "rejeitada", codigo: "E0008", mensagem: "data de emissão posterior ao processamento" }) } });
+    const r = await rodarFila(p, 50_000);
+    expect(r[0]).toMatchObject({ resultado: "nova_tentativa" });
+    expect(log.some((l) => l.startsWith("rejeitada"))).toBe(false);
+    expect(log.some((l) => l.startsWith("reagendar:n1:E0008"))).toBe(true);
+  });
+  it("dhEmi sai com 2 minutos de folga, mas nunca antes do início da competência", () => {
+    const agora = new Date("2026-11-30T20:56:00Z");
+    expect(horaDeEmissao(agora, "2026-11-01").toISOString()).toBe("2026-11-30T20:54:00.000Z");
+    // 1º de dezembro, 00:01 em Brasília, competência 12/2026: não volta para novembro
+    expect(horaDeEmissao(new Date("2026-12-01T03:01:00Z"), "2026-12-01").toISOString()).toBe("2026-12-01T03:00:00.000Z");
   });
   it("AT-005: falha técnica reagenda; após a 3ª desiste", async () => {
     const falha = { emitir: async () => { throw new ErroTecnicoSefin("HTTP 503"); } };

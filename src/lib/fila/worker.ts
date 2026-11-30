@@ -131,7 +131,7 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     ...ctx.dados,
     ambiente: p.ambiente,
     leiaute: p.leiaute,
-    emitidaEm: p.agora(),
+    emitidaEm: horaDeEmissao(p.agora(), ctx.competencia),
     serie: n.serieDps,
     numero: n.numeroDps,
     competencia: ctx.competencia,
@@ -175,6 +175,11 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     }
     if (!chave) {
       const r = await sefin.emitir(assinada);
+      if (r.tipo === "rejeitada" && r.codigo === "E0008") {
+        // E0008: a hora da DPS ficou à frente do relógio da Receita (servidores com segundos de diferença).
+        // Não é erro de dado: tenta de novo daqui a pouco, como numa falha técnica.
+        throw new ErroTecnicoSefin(`E0008: ${r.mensagem}`);
+      }
       if (r.tipo === "rejeitada" && r.codigo === "E0014") {
         // DPS já usada (programa antigo, Emissor Nacional) e a consulta não achou: acontece, por exemplo,
         // quando o certificado é de outra pessoa (responsável ou procurador) e a Sefin não devolve a NFS-e
@@ -231,6 +236,20 @@ export function diferencasDaNota(m: ModeloNota, ctx: ContextoNota): string[] {
   if (m.valorServico !== dinheiro(ctx.dados.valores.valorServico)) d.push(`valor ${m.valorServico}`);
   if (m.competencia !== `${ctx.competencia.slice(0, 7)}-01`) d.push(`competência ${m.competencia ?? "?"}`);
   return d;
+}
+
+/** Folga contra relógio adiantado: a Sefin recusa (E0008) DPS com hora posterior ao processamento. */
+export const FOLGA_DH_EMI_MS = 2 * 60_000;
+
+/**
+ * Hora que vai no dhEmi: agora menos a folga, mas nunca antes do 1º dia da competência (00:00 de Brasília),
+ * porque a competência não pode ser posterior à data de emissão.
+ */
+export function horaDeEmissao(agora: Date, competencia: string): Date {
+  const inicio = new Date(`${competencia.slice(0, 7)}-01T00:00:00-03:00`);
+  const comFolga = new Date(agora.getTime() - FOLGA_DH_EMI_MS);
+  if (Number.isNaN(inicio.getTime()) || agora.getTime() < inicio.getTime()) return comFolga;
+  return comFolga.getTime() < inicio.getTime() ? inicio : comFolga;
 }
 
 /** Uma nota por vez até a fila esvaziar ou o orçamento acabar (AT-008). */

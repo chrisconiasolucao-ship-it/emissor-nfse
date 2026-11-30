@@ -10,9 +10,9 @@ describe("classificação de erros da Sefin (AT-005, AT-006)", () => {
     expect(c).toEqual({ tipo: "dado", codigo: "E0312", mensagem: "E0312: CPF do tomador inválido" });
   });
   it("junta vários erros e acrescenta orientação conhecida", () => {
-    const c = classificar(400, { Erros: [{ Codigo: "E0008", Descricao: "DPS duplicada" }, { codigo: "E9", descricao: "outro", complemento: "x" }] });
+    const c = classificar(400, { Erros: [{ Codigo: "E0008", Descricao: "A data de emissão da DPS não pode ser posterior à data do seu processamento." }, { codigo: "E9", descricao: "outro", complemento: "x" }] });
     expect(c.codigo).toBe("E0008");
-    expect(c.mensagem).toContain("número repetido");
+    expect(c.mensagem).toContain("relógio da Receita");
     expect(c.mensagem).toContain("E9: outro (x)");
   });
   it("401/403 sem lista = certificado recusado (dado); 400 sem lista = técnico", () => {
