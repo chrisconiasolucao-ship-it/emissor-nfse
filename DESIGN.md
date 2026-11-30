@@ -8,7 +8,7 @@ Fonte única das decisões visuais. Os valores vivem em `src/app/globals.css` (`
 - Assinatura: nos cartões de empresa do painel, as barras do logo viram o faturamento autorizado dos últimos 6 meses, com o mês atual em azul.
 
 ## Tela de entrar
-Duas colunas: painel grafite com a marca, a frase do produto e uma nota autorizada de exemplo; formulário branco à direita. Na produção restrita aparece a pílula âmbar "Produção restrita". No celular o painel encolhe e a nota de exemplo some.
+Duas colunas: painel azul-marinho com brilhos verde e petróleo, a marca grande no centro e o lema "Teu emissor. Tua rotina. Tua liberdade." (José, 30/11/2026); formulário branco à direita. Na produção restrita aparece a pílula âmbar "Produção restrita". No celular o painel encolhe e o lema vai numa linha.
 
 ## Cores (tokens)
 Paleta da arte do José (30/11/2026): verde #42D388 → petróleo #2E9CAB no símbolo (`--verde-marca`, `--petroleo-marca`), azul-marinho #0B2347 no texto da marca e no menu. Botões usam um petróleo mais escuro para o texto branco ter contraste.
