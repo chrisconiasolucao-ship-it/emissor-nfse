@@ -4,7 +4,7 @@ Fonte única das decisões visuais. Os valores vivem em `src/app/globals.css` (`
 
 ## Mundo
 - Modo: ferramenta de trabalho (Operate), uso no computador.
-- Casca: faixa de ambiente no topo (laranja na restrita, verde na produção), menu lateral grafite fixo com a marca Teu Emissor (mão com visto em degradê verde→petróleo + "teu / EMISSOR" em Montserrat 800, `src/components/marca.tsx`, `public/marca/simbolo.png`; em fundo escuro o símbolo vai num quadrado branco), área de trabalho clara com cartões brancos de borda fina.
+- Casca: faixa laranja no topo só na produção restrita (na produção real não há faixa, pedido do José 30/11/2026), menu lateral grafite fixo com a marca Teu Emissor (mão com visto em degradê verde→petróleo + "teu / EMISSOR" em Montserrat 800, `src/components/marca.tsx`, `public/marca/simbolo.png`; em fundo escuro o símbolo vai num quadrado branco), área de trabalho clara com cartões brancos de borda fina.
 - Assinatura: nos cartões de empresa do painel, as barras do logo viram o faturamento autorizado dos últimos 6 meses, com o mês atual em azul.
 
 ## Tela de entrar
