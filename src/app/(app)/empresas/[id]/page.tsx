@@ -119,6 +119,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
                   <option value="empresa">Da própria empresa (e-CNPJ)</option>
                   <option value="responsavel">Do responsável legal ou sócio (e-CPF)</option>
                 </select>
+                <span className="suave">Responsável legal não precisa de procuração: basta constar no cadastro do CNPJ da empresa na Receita. O e-CNPJ da matriz também serve para as filiais (mesma raiz de CNPJ).</span>
               </label>
               <label>Arquivo .pfx<input name="arquivo" type="file" accept=".pfx,.p12" required /></label>
               <label>Senha<input name="senha" type="password" autoComplete="off" required /></label>
