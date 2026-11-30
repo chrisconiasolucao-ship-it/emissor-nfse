@@ -9,6 +9,19 @@ import { lerEventoNfse, lerValoresNfse } from "./nfse-valores";
  * Erros de banco aqui não derrubam a busca de notas: quem chama decide (as funções devolvem/lançam).
  */
 
+/** Documentos tratados ao mesmo tempo (download/gravação). O banco e o Storage aguentam bem esse número. */
+export const PARALELO_ADN = 8;
+
+/** Roda fn em grupos de até n itens ao mesmo tempo, na ordem; para antes de um grupo se o prazo passou. */
+async function emGrupos<T, R>(itens: T[], n: number, fn: (x: T) => Promise<R>, prazo?: number): Promise<{ feitos: R[]; parou: boolean }> {
+  const feitos: R[] = [];
+  for (let i = 0; i < itens.length; i += n) {
+    if (prazo != null && Date.now() >= prazo) return { feitos, parou: true };
+    feitos.push(...(await Promise.all(itens.slice(i, i + n).map(fn))));
+  }
+  return { feitos, parou: false };
+}
+
 /** Guarda um evento distribuído pelo ADN. Devolve o efeito, ou null quando o XML não é um evento de NFS-e. */
 export async function guardarEventoAdn(db: SupabaseClient, empresaId: string, d: DocumentoAdn): Promise<"cancelada" | "substituida" | "nenhum" | null> {
   const ev = lerEventoNfse(d.xml);
@@ -60,13 +73,13 @@ export async function lerValoresPendentes(db: SupabaseClient, empresaId: string,
     if (error) throw new Error(`valores pendentes: ${error.message}`);
     const docs = (data ?? []) as { id: string; storage_path: string }[];
     if (!docs.length) return { lidos, faltam: false };
-    for (const d of docs) {
-      if (Date.now() >= ate) return { lidos, faltam: true };
+    const g = await emGrupos(docs, PARALELO_ADN, async (d) => {
       const arq = await db.storage.from("documentos").download(d.storage_path);
       if (arq.error || !arq.data) await guardarValoresNfse(db, empresaId, d.id, "");
       else await guardarValoresNfse(db, empresaId, d.id, await arq.data.text());
-      lidos++;
-    }
+    }, ate);
+    lidos += g.feitos.length;
+    if (g.parou) return { lidos, faltam: true };
   }
   return { lidos, faltam: true };
 }
@@ -89,9 +102,9 @@ export async function relerEventos(args: {
   while (nsu < args.ateNsu) {
     if (Date.now() >= args.prazo) return { nsu, eventos, canceladas, terminou: false };
     const p = await args.pagina(nsu);
-    for (const d of p.documentos) {
-      if (/NFSE/i.test(d.tipo)) continue;
-      const ef = await guardarEventoAdn(args.db, args.empresaId, d);
+    const eventosDaPagina = p.documentos.filter((d) => !/NFSE/i.test(d.tipo));
+    const { feitos } = await emGrupos(eventosDaPagina, PARALELO_ADN, (d) => guardarEventoAdn(args.db, args.empresaId, d));
+    for (const ef of feitos) {
       if (ef) eventos++;
       if (ef === "cancelada" || ef === "substituida") canceladas++;
     }

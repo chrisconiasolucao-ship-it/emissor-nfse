@@ -6,11 +6,11 @@ import { config } from "@/lib/config";
 import { abrirCertificadoDaEmpresa } from "@/lib/fila/portas-supabase";
 import { sha256 } from "@/lib/importacao/planilha";
 import { AdnClient } from "@/lib/nfse/adn-client";
-import { guardarEventoAdn, guardarValoresNfse, lerValoresPendentes, relerEventos } from "@/lib/nfse/adn-eventos";
+import { guardarEventoAdn, guardarValoresNfse, lerValoresPendentes, PARALELO_ADN, relerEventos } from "@/lib/nfse/adn-eventos";
 import { rodadaAdn, type Guardado } from "@/lib/nfse/adn-rodada";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
 import { inserirComResumo, resumoDaNfse } from "@/lib/nfse/resumo-documento";
-import { aprenderDaNfse } from "@/lib/cadastros/aprender";
+import { aprenderDaNfse, novoMemoCadastros } from "@/lib/cadastros/aprender";
 import { agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -55,7 +55,9 @@ export async function POST(req: Request) {
         relatorio.push({ empresa: e.id, fim: false, pendente: true });
         continue;
       }
+      const inicio = Date.now();
       try {
+        const memo = novoMemoCadastros();
         const cert = await abrirCertificadoDaEmpresa(db, e.id);
         const adn = new AdnClient(c.ADN_BASE_URL, transporteHttps(agenteMtls(cert.pfx, cert.senha)));
         let lido = await db.from("adn_cursor").select("ultimo_nsu, eventos_nsu").eq("empresa_id", e.id).maybeSingle();
@@ -70,6 +72,7 @@ export async function POST(req: Request) {
         const r = await rodadaAdn({
           desde: BigInt(String(cur?.ultimo_nsu ?? 0)),
           prazoMs: resta,
+          paralelo: PARALELO_ADN,
           pagina: (nsu) => adn.pagina(e.cnpj, nsu),
           salvarCursor: async (nsu) => {
             const s = await db.from("adn_cursor").upsert({ empresa_id: e.id, ultimo_nsu: nsu.toString(), atualizado_em: new Date().toISOString() });
@@ -94,15 +97,13 @@ export async function POST(req: Request) {
             if (ins.error?.code === "23505") return { resultado: "repetido", competencia };
             if (ins.error) throw new Error(ins.error.message);
             const docId = (ins.data as { id?: string } | null)?.id;
-            if (docId && comEventos) try { await guardarValoresNfse(db, e.id, docId, d.xml); } catch { /* lido depois por lerValoresPendentes */ }
-            if (!modelo) return { resultado: "novo", competencia };
-            try {
+            // ISS/retenções e cadastros não dependem um do outro: vão ao banco ao mesmo tempo
+            const [, a] = await Promise.all([
+              docId && comEventos ? guardarValoresNfse(db, e.id, docId, d.xml).catch(() => false) /* lido depois por lerValoresPendentes */ : null,
               // nota emitida pela empresa alimenta os cadastros de tomadores e serviços (nunca sobrescreve)
-              const a = await aprenderDaNfse(db, { id: e.id, cnpj: e.cnpj }, modelo, "adn");
-              return { resultado: "novo", competencia, tomadorNovo: a.tomador === "novo", servicoNovo: a.servico === "novo" };
-            } catch {
-              return { resultado: "novo", competencia };
-            }
+              modelo ? aprenderDaNfse(db, { id: e.id, cnpj: e.cnpj }, modelo, "adn", memo).catch(() => null) : null,
+            ]);
+            return { resultado: "novo", competencia, tomadorNovo: a?.tomador === "novo", servicoNovo: a?.servico === "novo" };
           },
         });
         // Depois das notas novas, no tempo que sobrar: (1) reler uma vez a fila antiga atrás dos cancelamentos que as
@@ -131,9 +132,10 @@ export async function POST(req: Request) {
           }
         }
         const fim = r.fim && extrasFim;
-        const resumo = { ultimo_nsu: r.ultimoNsu.toString(), novos: r.novos, repetidos: r.repetidos, eventos, cadastros: r.cadastros, competencia: r.competencia, fim, etapa };
+        const segundos = Math.round((Date.now() - inicio) / 100) / 10;
+        const resumo = { segundos, ultimo_nsu: r.ultimoNsu.toString(), novos: r.novos, repetidos: r.repetidos, eventos, cadastros: r.cadastros, competencia: r.competencia, fim, etapa };
         if (r.novos || r.repetidos || eventos || fim) await auditar(db, { empresaId: e.id, acao: "consulta_adn", entidade: "empresa", entidadeId: e.id, depois: resumo });
-        relatorio.push({ empresa: e.id, novos: r.novos, repetidos: r.repetidos, eventos, cadastros: r.cadastros, ultimoNsu: r.ultimoNsu.toString(), competencia: r.competencia, fim, etapa });
+        relatorio.push({ empresa: e.id, segundos, novos: r.novos, repetidos: r.repetidos, eventos, cadastros: r.cadastros, ultimoNsu: r.ultimoNsu.toString(), competencia: r.competencia, fim, etapa });
       } catch (err) {
         relatorio.push({ empresa: e.id, erro: err instanceof Error ? err.message : String(err) });
       }
