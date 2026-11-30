@@ -11,7 +11,7 @@ import { config } from "@/lib/config";
 import { abrirCertificadoDaEmpresa } from "@/lib/fila/portas-supabase";
 import { mensagemDuplicidade, parecidas, type NotaComparavel } from "@/lib/importacao/duplicidade";
 import { lerPlanilha, PlanilhaGrandeDemais, PlanilhaInvalida, sha256, type LinhaNota } from "@/lib/importacao/planilha";
-import { competenciaAtual, repetirMes } from "@/lib/importacao/repetir-mes";
+import { competenciaAtual, repetirEscolhidas } from "@/lib/importacao/repetir-mes";
 import { dinheiro, lerValor } from "@/lib/money";
 import { type CodigoCancelamento } from "@/lib/nfse/evento-builder";
 import { aprenderDaNfse, guardarServico } from "@/lib/cadastros/aprender";
@@ -201,9 +201,10 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
 type Db = Awaited<ReturnType<typeof supabaseServidor>>;
 
 /** Rascunho → fila, com o aviso de nota parecida (AT-022). Devolve Estado só quando para. */
-async function enfileirar(db: Db, perfil: Awaited<ReturnType<typeof perfilAtual>>, empresaId: string, id: string, confirmado: boolean): Promise<Estado | null> {
-  const { data: n, error: e0 } = await db.from("nota").select("tomador_id, valor_servico, descricao, competencia").eq("empresa_id", empresaId).eq("id", id).single();
+async function enfileirar(db: Db, perfil: Awaited<ReturnType<typeof perfilAtual>>, empresaId: string, id: string, confirmado: boolean, disparar = true): Promise<Estado | null> {
+  const { data: n, error: e0 } = await db.from("nota").select("tomador_id, valor_servico, descricao, competencia, situacao").eq("empresa_id", empresaId).eq("id", id).single();
   if (e0 || !n) return { erro: "Nota não encontrada." };
+  if (n.situacao !== "rascunho" && n.situacao !== "rejeitada") return { erro: "Esta nota já foi enviada." };
   const { data: outras } = await db
     .from("nota")
     .select("id, empresa_id, tomador_id, valor_servico, descricao, competencia, situacao")
@@ -220,7 +221,7 @@ async function enfileirar(db: Db, perfil: Awaited<ReturnType<typeof perfilAtual>
   const { error } = await db.from("nota").update({ situacao: "na_fila", duplicidade_confirmada: iguais.length > 0 }).eq("empresa_id", empresaId).eq("id", id);
   if (error) return { erro: error.message };
   await avisarSeCliente(perfil, empresaId, id, `Nota enviada para emissão por ${perfil.email ?? "cliente"}: R$ ${n.valor_servico}.`);
-  await dispararFila();
+  if (disparar) await dispararFila();
   return null;
 }
 
@@ -344,16 +345,156 @@ export async function importarPlanilha(_: Estado, form: FormData): Promise<Estad
   return { ok: true, mensagem: `${criadas} nota(s) foram para a fila de emissão.` };
 }
 
-/** Repetir o mês anterior (AT-020): cria rascunhos para conferir antes de emitir. */
+/**
+ * Repetir o mês anterior (AT-020): as notas escolhidas na tela viram rascunhos "a conferir" na competência
+ * nova. Nada vai para a Receita aqui.
+ */
 export async function repetirMesAnterior(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
-  const empresaId = String(form.get("empresa_id"));
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
   exigir(podeEmitir(perfil, empresaId));
-  const competencia = String(form.get("competencia") || competenciaAtual()).slice(0, 7) + "-01";
-  const r = await repetirMes(supabaseAdmin(), empresaId, competencia, perfil.usuarioId);
+  const mes = String(form.get("competencia") || competenciaAtual().slice(0, 7));
+  if (!/^\d{4}-\d{2}$/.test(mes)) return { erro: "Competência inválida." };
+  const chaves = form.getAll("chave").map(String).filter((c) => /^[nd]:[0-9a-f-]{36}$/.test(c));
+  if (chaves.length === 0) return { erro: "Marque pelo menos uma nota para repetir." };
+  let r;
+  try {
+    r = await repetirEscolhidas(supabaseAdmin(), empresaId, `${mes}-01`, chaves, perfil.usuarioId);
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : String(e) };
+  }
   revalidatePath("/notas");
-  if (r.jaExistia) return { erro: `O mês ${competencia.slice(0, 7)} já foi repetido. Nada novo foi criado.` };
-  return { ok: true, mensagem: r.criadas === 0 ? "Nenhuma nota autorizada no mês anterior." : `${r.criadas} rascunho(s) criados. Confira e emita na lista de notas.` };
+  revalidatePath("/notas/repetir");
+  const partes = [r.criadas === 1 ? "1 rascunho criado." : `${r.criadas} rascunhos criados.`];
+  if (r.jaRepetidas) partes.push(`${r.jaRepetidas} já tinham sido repetidas neste mês e ficaram de fora.`);
+  if (r.puladas.length) partes.push(`Não deu para repetir: ${r.puladas.map((p) => `${p.nome} (${p.motivo})`).join("; ")}.`);
+  if (r.criadas > 0) partes.push("Confira abaixo e emita quando estiver tudo certo.");
+  return r.criadas > 0 ? { ok: true, mensagem: partes.join(" ") } : { erro: partes.join(" ") };
+}
+
+const rapidoSchema = z
+  .object({
+    id: z.uuid(),
+    empresa_id: z.uuid(),
+    tomador_id: z.uuid({ message: "escolha o tomador" }),
+    servico_id: z.string().optional(),
+    descricao: txt(2000).min(1, "informe a descrição"),
+    valor: txt(30).refine((v) => {
+      try {
+        return lerValor(v).greaterThan(0);
+      } catch {
+        return false;
+      }
+    }, "valor inválido"),
+    competencia: txt(7).regex(/^\d{4}-\d{2}$/, "competência AAAA-MM"),
+    iss_retido: z.string().optional().transform((v) => v === "on" || v === "true"),
+    aliquota_iss: opc(10),
+    ret_inss: pctOpc,
+    ret_irrf: pctOpc,
+    ret_csll: pctOpc,
+    ret_pis: pctOpc,
+    ret_cofins: pctOpc,
+    acao: z.enum(["salvar", "emitir"]).default("salvar"),
+    confirmar_duplicidade: z.string().optional().transform((v) => v === "sim"),
+  })
+  .refine((d) => !d.iss_retido || !!d.aliquota_iss, { message: "ISS retido exige alíquota", path: ["aliquota_iss"] });
+
+/** Edição rápida de um rascunho (janela da tela Repetir): tomador, serviço, competência, valor, descrição, ISS e retenções. */
+export async function salvarRascunhoRapido(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const r = rapidoSchema.safeParse(Object.fromEntries(form));
+  if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
+  const d = r.data;
+  exigir(podeEmitir(perfil, d.empresa_id));
+  const db = await supabaseServidor();
+  const { data: atual } = await db.from("nota").select("situacao").eq("empresa_id", d.empresa_id).eq("id", d.id).maybeSingle();
+  if (!atual) return { erro: "Rascunho não encontrado." };
+  if (atual.situacao !== "rascunho" && atual.situacao !== "rejeitada") return { erro: "Esta nota já foi enviada e não pode mais ser editada." };
+  const { data: emp } = await db.from("empresa").select("regime_iss").eq("id", d.empresa_id).single();
+  if (emp?.regime_iss === "sociedade_profissionais" && d.iss_retido) return { erro: "Esta empresa tem ISS fixo (sociedade de profissionais): o tomador não retém ISS. Desmarque o ISS retido." };
+  const { data: tom } = await db.from("tomador").select("id").eq("empresa_id", d.empresa_id).eq("id", d.tomador_id).maybeSingle();
+  if (!tom) return { erro: "Tomador não encontrado nos cadastros desta empresa." };
+
+  const valor = dinheiro(d.valor);
+  const pct: PercentuaisRetencao = {};
+  for (const t of TRIBUTOS_RETIDOS) pct[t] = d[`ret_${t}`];
+  const aliquota = d.iss_retido ? lerValor(d.aliquota_iss!).toFixed(2) : null;
+  let fiscais;
+  try {
+    fiscais = camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: aliquota, pct });
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : String(e) };
+  }
+  const campos: Record<string, unknown> = {
+    tomador_id: d.tomador_id,
+    descricao: d.descricao,
+    valor_servico: valor,
+    competencia: `${d.competencia}-01`,
+    iss_retido: d.iss_retido,
+    aliquota_iss: aliquota,
+    ...fiscais,
+    situacao: "rascunho",
+  };
+  // trocar o serviço traz o código de tributação, o NBS e o município do cadastro; a descrição fica a digitada
+  if (d.servico_id && d.servico_id !== "manter") {
+    const { data: sv } = await db.from("servico").select("id, codigo_tributacao_nacional, codigo_nbs, cod_municipio_prestacao").eq("empresa_id", d.empresa_id).eq("id", d.servico_id).maybeSingle();
+    if (!sv) return { erro: "Serviço não encontrado nos cadastros desta empresa." };
+    campos.servico_id = sv.id;
+    campos.codigo_tributacao_nacional = sv.codigo_tributacao_nacional;
+    campos.codigo_nbs = sv.codigo_nbs;
+    if (sv.cod_municipio_prestacao) campos.cod_municipio_prestacao = sv.cod_municipio_prestacao;
+  }
+  const { error } = await db.from("nota").update(campos).eq("empresa_id", d.empresa_id).eq("id", d.id).in("situacao", ["rascunho", "rejeitada"]);
+  if (error) return { erro: error.message };
+  if (d.acao === "emitir") {
+    const r2 = await enfileirar(db, perfil, d.empresa_id, d.id, d.confirmar_duplicidade);
+    if (r2) return r2;
+  }
+  revalidatePath("/notas");
+  revalidatePath("/notas/repetir");
+  return { ok: true, mensagem: d.acao === "emitir" ? "Nota enviada para a fila de emissão." : "Rascunho salvo." };
+}
+
+/**
+ * Emitir em lote os rascunhos marcados (tela Repetir). Cada um passa pela mesma conferência da emissão
+ * normal; o que for parecido com nota já existente no mês fica como rascunho para a pessoa decidir.
+ * A numeração da DPS é dada pela fila, uma nota de cada vez.
+ */
+export async function emitirRascunhosEmLote(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeEmitir(perfil, empresaId));
+  const ids = [...new Set(form.getAll("nota").map(String))].filter((v) => z.uuid().safeParse(v).success);
+  if (ids.length === 0) return { erro: "Marque pelo menos um rascunho para emitir." };
+  if (form.get("confirmado") !== "sim") return { erro: "Confirme a emissão." };
+  const db = await supabaseServidor();
+  let enviadas = 0;
+  const paradas: string[] = [];
+  for (const id of ids) {
+    const r = await enfileirar(db, perfil, empresaId, id, false, false);
+    if (r) {
+      const { data: n } = await db.from("nota").select("tomador:tomador(nome)").eq("empresa_id", empresaId).eq("id", id).maybeSingle();
+      const nome = (n?.tomador as unknown as { nome: string } | null)?.nome ?? "nota";
+      paradas.push(`${nome}: ${r.confirmar ? "parecida com outra nota do mês (abra em Editar e emita de lá se for isso mesmo)" : r.erro}`);
+    } else enviadas++;
+  }
+  if (enviadas > 0) await dispararFila();
+  revalidatePath("/notas");
+  revalidatePath("/notas/repetir");
+  const msg = `${enviadas === 1 ? "1 nota foi" : `${enviadas} notas foram`} para a fila de emissão.${paradas.length ? ` Ficaram como rascunho: ${paradas.join("; ")}.` : ""}`;
+  return enviadas > 0 ? { ok: true, mensagem: msg } : { erro: msg };
+}
+
+/** Apagar um rascunho na tela Repetir (só rascunho; nota enviada não se apaga). */
+export async function apagarRascunhoRepetido(form: FormData): Promise<void> {
+  const perfil = await perfilAtual();
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeEmitir(perfil, empresaId));
+  const db = await supabaseServidor();
+  await db.from("nota").delete().eq("empresa_id", empresaId).eq("id", z.uuid().parse(form.get("id"))).eq("situacao", "rascunho");
+  revalidatePath("/notas");
+  revalidatePath("/notas/repetir");
+  redirect(`/notas/repetir?para=${String(form.get("para") ?? "")}`);
 }
 
 /** XML de nota anterior para servir de modelo (AT-019, AT-031). */

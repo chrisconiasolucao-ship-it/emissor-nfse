@@ -10,7 +10,7 @@ import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { reais } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { importarPlanilha, importarXmlModelo, repetirMesAnterior } from "../notas/actions";
+import { importarPlanilha, importarXmlModelo } from "../notas/actions";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 type Doc = { id: string; criado_em: string; nome_original: string | null; papel?: string | null; outra_parte?: string | null; outra_parte_documento?: string | null; numero_nfse?: string | null; competencia?: string | null; valor?: string | number | null };
@@ -137,11 +137,8 @@ export default async function Importar() {
         </section>
         <section className="cartao" aria-labelledby="t-repetir">
           <h3 id="t-repetir">Repetir o mês anterior</h3>
-          <p className="suave">Cria rascunhos na competência escolhida a partir das notas autorizadas do mês anterior a ela. Confira e emita na lista de notas.</p>
-          <Formulario acao={repetirMesAnterior} botao={<button type="submit" className="secundario">Criar rascunhos</button>}>
-            <input type="hidden" name="empresa_id" value={id} />
-            <label>Competência nova<input name="competencia" type="month" defaultValue={atual.slice(0, 7)} required /></label>
-          </Formulario>
+          <p className="suave">Escolha as notas do mês anterior (emitidas aqui ou importadas do ADN) e crie rascunhos para conferir, editar e emitir.</p>
+          <div className="acoes"><Link className="botao secundario" href="/notas/repetir">Abrir Repetir mês anterior</Link></div>
         </section>
       </div>
     </>
