@@ -18,7 +18,7 @@ export function montarEmailAcesso(d: EmailAcesso): { assunto: string; html: stri
       ? "O seu acesso ao Teu Emissor foi liberado. Para entrar, crie a sua senha pelo botão abaixo."
       : "Recebemos um pedido para criar uma nova senha de acesso ao Teu Emissor. Use o botão abaixo.";
   const botao = liberado ? "Entrar no Teu Emissor" : convite ? "Criar minha senha" : "Criar nova senha";
-  const aviso = liberado ? "Esqueceu a senha? Responda este e-mail pedindo um link novo." : `O link vale uma vez só, por ${d.validade}. Se ele vencer, responda este e-mail pedindo um novo.`;
+  const aviso = liberado ? "Esqueceu a senha? Use Esqueci a senha na tela de entrada." : `O link vale uma vez só, por ${d.validade}. Se ele vencer, peça outro em Esqueci a senha, na tela de entrada.`;
   const texto = [
     `Olá, ${primeiro}!`,
     "",

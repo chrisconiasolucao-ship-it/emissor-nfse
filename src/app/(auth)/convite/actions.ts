@@ -19,7 +19,7 @@ export async function criarSenha(_: EstadoConvite, form: FormData): Promise<Esta
   if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
   const db = await supabaseServidor();
   const v = await db.auth.verifyOtp({ token_hash: r.data.token, type: r.data.tipo });
-  if (v.error || !v.data.user) return { erro: "Este link já foi usado ou venceu. Peça um link novo para quem liberou o seu acesso." };
+  if (v.error || !v.data.user) return { erro: "Este link já foi usado ou venceu. Peça um link novo em Esqueci a senha." };
   const u = await db.auth.updateUser({ password: r.data.senha });
   if (u.error) return { erro: `Não foi possível gravar a senha: ${u.error.message}` };
   redirect("/painel");
