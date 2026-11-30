@@ -113,7 +113,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
                 </tbody>
               </table>
             </div>
-            {pode && livres.length > 0 && <BarraLote nome="chave" total={livres.length} botao={(n) => `Criar ${n === 1 ? "1 rascunho" : `${n} rascunhos`} em ${curto(para)}`} />}
+            {pode && livres.length > 0 && <BarraLote nome="chave" total={livres.length} botao={{ um: `Criar 1 rascunho em ${curto(para)}`, varios: `Criar {n} rascunhos em ${curto(para)}` }} />}
             {livres.length === 0 && <p className="suave largo" style={{ margin: "8px 0 0" }}>Todas as notas de {curto(de)} já foram repetidas ou não podem ser repetidas.</p>}
           </Formulario>
         )}
@@ -164,8 +164,8 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
               <BarraLote
                 nome="nota"
                 total={aConferir.length}
-                botao={(n) => `Emitir ${n === 1 ? "1 nota" : `${n} notas`}`}
-                confirmar={(n) => `${n === 1 ? "1 nota vai" : `${n} notas vão`} para a Receita agora. Conferiu tudo?`}
+                botao={{ um: "Emitir 1 nota", varios: "Emitir {n} notas" }}
+                confirmar={{ um: "1 nota vai para a Receita agora. Conferiu tudo?", varios: "{n} notas vão para a Receita agora. Conferiu tudo?" }}
               />
             )}
           </Formulario>
