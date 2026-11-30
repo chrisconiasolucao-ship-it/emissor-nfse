@@ -38,8 +38,8 @@ export default async function Empresas() {
     db.from("nota").select("empresa_id, situacao, valor_servico, competencia").gte("competencia", meses[0]!).limit(10000),
     db.from("nota").select("id, empresa_id, motivo_rejeicao, empresa:empresa_id(razao_social), tomador:tomador(nome)").eq("situacao", "rejeitada").order("criado_em", { ascending: false }).limit(5),
     db.from("aviso").select("id, mensagem, nota_id, empresa:empresa_id(razao_social)", { count: "exact" }).is("lido_em", null).order("quando", { ascending: false }).limit(4),
-    // prestadas importadas (ADN ou XML) também entram no faturamento, sem repetir as emitidas aqui
-    db.from("documento").select("empresa_id, numero_nfse, competencia, valor").eq("tipo", "xml_origem").eq("papel", "prestada").gte("competencia", meses[0]!).limit(10000),
+    // prestadas importadas (ADN ou XML), sem as canceladas/substituídas na Receita, também entram no faturamento, sem repetir as emitidas aqui
+    db.from("nfse_importada").select("empresa_id, numero_nfse, competencia, valor").eq("papel", "prestada").eq("situacao", "autorizada").gte("competencia", meses[0]!).limit(10000),
     db.from("nota").select("empresa_id, numero_nfse").not("numero_nfse", "is", null).limit(10000),
   ]);
 

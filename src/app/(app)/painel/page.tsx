@@ -41,8 +41,8 @@ export default async function Painel() {
     db.from("servico").select("id", { count: "exact", head: true }).eq("empresa_id", id).eq("ativo", true),
     db.from("certificado").select("titular, valido_ate").eq("empresa_id", id).eq("ativo", true).maybeSingle(),
     db.from("servico").select("id, nome, descricao, codigo_tributacao_nacional").eq("empresa_id", id).eq("ativo", true).order("atualizado_em", { ascending: false }).limit(4),
-    // prestadas importadas (ADN ou XML) também são faturamento da empresa
-    db.from("documento").select("empresa_id, numero_nfse, competencia, valor").eq("empresa_id", id).eq("tipo", "xml_origem").eq("papel", "prestada").gte("competencia", meses[0]!).limit(10000),
+    // prestadas importadas (ADN ou XML), sem as canceladas/substituídas na Receita, também são faturamento da empresa
+    db.from("nfse_importada").select("empresa_id, numero_nfse, competencia, valor").eq("empresa_id", id).eq("papel", "prestada").eq("situacao", "autorizada").gte("competencia", meses[0]!).limit(10000),
     db.from("nota").select("empresa_id, numero_nfse").eq("empresa_id", id).not("numero_nfse", "is", null).limit(10000),
   ]);
 

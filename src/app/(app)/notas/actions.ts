@@ -390,19 +390,45 @@ export async function importarXmlModelo(_: Estado, form: FormData): Promise<Esta
   redirect(`/notas/nova?empresa=${empresaId}&documento=${doc.data.id}`);
 }
 
-/** Busca notas no ADN para a empresa (chama a rota do worker no servidor, com o segredo). */
-export async function buscarNoAdn(_: Estado, form: FormData): Promise<Estado> {
+/** Resultado de uma rodada da busca no ADN, para a tela mostrar o andamento. */
+export type RodadaAdnTela = {
+  ok?: boolean;
+  erro?: string;
+  /** Outra busca (a automática das 6h ou de outra pessoa) está rodando agora: a tela espera e tenta de novo. */
+  ocupado?: boolean;
+  novos?: number;
+  repetidos?: number;
+  tomadores?: number;
+  servicos?: number;
+  /** AAAA-MM-01 da nota mais recente que passou nesta rodada. */
+  competencia?: string | null;
+  /** true = chegou ao fim da fila do ADN. */
+  fim?: boolean;
+  /** cancelamentos/substituições guardados nesta rodada */
+  eventos?: number;
+  /** o que a rodada ainda estava fazendo depois das notas novas: "cancelamentos" ou "impostos" */
+  etapa?: string | null;
+};
+
+/**
+ * Uma rodada (até ~45 s) da busca no ADN para a empresa. A tela chama de novo enquanto fim=false e soma
+ * os números; o progresso fica salvo no cursor a cada página, então fechar a tela não perde nada.
+ */
+export async function rodadaBuscaAdn(empresaId: string): Promise<RodadaAdnTela> {
   const perfil = await perfilAtual();
-  const empresaId = String(form.get("empresa_id"));
   exigir(podeEmitir(perfil, empresaId));
   const h = await headers();
   const base = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
-  const r = await fetch(`${base}/api/worker/adn?empresa=${empresaId}`, { method: "POST", headers: { "x-worker-secret": config().WORKER_SECRET } });
-  const j = (await r.json().catch(() => ({}))) as { ocupado?: boolean; empresas?: { novos?: number; repetidos?: number; erro?: string }[] };
-  if (j.ocupado) return { erro: "Outra busca no ADN está em andamento. Tente em alguns minutos." };
+  let j: { ocupado?: boolean; empresas?: { novos?: number; repetidos?: number; cadastros?: { tomadores?: number; servicos?: number }; competencia?: string | null; fim?: boolean; erro?: string; eventos?: number; etapa?: string | null }[] };
+  try {
+    const r = await fetch(`${base}/api/worker/adn?empresa=${encodeURIComponent(empresaId)}&segundos=45`, { method: "POST", headers: { "x-worker-secret": config().WORKER_SECRET }, cache: "no-store" });
+    j = await r.json();
+  } catch (e) {
+    return { erro: `Não foi possível falar com o ADN agora (${e instanceof Error ? e.message : String(e)}). O que já veio está guardado; tente de novo em instantes.` };
+  }
+  if (j.ocupado) return { ocupado: true };
   const e = j.empresas?.[0];
   if (!e) return { erro: "A busca não retornou resultado." };
   if (e.erro) return { erro: `Falha na busca: ${e.erro}` };
-  if (!e.novos && !e.repetidos) return { ok: true, mensagem: "Nenhuma nota nova encontrada no ADN para esta empresa." };
-  return { ok: true, mensagem: `${e.novos ?? 0} nota(s) nova(s) do ADN; ${e.repetidos ?? 0} já estavam guardadas.` };
+  return { ok: true, novos: e.novos ?? 0, repetidos: e.repetidos ?? 0, tomadores: e.cadastros?.tomadores ?? 0, servicos: e.cadastros?.servicos ?? 0, competencia: e.competencia ?? null, fim: e.fim !== false, eventos: e.eventos ?? 0, etapa: e.etapa ?? null };
 }

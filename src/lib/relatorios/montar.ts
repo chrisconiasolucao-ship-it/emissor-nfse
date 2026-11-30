@@ -6,6 +6,7 @@ import { codigoServico, documento } from "@/lib/formato";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { lerValor, somar } from "@/lib/money";
 import { semDuplicadas } from "@/lib/notas/importadas";
+import { COLUNAS_IMPORTADA_REL, type Importada } from "./importadas-rel";
 import type { supabaseServidor } from "@/lib/supabase/server";
 import {
   AVISO_LIMITE, COMPETENCIA, LIMITE_ANUAL, dataBR, faturamentoMensal, intervalo, issPorMunicipio, issRetido,
@@ -90,79 +91,158 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
   const fim = `${f.ate}-01`;
 
   /**
-   * NFS-e prestadas que vieram do ADN ou de XML enviado (documento xml_origem, papel prestada): também são
+   * NFS-e prestadas que vieram do ADN ou de XML enviado (visão nfse_importada, papel prestada): também são
    * faturamento da empresa. Sai a que já existe como nota deste sistema (mesma empresa e número), como no painel.
+   * A situação vem dos eventos do ADN (cancelada/substituída); os tributos, do XML (SQL 0028).
    */
-  type Importada = { id: string; empresa_id: string; numero_nfse: string | null; competencia: string | null; valor: number | string | null; outra_parte: string | null; outra_parte_documento: string | null; criado_em: string; empresa: unknown };
   const importadasPrestadas = async (de: string, ateInclusive: string): Promise<Importada[]> => {
     const [docs, numeros] = await Promise.all([
       todas<Importada>((a, b) => {
-        let q = db.from("documento").select("id, empresa_id, numero_nfse, competencia, valor, outra_parte, outra_parte_documento, criado_em, empresa:empresa_id(razao_social)")
-          .eq("tipo", "xml_origem").eq("papel", "prestada").gte("competencia", de).lt("competencia", `${somarMeses(ateInclusive.slice(0, 7), 1)}-01`)
-          .order("competencia").order("criado_em").range(a, b);
+        let q = db.from("nfse_importada").select(COLUNAS_IMPORTADA_REL)
+          .eq("papel", "prestada").gte("competencia", de).lt("competencia", `${somarMeses(ateInclusive.slice(0, 7), 1)}-01`)
+          .order("competencia").order("criado_em").order("id").range(a, b);
         if (empresaId) q = q.eq("empresa_id", empresaId);
         return q;
       }),
       todas<{ empresa_id: string; numero_nfse: string | null }>((a, b) => {
-        let q = db.from("nota").select("empresa_id, numero_nfse").not("numero_nfse", "is", null).order("empresa_id").range(a, b);
+        let q = db.from("nota").select("empresa_id, numero_nfse").not("numero_nfse", "is", null).order("empresa_id").order("id").range(a, b);
         if (empresaId) q = q.eq("empresa_id", empresaId);
         return q;
       }),
     ]);
     return semDuplicadas(docs, numeros);
   };
+  const nomeEmpresa = (id: string) => empresas.find((e) => e.id === id)?.razao_social ?? "—";
+
+  /** Chaves de NFS-e canceladas ou substituídas na Receita (eventos do ADN): pega também nota daqui cancelada no portal. */
+  const foraNaReceita = async (): Promise<Map<string, "cancelada" | "substituida">> => {
+    const evs = await todas<{ chave_nfse: string; efeito: "cancelada" | "substituida" }>((a, b) => {
+      let q = db.from("nfse_evento_adn").select("chave_nfse, efeito").neq("efeito", "nenhum").order("id").range(a, b);
+      if (empresaId) q = q.eq("empresa_id", empresaId);
+      return q;
+    });
+    const m = new Map<string, "cancelada" | "substituida">();
+    for (const e of evs) if (m.get(e.chave_nfse) !== "cancelada") m.set(e.chave_nfse, e.efeito);
+    return m;
+  };
+  /** Situação efetiva de uma nota deste sistema: autorizada que foi cancelada no portal da Receita conta como cancelada. */
+  const situacaoEfetiva = (n: { situacao: string; chave_acesso?: string | null }, fora: Map<string, string>) =>
+    n.situacao === "autorizada" && n.chave_acesso && fora.has(n.chave_acesso) ? fora.get(n.chave_acesso)! : n.situacao;
+
+  /** ISS (vISSQN) lido do XML autorizado das notas deste sistema, por documento. */
+  const valoresDoXml = async (ids: string[]): Promise<Map<string, { valor_iss: string | number | null }>> => {
+    const m = new Map<string, { valor_iss: string | number | null }>();
+    for (let k = 0; k < ids.length; k += 150) {
+      const { data, error } = await db.from("nfse_valores").select("documento_id, valor_iss").in("documento_id", ids.slice(k, k + 150));
+      if (error) throw new Error(error.message);
+      for (const v of data ?? []) m.set(v.documento_id, v);
+    }
+    return m;
+  };
 
   /* ---------------------------------------------------------------- 1. Notas emitidas */
   if (chave === "notas") {
-    const situacoes = f.situacao && ROTULO[f.situacao] ? [f.situacao] : ["autorizada", "cancelada", "substituida"];
-    const notas = await todas((a, b) => {
-      let q = db.from("nota")
-        .select("id, empresa_id, situacao, competencia, valor_servico, iss_retido, aliquota_iss, codigo_tributacao_nacional, numero_nfse, serie_dps, numero_dps, autorizada_em, criado_em, empresa:empresa_id(razao_social), tomador:tomador(nome, documento)")
-        .gte("competencia", ini).lte("competencia", fim).in("situacao", situacoes)
-        .order("competencia").order("autorizada_em", { nullsFirst: false }).order("criado_em").range(a, b);
-      if (empresaId) q = q.eq("empresa_id", empresaId);
-      if (f.tomador && UUID.test(f.tomador)) q = q.eq("tomador_id", f.tomador);
-      if (f.servico && UUID.test(f.servico)) q = q.eq("servico_id", f.servico);
-      return q;
+    const pedidas = f.situacao && ROTULO[f.situacao] ? [f.situacao] : ["autorizada", "cancelada", "substituida"];
+    // autorizada aqui pode ter sido cancelada no portal: lê autorizadas também quando o filtro é cancelada/substituída
+    const situacoes = [...new Set([...pedidas, ...(pedidas.some((x) => x === "cancelada" || x === "substituida") ? ["autorizada"] : [])])];
+    const [lidas, fora] = await Promise.all([
+      todas((a, b) => {
+        let q = db.from("nota")
+          .select("id, empresa_id, situacao, competencia, valor_servico, iss_retido, aliquota_iss, valor_iss, valor_ret_inss, valor_ret_irrf, valor_ret_csll, valor_ret_pis, valor_ret_cofins, codigo_tributacao_nacional, numero_nfse, serie_dps, numero_dps, chave_acesso, documento_id, autorizada_em, criado_em, tomador:tomador(nome, documento)")
+          .gte("competencia", ini).lte("competencia", fim).in("situacao", situacoes)
+          .order("competencia").order("autorizada_em", { nullsFirst: false }).order("criado_em").order("id").range(a, b);
+        if (empresaId) q = q.eq("empresa_id", empresaId);
+        if (f.tomador && UUID.test(f.tomador)) q = q.eq("tomador_id", f.tomador);
+        if (f.servico && UUID.test(f.servico)) q = q.eq("servico_id", f.servico);
+        return q;
+      }),
+      foraNaReceita(),
+    ]);
+    const notas = lidas.map((n) => ({ ...n, situacao: situacaoEfetiva(n, fora) })).filter((n) => pedidas.includes(n.situacao));
+    const xmlDe = await valoresDoXml(notas.filter((n) => n.documento_id).map((n) => n.documento_id as string));
+    // importadas entram junto, salvo quando o filtro é de tomador, serviço ou rejeitada/na fila
+    const comImportadas = (!f.situacao || ["autorizada", "importada", "cancelada", "substituida"].includes(f.situacao)) && !f.tomador && !f.servico;
+    const todasImportadas = comImportadas ? await importadasPrestadas(ini, fim) : [];
+    const situacaoImportada = (d: Importada) => d.situacao ?? "autorizada";
+    const importadas = todasImportadas.filter((d) => {
+      const s = situacaoImportada(d);
+      if (!f.situacao) return true;
+      if (f.situacao === "autorizada" || f.situacao === "importada") return s === "autorizada";
+      return s === f.situacao;
     });
-    // importadas entram junto das autorizadas, salvo quando o filtro é de tomador, serviço ou outra situação
-    const comImportadas = (!f.situacao || f.situacao === "autorizada" || f.situacao === "importada") && !f.tomador && !f.servico;
-    const importadas = comImportadas ? await importadasPrestadas(ini, fim) : [];
     const soImportadas = f.situacao === "importada";
-    const autorizadas = soImportadas ? [] : notas.filter((n) => n.situacao === "autorizada");
-    const linhas: Celula[][] = (soImportadas ? [] : notas).map((n) => {
+    const doSistema = soImportadas ? [] : notas;
+
+    type Linha = { valor: string | null; iss: string | null; retido: boolean; federal: string | null; valida: boolean; situacao: string };
+    const FED = ["valor_ret_inss", "valor_ret_irrf", "valor_ret_csll", "valor_ret_pis", "valor_ret_cofins"] as const;
+    const resumoSistema = (n: (typeof notas)[number]): Linha => {
+      const doXml = n.documento_id ? xmlDe.get(n.documento_id)?.valor_iss : null;
+      const issNota = doXml != null ? String(doXml) : n.iss_retido ? (n.valor_iss != null ? String(n.valor_iss) : issRetido(n)) : null;
+      const fed = total(FED.map((k) => (n[k] == null ? null : String(n[k]))));
+      return { valor: n.valor_servico == null ? null : String(n.valor_servico), iss: issNota, retido: Boolean(n.iss_retido), federal: lerValor(fed).greaterThan(0) ? fed : null, valida: n.situacao === "autorizada", situacao: n.situacao };
+    };
+    const resumoImportada = (d: Importada): Linha => {
+      const fed = total([d.ret_inss, d.ret_irrf, d.ret_csll, d.ret_pis, d.ret_cofins]);
+      return { valor: d.valor == null ? null : String(d.valor), iss: d.valor_iss == null ? null : String(d.valor_iss), retido: Boolean(d.iss_retido), federal: lerValor(fed).greaterThan(0) ? fed : null, valida: situacaoImportada(d) === "autorizada", situacao: situacaoImportada(d) };
+    };
+    const simNao = (l: Linha, lida = true) => (!lida ? "—" : l.retido ? "Sim" : "Não");
+    const linhas: Celula[][] = [];
+    const resumos: Linha[] = [];
+    for (const n of doSistema) {
       const t = um<{ nome: string; documento: string }>(n.tomador);
-      return [
+      const r = resumoSistema(n);
+      resumos.push(r);
+      const foraAqui = n.situacao !== "autorizada" && lidas.find((x) => x.id === n.id)?.situacao === "autorizada";
+      linhas.push([
         { texto: numeroNota(n), href: `/notas/${n.id}` },
         dataBR(n.autorizada_em ?? n.criado_em),
         mesAno(n.competencia),
-        ...(varias ? [um<{ razao_social: string }>(n.empresa)?.razao_social ?? "—"] : []),
+        ...(varias ? [nomeEmpresa(n.empresa_id)] : []),
         t?.nome ?? "—",
         documento(t?.documento),
         codigoServico(n.codigo_tributacao_nacional),
-        n.valor_servico == null ? null : String(n.valor_servico),
-        issRetido(n),
-        { selo: n.situacao, texto: ROTULO[n.situacao] ?? n.situacao },
-      ];
-    });
+        r.valor, r.iss, simNao(r), r.federal,
+        { selo: n.situacao, texto: `${ROTULO[n.situacao] ?? n.situacao}${foraAqui ? " na Receita" : ""}` },
+      ]);
+    }
     for (const d of importadas) {
+      const r = resumoImportada(d);
+      resumos.push(r);
+      const s = r.situacao;
       linhas.push([
-        d.numero_nfse ?? "—", "—", mesAno(d.competencia),
-        ...(varias ? [um<{ razao_social: string }>(d.empresa)?.razao_social ?? "—"] : []),
+        d.numero_nfse ?? "—", dataBR(d.emitida_em), mesAno(d.competencia),
+        ...(varias ? [nomeEmpresa(d.empresa_id)] : []),
         d.outra_parte ?? "—", documento(d.outra_parte_documento), "—",
-        d.valor == null ? null : String(d.valor), null,
-        { selo: "autorizada", texto: "Importada (ADN/XML)" },
+        r.valor, r.iss, simNao(r, d.lida !== false), r.federal,
+        s === "autorizada" ? { selo: "autorizada", texto: "Importada (ADN/XML)" } : { selo: s, texto: `${ROTULO[s] ?? s} (importada)` },
       ]);
     }
     const colunas = [
       { rotulo: "Nº NFS-e" }, { rotulo: "Emissão" }, { rotulo: "Compet." },
       ...(varias ? [{ rotulo: "Empresa", largura: 1.4 }] : []),
       { rotulo: "Tomador", largura: 1.6 }, { rotulo: "CPF/CNPJ" }, { rotulo: "Serviço" },
-      { rotulo: "Valor", tipo: "valor" as const }, { rotulo: "ISS retido", tipo: "valor" as const }, { rotulo: "Situação", tipo: "selo" as const },
+      { rotulo: "Valor", tipo: "valor" as const }, { rotulo: "ISS", tipo: "valor" as const }, { rotulo: "ISS retido?" },
+      { rotulo: "Retenções federais", tipo: "valor" as const }, { rotulo: "Situação", tipo: "selo" as const },
     ];
+    const validas = resumos.filter((r) => r.valida);
+    const foraDoTotal = resumos.filter((r) => r.situacao === "cancelada" || r.situacao === "substituida");
+    const totalValor = total(validas.map((r) => r.valor));
+    const totalIss = total(validas.map((r) => r.iss));
+    const issRetidoTotal = total(validas.filter((r) => r.retido).map((r) => r.iss));
+    const comRetencao = validas.filter((r) => r.federal);
+    const totalFederal = total(comRetencao.map((r) => r.federal));
+    const valorFora = total(foraDoTotal.map((r) => r.valor));
+    const canceladas = foraDoTotal.filter((r) => r.situacao === "cancelada").length;
+    const substituidas = foraDoTotal.length - canceladas;
+    const qtd = validas.length;
+    const semImpostos = importadas.filter((d) => d.lida === false).length;
     const vazios = colunas.length - 6;
-    const totalValor = total([...autorizadas.map((n) => n.valor_servico), ...importadas.map((d) => d.valor)]);
-    const qtdTotal = autorizadas.length + importadas.length;
+    const observacoes = [
+      "Canceladas e substituídas (aqui ou no portal da Receita) aparecem na lista mas não entram nos totais.",
+      "Importadas são NFS-e prestadas trazidas do ADN ou de XML (emitidas fora deste sistema); entram no total, sem repetir as que já são notas daqui.",
+      "ISS é o valor apurado na NFS-e. Sem retenção, o ISS do Simples é pago no DAS; com retenção (Sim), quem recolhe é o tomador.",
+    ];
+    if (semImpostos) observacoes.push(`${semImpostos} ${semImpostos === 1 ? "nota importada ainda está" : "notas importadas ainda estão"} sem os impostos lidos do XML. Use Importar → Buscar notas na Receita para completar.`);
     return {
       ...base,
       relatorio: {
@@ -170,16 +250,15 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         subtitulo: `${nomeEscopo} · competência ${periodo(f.de, f.ate)}`,
         colunas,
         linhas,
-        total: [`Total autorizadas e importadas (${qtdTotal} ${qtdTotal === 1 ? "nota" : "notas"})`, ...Array<Celula>(vazios).fill(null), totalValor, total(autorizadas.map(issRetido)), null],
+        total: [`Total sem canceladas (${qtd} ${qtd === 1 ? "nota" : "notas"})`, ...Array<Celula>(vazios).fill(null), totalValor, totalIss, null, totalFederal, null],
         destaques: [
-          { rotulo: "Notas autorizadas", valor: String(autorizadas.length), sub: importadas.length ? `+ ${importadas.length} importada${importadas.length > 1 ? "s" : ""} do ADN ou XML` : undefined },
-          { rotulo: "Valor autorizado", valor: `R$ ${valorCurto(totalValor)}` },
-          { rotulo: "Canceladas ou substituídas", valor: String(notas.filter((n) => n.situacao === "cancelada" || n.situacao === "substituida").length) },
+          { rotulo: "Notas no período", valor: String(qtd), sub: "autorizadas e importadas, sem canceladas" },
+          { rotulo: "Valor total", valor: `R$ ${valorCurto(totalValor)}` },
+          { rotulo: "ISS", valor: `R$ ${valorCurto(totalIss)}`, sub: lerValor(issRetidoTotal).greaterThan(0) ? `R$ ${valorCurto(issRetidoTotal)} retido pelos tomadores` : "nenhum retido" },
+          { rotulo: "Retenções federais", valor: `R$ ${valorCurto(totalFederal)}`, sub: `em ${comRetencao.length} ${comRetencao.length === 1 ? "nota" : "notas"}` },
+          { rotulo: "Canceladas", valor: String(foraDoTotal.length), sub: foraDoTotal.length ? `R$ ${valorCurto(valorFora)} fora do total${substituidas ? ` · ${substituidas} substituída${substituidas > 1 ? "s" : ""}` : ""}` : undefined },
         ],
-        observacoes: [
-          "Canceladas e substituídas aparecem na lista mas não entram no total.",
-          "Importadas são NFS-e prestadas trazidas do ADN ou de XML (emitidas fora deste sistema); entram no total, sem repetir as que já são notas daqui.",
-        ],
+        observacoes,
         vazio: "Nenhuma nota neste período com estes filtros.",
       },
     };
@@ -188,14 +267,16 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
   /* ---------------------------------------------------------------- 2. Faturamento mensal */
   if (chave === "faturamento") {
     const notas = await todas((a, b) => {
-      let q = db.from("nota").select("competencia, valor_servico, iss_retido, aliquota_iss")
+      let q = db.from("nota").select("competencia, valor_servico, iss_retido, aliquota_iss, chave_acesso")
         .eq("situacao", "autorizada").gte("competencia", `${Number(f.ano) - 1}-01-01`).lte("competencia", `${f.ano}-12-01`)
         .order("competencia").range(a, b);
       if (empresaId) q = q.eq("empresa_id", empresaId);
       return q;
     });
-    const importadas = await importadasPrestadas(`${Number(f.ano) - 1}-01-01`, `${f.ano}-12-01`);
-    const meses = faturamentoMensal([...notas, ...importadas.map((d) => ({ competencia: d.competencia, valor_servico: d.valor }))], f.ano);
+    const fora = await foraNaReceita();
+    const importadas = (await importadasPrestadas(`${Number(f.ano) - 1}-01-01`, `${f.ano}-12-01`)).filter((d) => (d.situacao ?? "autorizada") === "autorizada");
+    const validas = notas.filter((n) => situacaoEfetiva({ situacao: "autorizada", chave_acesso: n.chave_acesso }, fora) === "autorizada");
+    const meses = faturamentoMensal([...validas, ...importadas.map((d) => ({ competencia: d.competencia, valor_servico: d.valor, iss_retido: d.iss_retido, aliquota_iss: d.aliquota }))], f.ano);
     const doAno = meses.at(-1)!.acumuladoAno;
     const corrente = f.ano === hoje.slice(0, 4);
     const decorridos = corrente ? Number(hoje.slice(5, 7)) : 12;
@@ -208,7 +289,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
       { rotulo: "Média mensal", valor: `R$ ${valorCurto(media)}`, sub: corrente ? `${decorridos} ${decorridos === 1 ? "mês" : "meses"} do ano` : undefined },
       { rotulo: "Notas autorizadas", valor: String(meses.reduce((s, m) => s + m.notas, 0)) },
     ];
-    const observacoes = ["Soma as notas autorizadas deste sistema e as prestadas importadas do ADN ou de XML (sem repetir), pela competência. Canceladas e substituídas não entram.", "RBT12: receita dos 12 meses anteriores ao mês, como no PGDAS-D."];
+    const observacoes = ["Soma as notas autorizadas deste sistema e as prestadas importadas do ADN ou de XML (sem repetir), pela competência. Canceladas e substituídas (aqui ou no portal da Receita) não entram.", "RBT12: receita dos 12 meses anteriores ao mês, como no PGDAS-D."];
     if (pct != null && pct >= AVISO_LIMITE * 100) observacoes.unshift(`Atenção: o faturamento do ano já está em ${pct.toLocaleString("pt-BR")}% do limite do ${empresa!.regime}.`);
     return {
       ...base,
@@ -228,12 +309,24 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
 
   /* ---------------------------------------------------------------- 3. ISS e retenções */
   if (chave === "iss") {
-    const notas = await todas((a, b) => {
-      let q = db.from("nota").select("competencia, valor_servico, iss_retido, aliquota_iss, cod_municipio_prestacao, valor_ret_inss, valor_ret_irrf, valor_ret_csll, valor_ret_pis, valor_ret_cofins")
-        .eq("situacao", "autorizada").gte("competencia", ini).lte("competencia", fim).order("competencia").range(a, b);
+    const notasSistema = await todas((a, b) => {
+      let q = db.from("nota").select("competencia, valor_servico, iss_retido, aliquota_iss, cod_municipio_prestacao, valor_ret_inss, valor_ret_irrf, valor_ret_csll, valor_ret_pis, valor_ret_cofins, chave_acesso")
+        .eq("situacao", "autorizada").gte("competencia", ini).lte("competencia", fim).order("competencia").order("id").range(a, b);
       if (empresaId) q = q.eq("empresa_id", empresaId);
       return q;
     });
+    const fora = await foraNaReceita();
+    // importadas com os tributos já lidos do XML entram junto (SQL 0028)
+    const validasImp = (await importadasPrestadas(ini, fim)).filter((d) => (d.situacao ?? "autorizada") === "autorizada");
+    const importadasIss = validasImp.filter((d) => d.lida);
+    const notas = [
+      ...notasSistema.filter((n) => situacaoEfetiva({ situacao: "autorizada", chave_acesso: n.chave_acesso }, fora) === "autorizada"),
+      ...importadasIss.map((d) => ({
+        competencia: d.competencia, valor_servico: d.valor, iss_retido: d.iss_retido, aliquota_iss: d.aliquota, cod_municipio_prestacao: d.cod_municipio,
+        valor_ret_inss: d.ret_inss, valor_ret_irrf: d.ret_irrf, valor_ret_csll: d.ret_csll, valor_ret_pis: d.ret_pis, valor_ret_cofins: d.ret_cofins, chave_acesso: null,
+      })),
+    ];
+    const semLer = validasImp.length - importadasIss.length;
     const grupos = issPorMunicipio(notas);
     const codigos = grupos.map((g) => g.codigo).filter(Boolean);
     const { data: municipios } = codigos.length ? await db.from("municipio_situacao").select("cod_ibge, nome, uf").in("cod_ibge", codigos) : { data: [] };
@@ -272,7 +365,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         observacoes: [
           "Só notas autorizadas. Sem retenção, o ISS é recolhido no DAS e o valor sai no cálculo do PGDAS-D, não aqui.",
           "No PGDAS-D, informe a receita com ISS retido separada, para não pagar o ISS duas vezes.",
-          "Notas importadas do ADN ou de XML ainda não entram aqui (o resumo guardado delas não traz município nem retenções).",
+          semLer ? `${semLer} ${semLer === 1 ? "nota importada ainda não entra" : "notas importadas ainda não entram"} aqui: faltam os impostos lidos do XML (use Importar → Buscar notas na Receita).` : "Inclui as notas importadas do ADN ou de XML. Canceladas e substituídas não entram.",
           `Retenções federais no período: ${porTributo.map(([rot, v]) => `${rot} R$ ${valorCurto(v)}`).join(" · ")}.`,
         ],
         vazio: "Nenhuma nota autorizada neste período.",
@@ -351,7 +444,31 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         quem ? (nomeUsuario.get(quem) ?? "escritório") : "—",
       ];
     });
-    const conta = (s: string) => notas.filter((n) => n.situacao === s).length;
+    // NFS-e importadas canceladas ou substituídas na Receita (eventos do ADN)
+    const tiposImp = tipos.filter((t) => t !== "rejeitada");
+    const impFora = tiposImp.length ? (await importadasPrestadas(ini, fim)).filter((d) => d.situacao && tiposImp.includes(d.situacao)) : [];
+    const chavesImp = impFora.map((d) => d.chave_acesso).filter((x): x is string => Boolean(x));
+    const eventoImp = new Map<string, { codigo: string; ocorrido_em: string | null; chave_substituta: string | null }>();
+    for (let k = 0; k < chavesImp.length; k += 100) {
+      const { data } = await db.from("nfse_evento_adn").select("chave_nfse, codigo, ocorrido_em, chave_substituta").in("chave_nfse", chavesImp.slice(k, k + 100)).neq("efeito", "nenhum");
+      for (const e of data ?? []) eventoImp.set(e.chave_nfse, e);
+    }
+    const DESCRICAO_EVENTO: Record<string, string> = { "101101": "Cancelada pelo emitente", "105102": "Cancelada por substituição", "105104": "Cancelamento deferido em análise fiscal", "305101": "Cancelada de ofício" };
+    for (const d of impFora) {
+      const e = d.chave_acesso ? eventoImp.get(d.chave_acesso) : undefined;
+      linhas.push([
+        ...(varias ? [nomeEmpresa(d.empresa_id)] : []),
+        `${d.numero_nfse ?? "—"} (importada)`,
+        mesAno(d.competencia),
+        d.outra_parte ?? "—",
+        d.valor == null ? null : String(d.valor),
+        selo[d.situacao!] ?? { selo: d.situacao!, texto: d.situacao! },
+        dataBR(e?.ocorrido_em, true),
+        e ? `${DESCRICAO_EVENTO[e.codigo] ?? `Evento ${e.codigo}`} (na Receita)` : "Substituída por outra NFS-e",
+        "Receita (ADN)",
+      ]);
+    }
+    const conta = (s: string) => notas.filter((n) => n.situacao === s).length + impFora.filter((d) => d.situacao === s).length;
     return {
       ...base,
       relatorio: {
@@ -364,7 +481,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
           { rotulo: "Substituídas", valor: String(conta("substituida")) },
           { rotulo: "Rejeitadas (a corrigir)", valor: String(conta("rejeitada")) },
         ],
-        observacoes: ["Rejeitada é a nota que a Receita recusou e ainda não foi corrigida: abra a nota para corrigir e reenviar."],
+        observacoes: ["Rejeitada é a nota que a Receita recusou e ainda não foi corrigida: abra a nota para corrigir e reenviar.", "Notas importadas aparecem aqui quando o ADN traz o cancelamento ou a substituição feita no portal da Receita."],
         vazio: "Nenhuma nota cancelada, substituída ou rejeitada neste período.",
       },
     };
@@ -375,13 +492,17 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
   const c = f.competencia;
   const doRegime = empresas.filter((e) => !f.regime || e.regime === f.regime);
   const [emitidas, importadasCarteira, pendentes, certs] = await Promise.all([
-    todas((a, b) => db.from("nota").select("empresa_id, competencia, valor_servico").eq("situacao", "autorizada")
+    todas((a, b) => db.from("nota").select("empresa_id, competencia, valor_servico, chave_acesso").eq("situacao", "autorizada")
       .gte("competencia", `${somarMeses(c, -12)}-01`).lte("competencia", `${c}-01`).order("empresa_id").range(a, b)),
     importadasPrestadas(`${somarMeses(c, -12)}-01`, `${c}-01`),
     todas((a, b) => db.from("nota").select("empresa_id, situacao").in("situacao", ["rejeitada", "na_fila", "enviando"]).order("empresa_id").range(a, b)),
     db.from("certificado").select("empresa_id, valido_ate").eq("ativo", true),
   ]);
-  const notas = [...emitidas, ...importadasCarteira.map((d) => ({ empresa_id: d.empresa_id, competencia: d.competencia, valor_servico: d.valor }))];
+  const foraCarteira = await foraNaReceita();
+  const notas = [
+    ...emitidas.filter((n) => situacaoEfetiva({ situacao: "autorizada", chave_acesso: n.chave_acesso }, foraCarteira) === "autorizada"),
+    ...importadasCarteira.filter((d) => (d.situacao ?? "autorizada") === "autorizada").map((d) => ({ empresa_id: d.empresa_id, competencia: d.competencia, valor_servico: d.valor })),
+  ];
   const anoIni = `${c.slice(0, 4)}-01`;
   const certDe = new Map((certs.data ?? []).map((x) => [x.empresa_id, x.valido_ate as string]));
   const linhas: Celula[][] = [];
