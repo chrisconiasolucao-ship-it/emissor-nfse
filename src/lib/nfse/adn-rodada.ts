@@ -27,7 +27,10 @@ export async function rodadaAdn(p: {
   salvarCursor: (nsu: bigint) => Promise<void>;
   prazoMs: number;
   agora?: () => number;
+  /** Quantos documentos guardar ao mesmo tempo (padrão 1). O cursor só anda até onde todos antes dele foram guardados. */
+  paralelo?: number;
 }): Promise<Rodada> {
+  const n = Math.max(1, Math.floor(p.paralelo ?? 1));
   const agora = p.agora ?? Date.now;
   const limite = agora() + p.prazoMs;
   const r: Rodada = { novos: 0, repetidos: 0, cadastros: { tomadores: 0, servicos: 0 }, ultimoNsu: p.desde, competencia: null, fim: false };
@@ -43,16 +46,24 @@ export async function rodadaAdn(p: {
       if (agora() >= limite) return r;
       const antes = r.ultimoNsu;
       const pg = await p.pagina(antes);
-      for (const d of [...pg.documentos].sort((a, b) => (a.nsu < b.nsu ? -1 : a.nsu > b.nsu ? 1 : 0))) {
-        if (d.nsu <= r.ultimoNsu) continue; // repetido de uma página anterior
+      const docs = [...pg.documentos]
+        .sort((a, b) => (a.nsu < b.nsu ? -1 : a.nsu > b.nsu ? 1 : 0))
+        .filter((d) => d.nsu > r.ultimoNsu); // repetidos de uma página anterior ficam de fora
+      for (let i = 0; i < docs.length; i += n) {
         if (agora() >= limite) return r;
-        const g = await p.guardar(d);
-        if (g.resultado === "novo") r.novos++;
-        else if (g.resultado === "repetido") r.repetidos++;
-        if (g.tomadorNovo) r.cadastros.tomadores++;
-        if (g.servicoNovo) r.cadastros.servicos++;
-        if (g.competencia) r.competencia = g.competencia;
-        r.ultimoNsu = d.nsu;
+        const grupo = docs.slice(i, i + n);
+        const feitos = await Promise.allSettled(grupo.map((d) => p.guardar(d)));
+        // conta em ordem de NSU; no primeiro erro para (o cursor fica antes dele) e repassa o erro
+        for (const [k, f] of feitos.entries()) {
+          if (f.status === "rejected") throw f.reason;
+          const g = f.value;
+          if (g.resultado === "novo") r.novos++;
+          else if (g.resultado === "repetido") r.repetidos++;
+          if (g.tomadorNovo) r.cadastros.tomadores++;
+          if (g.servicoNovo) r.cadastros.servicos++;
+          if (g.competencia) r.competencia = g.competencia;
+          r.ultimoNsu = grupo[k]!.nsu;
+        }
       }
       if (pg.ultimoNsu > r.ultimoNsu) r.ultimoNsu = pg.ultimoNsu;
       await salvar();

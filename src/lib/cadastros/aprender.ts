@@ -7,16 +7,26 @@ export type Aprendido = { tomador: "novo" | "existente" | "sem"; servico: "novo"
 const limpa = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /**
+ * Lembra, durante uma busca, os tomadores e serviços que já foram conferidos no banco, para não perguntar
+ * de novo a cada nota (a mesma empresa costuma repetir tomadores e serviços).
+ */
+export type MemoCadastros = { tomadores: Set<string>; servicos: Set<string> };
+export const novoMemoCadastros = (): MemoCadastros => ({ tomadores: new Set(), servicos: new Set() });
+const chaveServico = (codigo: string, descricao: string) => `${codigo}|${descricao.trim().toLowerCase()}`;
+
+/**
  * Cadastros a partir de uma NFS-e importada (XML enviado ou ADN): só quando a empresa é a PRESTADORA da nota
  * (notas recebidas trazem a empresa como tomadora e não servem de cadastro). Nunca sobrescreve o que já existe:
  * o cadastro editado pelo escritório vale mais que o XML.
  */
-export async function aprenderDaNfse(db: SupabaseClient, empresa: { id: string; cnpj: string }, m: ModeloNota, origem: OrigemCadastro): Promise<Aprendido> {
+export async function aprenderDaNfse(db: SupabaseClient, empresa: { id: string; cnpj: string }, m: ModeloNota, origem: OrigemCadastro, memo?: MemoCadastros): Promise<Aprendido> {
   if (!m.prestadorCnpj || m.prestadorCnpj !== empresa.cnpj) return { tomador: "sem", servico: "sem" };
   const r: Aprendido = { tomador: "sem", servico: "sem" };
 
   const t = m.tomador;
-  if (t && t.documento && t.tipoDocumento !== "EXTERIOR") {
+  const chaveTomador = t ? `${t.tipoDocumento}|${t.documento}` : "";
+  if (t && t.documento && t.tipoDocumento !== "EXTERIOR" && memo?.tomadores.has(chaveTomador)) r.tomador = "existente";
+  else if (t && t.documento && t.tipoDocumento !== "EXTERIOR") {
     const ins = await db.from("tomador").upsert(
       {
         empresa_id: empresa.id,
@@ -36,6 +46,7 @@ export async function aprenderDaNfse(db: SupabaseClient, empresa: { id: string; 
     ).select("id");
     if (ins.error) throw new Error(`tomador: ${ins.error.message}`);
     r.tomador = (ins.data ?? []).length > 0 ? "novo" : "existente";
+    memo?.tomadores.add(chaveTomador);
   }
 
   r.servico = await guardarServico(db, empresa.id, {
@@ -46,7 +57,7 @@ export async function aprenderDaNfse(db: SupabaseClient, empresa: { id: string; 
     iss_retido: m.issRetido,
     aliquota_iss: m.issRetido && m.aliquotaIss ? m.aliquotaIss : null,
     origem,
-  });
+  }, memo);
   return r;
 }
 
@@ -71,8 +82,16 @@ export type ServicoNovo = {
 };
 
 /** Insere o serviço se ainda não houver um com o mesmo código e descrição na empresa (índice servico_unico). */
-export async function guardarServico(db: SupabaseClient, empresaId: string, s: ServicoNovo): Promise<"novo" | "existente"> {
+export async function guardarServico(db: SupabaseClient, empresaId: string, s: ServicoNovo, memo?: MemoCadastros): Promise<"novo" | "existente"> {
   const descricao = s.descricao.trim();
+  const chave = chaveServico(s.codigo_tributacao_nacional, descricao);
+  if (memo?.servicos.has(chave)) return "existente";
+  const r = await guardarServicoNoBanco(db, empresaId, s, descricao);
+  memo?.servicos.add(chave);
+  return r;
+}
+
+async function guardarServicoNoBanco(db: SupabaseClient, empresaId: string, s: ServicoNovo, descricao: string): Promise<"novo" | "existente"> {
   const { data: ja } = await db.from("servico").select("id, descricao").eq("empresa_id", empresaId)
     .eq("codigo_tributacao_nacional", s.codigo_tributacao_nacional);
   if ((ja ?? []).some((x) => String(x.descricao).trim().toLowerCase() === descricao.toLowerCase())) return "existente";

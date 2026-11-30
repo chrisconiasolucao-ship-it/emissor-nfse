@@ -54,4 +54,34 @@ describe("rodada da busca no ADN com prazo", () => {
     expect(r).toMatchObject({ fim: true, novos: 0, ultimoNsu: 12n });
     expect(salvou).toBe(false);
   });
+
+  it("em paralelo guarda vários ao mesmo tempo e chega ao mesmo resultado", async () => {
+    let aoMesmoTempo = 0;
+    let maximo = 0;
+    const cursores: bigint[] = [];
+    const guardar = async (d: DocumentoAdn) => {
+      aoMesmoTempo++;
+      maximo = Math.max(maximo, aoMesmoTempo);
+      await new Promise((ok) => setTimeout(ok, 5 - (Number(d.nsu) % 5))); // terminam fora de ordem
+      aoMesmoTempo--;
+      return { resultado: "novo" as const, competencia: comp(d) };
+    };
+    const r = await rodadaAdn({ desde: 0n, prazoMs: 60_000, pagina: fila(12, 10), guardar, salvarCursor: async (n) => { cursores.push(n); }, paralelo: 4 });
+    expect(r).toMatchObject({ novos: 12, fim: true, ultimoNsu: 12n, competencia: "2026-12-01" });
+    expect(maximo).toBe(4);
+    expect(cursores).toEqual([10n, 12n]);
+  });
+
+  it("em paralelo, erro num documento: o cursor para antes dele mesmo que os seguintes tenham terminado", async () => {
+    const cursores: bigint[] = [];
+    const guardados: number[] = [];
+    const guardar = async (d: DocumentoAdn) => {
+      if (d.nsu === 6n) throw new Error("Storage fora");
+      guardados.push(Number(d.nsu));
+      return { resultado: "novo" as const };
+    };
+    await expect(rodadaAdn({ desde: 0n, prazoMs: 60_000, pagina: fila(10, 10), guardar, salvarCursor: async (n) => { cursores.push(n); }, paralelo: 4 })).rejects.toThrow("Storage fora");
+    expect(cursores).toEqual([5n]); // 7 e 8 foram guardados, mas voltam na próxima busca (repetidos não duplicam)
+    expect(guardados).toContain(7);
+  });
 });
