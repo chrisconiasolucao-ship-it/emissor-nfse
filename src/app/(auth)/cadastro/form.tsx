@@ -19,12 +19,6 @@ export function FormPedido() {
     <form action={enviar} className="cartao">
       <h1 style={{ margin: 0 }}>Pedir acesso</h1>
       <p className="suave" style={{ margin: 0 }}>Preencha os dados e crie a sua senha. O acesso é liberado depois de uma conferência rápida.</p>
-      <label>Você é
-        <select name="tipo" defaultValue="escritorio" required>
-          <option value="escritorio">Escritório contábil (emite para várias empresas)</option>
-          <option value="empresario">Empresário (emite para a própria empresa)</option>
-        </select>
-      </label>
       <label>Nome do escritório ou da empresa<input name="nome_conta" required maxLength={200} /></label>
       <label>CNPJ ou CPF (opcional)<input name="documento" inputMode="numeric" maxLength={18} /></label>
       <label>Seu nome<input name="responsavel" required maxLength={200} autoComplete="name" /></label>
@@ -32,7 +26,6 @@ export function FormPedido() {
       <label>Telefone ou WhatsApp<input name="telefone" required maxLength={30} autoComplete="tel" /></label>
       <label>Crie uma senha<input name="senha" type="password" required minLength={8} maxLength={200} autoComplete="new-password" /></label>
       <label>Repita a senha<input name="confirmacao" type="password" required minLength={8} maxLength={200} autoComplete="new-password" /></label>
-      <label>Quer contar algo? (opcional)<textarea name="mensagem" maxLength={1000} rows={3} /></label>
       <input type="text" name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: "-9999px" }} />
       {estado.erro && <div className="msg erro">{estado.erro}</div>}
       <button type="submit" disabled={pendente}>{pendente ? "Enviando…" : "Pedir acesso"}</button>

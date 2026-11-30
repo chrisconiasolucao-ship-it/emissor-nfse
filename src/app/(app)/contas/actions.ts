@@ -120,7 +120,8 @@ export async function decidirPedido(_: Estado, form: FormData): Promise<Estado> 
   let contaId: string | null = null;
   let link = "";
   if (aprovar) {
-    const c = await abrirConta({ nome: p.nome_conta, tipo: p.tipo, documento: p.documento, responsavel: p.responsavel, email: p.email, telefone: p.telefone, dias }, perfil.usuarioId, p.usuario_id ?? undefined);
+    const tipo = form.get("tipo") === "empresario" ? "empresario" : "escritorio";
+    const c = await abrirConta({ nome: p.nome_conta, tipo, documento: p.documento, responsavel: p.responsavel, email: p.email, telefone: p.telefone, dias }, perfil.usuarioId, p.usuario_id ?? undefined);
     if ("erro" in c) return c;
     contaId = c.contaId;
     link = c.link;

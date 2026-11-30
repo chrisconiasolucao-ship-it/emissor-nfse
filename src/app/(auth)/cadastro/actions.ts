@@ -10,7 +10,8 @@ export type EstadoPedido = { erro?: string; ok?: boolean };
 const LIMITE_POR_IP_HORA = 5;
 
 const schema = z.object({
-  tipo: z.enum(["escritorio", "empresario"], { message: "escolha escritório ou empresário" }),
+  // o tipo da conta (escritório ou empresário) é escolhido pelo dono do produto na liberação
+  tipo: z.enum(["escritorio", "empresario"]).default("escritorio"),
   nome_conta: z.string().trim().min(2, "informe o nome do escritório ou da empresa").max(200),
   documento: z.string().transform((v) => v.replace(/\D/g, "")).refine((v) => v === "" || v.length === 11 || v.length === 14, "CPF ou CNPJ incompleto")
     .transform((v) => v || null),

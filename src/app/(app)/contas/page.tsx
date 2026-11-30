@@ -51,13 +51,14 @@ export default async function Contas() {
         {(pedidos ?? []).map((p) => (
           <div key={p.id} className="cartao" style={{ marginTop: 8 }}>
             <strong>{p.nome_conta}</strong>
-            <span className="suave"> · {p.tipo === "empresario" ? "Empresário" : "Escritório"}{p.documento ? ` · ${documento(p.documento)}` : ""} · pedido em {new Date(p.criado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
+            <span className="suave">{p.documento ? ` · ${documento(p.documento)}` : ""} · pedido em {new Date(p.criado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
             <p style={{ margin: "4px 0" }}>{p.responsavel} · {p.email} · {p.telefone}</p>
             {p.mensagem && <p className="suave" style={{ margin: "4px 0" }}>“{p.mensagem}”</p>}
             <div className="acoes">
               <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit">Liberar acesso</button>}>
                 <input type="hidden" name="pedido_id" value={p.id} />
                 <input type="hidden" name="decisao" value="aprovar" />
+                <label>Tipo <select name="tipo" defaultValue={p.tipo}><option value="escritorio">Escritório</option><option value="empresario">Empresário</option></select></label>
                 <label>Dias de cortesia <input name="dias" type="number" min={0} max={365} defaultValue={60} style={{ width: 80 }} /></label>
               </Formulario>
               <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit" className="secundario">Recusar</button>}>
