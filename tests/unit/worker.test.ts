@@ -147,6 +147,27 @@ describe("worker de emissão", () => {
     expect(emitiu).toBe(0);
     expect(log.some((l) => l.startsWith("autorizada") || l.startsWith("renumerar"))).toBe(false);
   });
+  it("E0014 (DPS já usada) sem a consulta achar a NFS-e antiga: pega o próximo número e emite", async () => {
+    const n = nota(1, 0);
+    const emitidas: string[] = [];
+    const { p, log } = montar({
+      fila: [n],
+      sefin: {
+        consultarDps: async () => null,
+        emitir: async (x) => {
+          emitidas.push(x);
+          return x.includes("<nDPS>1</nDPS>")
+            ? { tipo: "rejeitada", codigo: "E0014", mensagem: "A DPS informada já foi utilizada." }
+            : { tipo: "autorizada", chaveAcesso: "4".repeat(50), nfseXml: nfse170, alertas: [] };
+        },
+      },
+    });
+    const r = await rodarFila(p, 50_000);
+    expect(r.map((x) => x.resultado)).toEqual(["renumerada", "autorizada"]);
+    expect(log).toContain("renumerar:n1:101");
+    expect(log.some((l) => l.startsWith("rejeitada"))).toBe(false);
+    expect(emitidas[1]).toContain("<nDPS>101</nDPS>");
+  });
   it("AT-005: falha técnica reagenda; após a 3ª desiste", async () => {
     const falha = { emitir: async () => { throw new ErroTecnicoSefin("HTTP 503"); } };
     const a = montar({ fila: [nota(1, 0)], sefin: falha });

@@ -175,6 +175,14 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     }
     if (!chave) {
       const r = await sefin.emitir(assinada);
+      if (r.tipo === "rejeitada" && r.codigo === "E0014") {
+        // DPS já usada (programa antigo, Emissor Nacional) e a consulta não achou: acontece, por exemplo,
+        // quando o certificado é de outra pessoa (responsável ou procurador) e a Sefin não devolve a NFS-e
+        // antiga na consulta. Pega o próximo número e volta para a fila, sem gastar tentativa.
+        const novo = await p.renumerarDps(n);
+        await p.auditar(n, "dps_ja_usada", { id_dps: n.idDps, codigo: r.codigo, novo_id_dps: novo });
+        return { nota: n.id, resultado: "renumerada", detalhe: `DPS ${n.serieDps}/${n.numeroDps} já usada (E0014); a nota vai com ${novo}` };
+      }
       if (r.tipo === "rejeitada") {
         await p.marcarRejeitada(n, r.codigo, r.mensagem); // AT-006: sem nova tentativa
         return { nota: n.id, resultado: "rejeitada", codigo: r.codigo, motivo: r.mensagem };
