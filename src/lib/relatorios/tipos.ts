@@ -31,7 +31,7 @@ export type Relatorio = {
 export type ChaveRelatorio = "notas" | "faturamento" | "iss" | "tomadas" | "ocorrencias" | "carteira";
 
 export const RELATORIOS: { chave: ChaveRelatorio; titulo: string; descricao: string; soEscritorio?: boolean }[] = [
-  { chave: "notas", titulo: "Notas emitidas", descricao: "Todas as NFS-e da empresa no período, com tomador, serviço, valor e situação, e o total das autorizadas." },
+  { chave: "notas", titulo: "Notas emitidas", descricao: "Todas as NFS-e da empresa no período, com tomador, valor, ISS (retido ou não), retenções e situação. Canceladas ficam fora do total." },
   { chave: "faturamento", titulo: "Faturamento mensal", descricao: "Soma das notas autorizadas mês a mês, acumulado do ano e dos 12 meses anteriores (RBT12) e o limite do Simples." },
   { chave: "iss", titulo: "ISS e retenções", descricao: "Receita por município de prestação, separando a receita com ISS no DAS da receita com ISS retido pelo tomador." },
   { chave: "tomadas", titulo: "Notas tomadas (ADN)", descricao: "NFS-e em que a empresa contratou o serviço, baixadas do Ambiente de Dados Nacional." },

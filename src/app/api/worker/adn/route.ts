@@ -6,6 +6,7 @@ import { config } from "@/lib/config";
 import { abrirCertificadoDaEmpresa } from "@/lib/fila/portas-supabase";
 import { sha256 } from "@/lib/importacao/planilha";
 import { AdnClient } from "@/lib/nfse/adn-client";
+import { guardarEventoAdn, guardarValoresNfse, lerValoresPendentes, relerEventos } from "@/lib/nfse/adn-eventos";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
 import { inserirComResumo, resumoDaNfse } from "@/lib/nfse/resumo-documento";
 import { aprenderDaNfse } from "@/lib/cadastros/aprender";
@@ -31,6 +32,8 @@ export async function POST(req: Request) {
   const { data: pegou } = await db.rpc("fn_adquirir_lease", { p_nome: "adn", p_segundos: 290, p_dono: dono });
   if (!pegou) return NextResponse.json({ ocupado: true });
   const so = new URL(req.url).searchParams.get("empresa");
+  // releitura de eventos antigos e leitura de valores ficam com até ~2,5 min por chamada; o resto continua na próxima
+  const prazoExtra = Date.now() + 150_000;
   const relatorio: Record<string, unknown>[] = [];
   try {
     let q = db.from("empresa").select("id, cnpj").eq("ativa", true).eq("pausada", false);
@@ -41,14 +44,41 @@ export async function POST(req: Request) {
       try {
         const cert = await abrirCertificadoDaEmpresa(db, e.id);
         const adn = new AdnClient(c.ADN_BASE_URL, transporteHttps(agenteMtls(cert.pfx, cert.senha)));
-        const { data: cur } = await db.from("adn_cursor").select("ultimo_nsu").eq("empresa_id", e.id).maybeSingle();
+        let lido = await db.from("adn_cursor").select("ultimo_nsu, eventos_nsu").eq("empresa_id", e.id).maybeSingle();
+        // banco ainda sem a 0028: segue como antes, sem releitura
+        if (lido.error) lido = (await db.from("adn_cursor").select("ultimo_nsu").eq("empresa_id", e.id).maybeSingle()) as typeof lido;
+        const cur = lido.data as { ultimo_nsu: number | string; eventos_nsu?: number | string | null } | null;
         let nsu = BigInt(String(cur?.ultimo_nsu ?? 0));
+        // Eventos (cancelamentos) que as buscas antigas descartaram: relê a fila já percorrida, uma vez.
+        let eventosOk = true;
+        const extra: Record<string, unknown> = {};
+        if (cur && cur.eventos_nsu != null) {
+          const ev = BigInt(String(cur.eventos_nsu));
+          if (ev < nsu) {
+            try {
+              const r = await relerEventos({ db, empresaId: e.id, desde: ev, ateNsu: nsu, prazo: prazoExtra, pagina: (n) => adn.pagina(e.cnpj, n) });
+              eventosOk = r.terminou;
+              extra.releitura = { eventos: r.eventos, canceladas: r.canceladas, terminou: r.terminou };
+            } catch (err) {
+              eventosOk = false;
+              extra.releitura = { erro: err instanceof Error ? err.message : String(err) };
+            }
+          }
+        } else if (cur) eventosOk = false; // banco sem a 0028
         let novos = 0;
         let repetidos = 0;
+        let eventos = 0;
         const cadastros = { tomadores: 0, servicos: 0 };
         for await (const d of adn.todos(e.cnpj, nsu)) {
           nsu = d.nsu > nsu ? d.nsu : nsu;
-          if (!/NFSE/i.test(d.tipo)) continue;
+          if (!/NFSE/i.test(d.tipo)) {
+            try {
+              if (await guardarEventoAdn(db, e.id, d)) eventos++;
+            } catch {
+              eventosOk = false; // sem a tabela (0028) ou falha: a releitura pega depois
+            }
+            continue;
+          }
           const xml = Buffer.from(d.xml, "utf8");
           const hash = sha256(xml);
           const caminho = `${e.id}/adn/${hash}.xml`;
@@ -57,11 +87,13 @@ export async function POST(req: Request) {
           let modelo: ModeloNota | null = null;
           try { modelo = lerNfse(d.xml); } catch { /* XML fora do padrão fica guardado, mas não aparece como modelo */ }
           const base = { empresa_id: e.id, tipo: "xml_origem", storage_path: caminho, sha256: hash, tamanho: xml.length, content_type: "application/xml", nome_original: d.chaveAcesso ? `${d.chaveAcesso}.xml` : null };
-          const ins = await inserirComResumo((l) => db.from("documento").insert(l), base, modelo ? resumoDaNfse(modelo, e.cnpj) : null);
+          const ins = await inserirComResumo((l) => db.from("documento").insert(l).select("id").single(), base, modelo ? resumoDaNfse(modelo, e.cnpj) : null);
           if (ins.error?.code === "23505") repetidos++;
           else if (ins.error) throw new Error(ins.error.message);
           else {
             novos++;
+            const docId = (ins.data as { id?: string } | null)?.id;
+            if (docId) try { await guardarValoresNfse(db, e.id, docId, d.xml); } catch { /* lido depois por lerValoresPendentes */ }
             if (modelo) try {
               // nota emitida pela empresa alimenta os cadastros de tomadores e serviços (nunca sobrescreve)
               const a = await aprenderDaNfse(db, { id: e.id, cnpj: e.cnpj }, modelo, "adn");
@@ -73,8 +105,18 @@ export async function POST(req: Request) {
           }
         }
         await db.from("adn_cursor").upsert({ empresa_id: e.id, ultimo_nsu: nsu.toString(), atualizado_em: new Date().toISOString() });
-        await auditar(db, { empresaId: e.id, acao: "consulta_adn", entidade: "empresa", entidadeId: e.id, depois: { ultimo_nsu: nsu.toString(), novos, repetidos, cadastros } });
-        relatorio.push({ empresa: e.id, novos, repetidos, cadastros, ultimoNsu: nsu.toString() });
+        if (eventosOk) await db.from("adn_cursor").update({ eventos_nsu: nsu.toString() }).eq("empresa_id", e.id);
+        else if (!cur) await db.from("adn_cursor").update({ eventos_nsu: "0" }).eq("empresa_id", e.id);
+        // ISS e retenções das notas guardadas antes desta versão
+        if (Date.now() < prazoExtra) {
+          try {
+            extra.valores = await lerValoresPendentes(db, e.id, prazoExtra);
+          } catch (err) {
+            extra.valores = { erro: err instanceof Error ? err.message : String(err) };
+          }
+        }
+        await auditar(db, { empresaId: e.id, acao: "consulta_adn", entidade: "empresa", entidadeId: e.id, depois: { ultimo_nsu: nsu.toString(), novos, repetidos, eventos, cadastros, ...extra } });
+        relatorio.push({ empresa: e.id, novos, repetidos, eventos, cadastros, ultimoNsu: nsu.toString(), ...extra });
       } catch (err) {
         relatorio.push({ empresa: e.id, erro: err instanceof Error ? err.message : String(err) });
       }

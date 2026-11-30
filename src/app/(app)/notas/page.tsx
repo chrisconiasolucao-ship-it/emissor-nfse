@@ -45,7 +45,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
   const tipo = f.tipo === "tomada" || f.tipo === "todas" ? f.tipo : "";
   const situacao = f.situacao ?? "";
   const verSistema = tipo !== "tomada" && situacao !== "importada";
-  const verImportadas = situacao === "" || situacao === "autorizada" || situacao === "importada";
+  const verImportadas = situacao === "" || situacao === "autorizada" || situacao === "importada" || situacao === "cancelada";
 
   const link = (sit: string) => {
     const u = new URLSearchParams();
@@ -69,11 +69,14 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
   if (de) q = q.gte("competencia", `${de}-01`);
   if (ate) q = q.lte("competencia", `${ate}-01`);
 
-  let qi = db.from("documento").select(`${COLUNAS_IMPORTADA}, criado_em, empresa:empresa_id(razao_social)`).eq("tipo", "xml_origem").not("papel", "is", null)
+  // situação vem dos eventos do ADN: cancelada/substituída na Receita aparece marcada e não soma
+  let qi = db.from("nfse_importada").select(`${COLUNAS_IMPORTADA}, criado_em, situacao`).not("papel", "is", null)
     .order("competencia", { ascending: false, nullsFirst: false }).limit(LIMITE);
   if (f.empresa) qi = qi.eq("empresa_id", f.empresa);
   if (tipo === "") qi = qi.eq("papel", "prestada");
   if (tipo === "tomada") qi = qi.eq("papel", "tomada");
+  if (situacao === "cancelada") qi = qi.in("situacao", ["cancelada", "substituida"]);
+  else if (situacao === "autorizada") qi = qi.eq("situacao", "autorizada");
   if (de) qi = qi.gte("competencia", `${de}-01`);
   if (ate) qi = qi.lte("competencia", `${ate}-01`);
 
@@ -92,7 +95,8 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
     db.from("empresa").select("id, razao_social").order("razao_social"),
     qf,
   ]);
-  const importadas = semDuplicadas((imp.data ?? []) as unknown as (Importada & { criado_em: string; empresa: { razao_social: string } | null })[], numeros ?? []);
+  const nomeDe = new Map((empresas ?? []).map((e) => [e.id, e.razao_social as string]));
+  const importadas = semDuplicadas((imp.data ?? []) as unknown as (Importada & { criado_em: string; situacao: string | null })[], numeros ?? []);
 
   const linhas: Linha[] = [
     ...(doSistema ?? []).map((n): Linha => {
@@ -104,8 +108,8 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
       };
     }),
     ...importadas.map((d): Linha => ({
-      id: d.id, empresaId: d.empresa_id, importada: true, papel: d.papel === "tomada" ? "tomada" : "prestada", situacao: "importada",
-      nome: d.outra_parte ?? d.nome_original ?? "NFS-e", doc: d.outra_parte_documento, motivo: null, empresa: d.empresa?.razao_social ?? null,
+      id: d.id, empresaId: d.empresa_id, importada: true, papel: d.papel === "tomada" ? "tomada" : "prestada", situacao: d.situacao === "cancelada" || d.situacao === "substituida" ? d.situacao : "importada",
+      nome: d.outra_parte ?? d.nome_original ?? "NFS-e", doc: d.outra_parte_documento, motivo: null, empresa: nomeDe.get(d.empresa_id) ?? null,
       competencia: d.competencia, valor: d.valor, numero: d.numero_nfse, criado: d.criado_em,
     })),
   ].sort((a, b) => (b.competencia ?? "").localeCompare(a.competencia ?? "") || b.criado.localeCompare(a.criado));
@@ -170,7 +174,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
               {linhas.map((n) => (
                 <tr key={n.id} className={n.situacao === "rejeitada" ? "com-erro" : undefined}>
                   <td>
-                    <span className={`selo ${n.importada ? "autorizada" : n.situacao}`}>{ROTULO[n.situacao]}</span>
+                    <span className={`selo ${n.importada && n.situacao === "importada" ? "autorizada" : n.situacao}`}>{ROTULO[n.situacao]}</span>
                     {n.importada && <> <span className={`etiqueta ${n.papel}`}>{n.papel}</span></>}
                   </td>
                   <td>
