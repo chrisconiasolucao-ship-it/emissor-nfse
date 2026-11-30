@@ -41,7 +41,7 @@ Feito pelo próprio escritório para a sua carteira: um único sistema onde o co
 
 ## Brand Commitments
 
-Nome do produto: **Teu Emissor** (decisão do José, 29/11/2026), domínio teuemissor.com.br. Marca: símbolo de uma mão apontando para o usuário, num quadrado azul arredondado, ao lado da palavra "teuemissor" com "teu" em azul. A marca do escritório CHRISCON não aparece mais no produto. Paleta continua azul vivo (~#1565D8, até ~#0B4FB3) para ações e seleção e grafite azulado (~#1E252C a ~#2B3441) no menu e na tela de entrar. O produto vai ser liberado a um grupo e depois cobrado.
+Nome do produto: **Teu Emissor**, domínio teuemissor.com.br (www). Identidade definida pelo José em 30/11/2026: símbolo de mão com o indicador estendido e um visto, em traço com degradê verde (#42D388) → azul-petróleo (#2E9CAB); texto "teu" grande e "EMISSOR" embaixo, em azul-marinho (#0B2347). A marca CHRISCON não aparece no produto. Arte original guardada em /mnt/project-files/marca-produto/logo-teu-emissor.jpg. O produto vai ser liberado a um grupo e depois cobrado.
 
 ## Evidence on Hand
 
