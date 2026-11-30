@@ -13,7 +13,7 @@ export function FormSenha({ token, tipo }: { token: string; tipo: "invite" | "re
       <input type="hidden" name="tipo" value={tipo} />
       <label>Senha<input name="senha" type="password" autoComplete="new-password" minLength={8} required /></label>
       <label>Repita a senha<input name="confirmacao" type="password" autoComplete="new-password" minLength={8} required /></label>
-      {estado.erro && <div className="msg erro">{estado.erro}</div>}
+      {estado.erro && <div className="msg erro">{estado.erro} <a href="/esqueci">Pedir link novo</a></div>}
       <button type="submit" disabled={pendente}>{pendente ? "Gravando…" : "Criar senha e entrar"}</button>
     </form>
   );

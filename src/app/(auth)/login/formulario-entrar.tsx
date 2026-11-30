@@ -33,7 +33,7 @@ export function FormularioEntrar() {
       {erro && <div className="msg erro" role="alert">{erro}</div>}
       <button type="submit" disabled={pendente}>{pendente ? "Entrando…" : "Entrar"}</button>
       <p className="entrar-rodape">Depois de 3 senhas erradas o acesso fica bloqueado por 15 minutos.</p>
-      <p className="suave">Ainda não tem acesso? <a href="/cadastro">Pedir acesso</a></p>
+      <p className="suave"><a href="/esqueci">Esqueci a senha</a> · Ainda não tem acesso? <a href="/cadastro">Pedir acesso</a></p>
     </form>
   );
 }
