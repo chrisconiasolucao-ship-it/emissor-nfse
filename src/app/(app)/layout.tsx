@@ -64,10 +64,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       : null;
   return (
     <>
-      <div className={`faixa ${producao ? "producao" : "restrita"}`}>
-        {producao ? "PRODUÇÃO · notas com valor fiscal" : "PRODUÇÃO RESTRITA · teste, sem valor fiscal"}
-      </div>
-      <div className="casca">
+      {/* Faixa só no ambiente de teste; na produção real ela some (pedido do José, 30/11/2026). */}
+      {!producao && <div className="faixa restrita">PRODUÇÃO RESTRITA · teste, sem valor fiscal</div>}
+      <div className={`casca${producao ? " sem-faixa" : ""}`}>
         <aside className="menu">
           <Link href={escritorio ? "/empresas" : "/painel"} className="marca">
             <Marca tamanho={36} escuro />

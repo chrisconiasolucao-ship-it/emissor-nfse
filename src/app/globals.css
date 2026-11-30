@@ -45,8 +45,10 @@ h3 { font-size: 15px; font-weight: 600; margin: 0; }
 
 /* ---------- Casca: faixa de ambiente, menu lateral, área de trabalho ---------- */
 .faixa { padding: 5px 16px; color: #fff; font-weight: 600; font-size: 12.5px; letter-spacing: .04em; text-align: center; }
-.faixa.restrita { background: var(--faixa-restrita); } .faixa.producao { background: var(--faixa-producao); }
+.faixa.restrita { background: var(--faixa-restrita); }
 .casca { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: calc(100vh - 29px); }
+.casca.sem-faixa { min-height: 100vh; }
+.casca.sem-faixa .menu { height: 100vh; }
 .menu { background: var(--grafite); color: var(--grafite-texto); display: flex; flex-direction: column; gap: 16px; padding: 18px 12px; overflow-y: auto; position: sticky; top: 0; height: calc(100vh - 29px); }
 .marca { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; padding: 0 6px; }
 .marca:hover { color: #fff; }
