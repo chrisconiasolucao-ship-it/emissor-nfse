@@ -42,7 +42,13 @@ export function MarcarTodas({ nome, rotulo = "Marcar todas" }: { nome: string; r
  * Rodapé de uma lista marcável: mostra quantas estão marcadas e o botão. Com `confirmar`, o primeiro clique
  * só pede confirmação (ex.: emitir na Receita); o envio de verdade é o segundo botão.
  */
-export function BarraLote({ nome, total, botao, confirmar }: { nome: string; total: number; botao: (n: number) => string; confirmar?: (n: number) => string }) {
+/** Textos com {n} no lugar da quantidade; "um" é o texto para uma só (funções não passam do servidor para cá). */
+type Texto = { um: string; varios: string };
+const montar = (t: Texto, n: number) => (n === 1 ? t.um : t.varios).replace("{n}", String(n));
+
+export function BarraLote({ nome, total, botao: textoBotao, confirmar: textoConfirmar }: { nome: string; total: number; botao: Texto; confirmar?: Texto }) {
+  const botao = (n: number) => montar(textoBotao, n);
+  const confirmar = textoConfirmar ? (n: number) => montar(textoConfirmar, n) : undefined;
   const ref = useRef<HTMLDivElement>(null);
   const [n, setN] = useState(0);
   const [pedindo, setPedindo] = useState(false);
