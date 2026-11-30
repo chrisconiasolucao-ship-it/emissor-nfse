@@ -38,6 +38,22 @@ export async function POST(req: Request) {
       await db.from("certificado").update({ [campo]: new Date().toISOString() }).eq("empresa_id", k.empresa_id).eq("id", k.id);
       avisos++;
     }
+    // certificados de procurador (0027): o aviso vai para cada empresa que emite com ele
+    const { data: procs } = await db.from("certificado_conta").select("id, titular, valido_ate, alerta_30_em, alerta_15_em").eq("ativo", true);
+    for (const k of procs ?? []) {
+      const dias = diasParaVencer(new Date(k.valido_ate));
+      const campo = alertaDeVencimento(
+        { validoAte: new Date(k.valido_ate), alerta30Em: k.alerta_30_em ? new Date(k.alerta_30_em) : null, alerta15Em: k.alerta_15_em ? new Date(k.alerta_15_em) : null },
+        c.CERT_ALERTA_DIAS,
+      );
+      if (!campo) continue;
+      const { data: usam } = await db.from("empresa").select("id").eq("certificado_uso", "procurador").eq("certificado_conta_id", k.id).eq("ativa", true);
+      for (const e of usam ?? []) {
+        await avisar(e.id, "certificado_vencendo", `Certificado do procurador ${k.titular} vence em ${dias} dia(s) (${String(k.valido_ate).slice(0, 10)}).`);
+        avisos++;
+      }
+      await db.from("certificado_conta").update({ [campo]: new Date().toISOString() }).eq("id", k.id);
+    }
     saida.certificados = { avisos };
   } catch (e) {
     saida.certificados = { erro: String(e) };

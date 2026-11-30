@@ -37,7 +37,8 @@ export type ContextoNota = {
   ibscbs?: EntradaIbsCbs | null;
 };
 
-export type CertificadoEmUso = { pfx: Buffer; senha: string; aberto: CertificadoAberto };
+/** origem: e-CNPJ da empresa, certificado do responsável legal ou do procurador (0027). */
+export type CertificadoEmUso = { pfx: Buffer; senha: string; aberto: CertificadoAberto; origem?: "empresa" | "responsavel" | "procurador" };
 
 export type ClienteSefin = {
   consultarDps(idDps: string): Promise<string | null>;
@@ -76,8 +77,8 @@ export type Portas = {
 };
 
 export class SemCertificado extends Error {
-  constructor() {
-    super("Empresa sem certificado A1 ativo");
+  constructor(mensagem?: string) {
+    super(mensagem ?? "Empresa sem certificado A1 ativo");
   }
 }
 
