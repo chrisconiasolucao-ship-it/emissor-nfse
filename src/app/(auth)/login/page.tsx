@@ -1,4 +1,3 @@
-import { Marca } from "@/components/marca";
 import { FormularioEntrar } from "./formulario-entrar";
 
 export const metadata = { title: "Entrar · Teu Emissor" };
@@ -9,7 +8,8 @@ export default function Login() {
     <main className="entrar">
       <section className="entrar-lado">
         <div className="entrar-destaque">
-          <Marca tamanho={112} escuro />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="entrar-logo" src="/marca/logo-completo.png" alt="Teu Emissor" width={460} height={202} />
           <p className="entrar-lema">
             <span>Teu emissor.</span> <span>Tua rotina.</span> <span className="destaque-marca">Tua liberdade.</span>
           </p>
