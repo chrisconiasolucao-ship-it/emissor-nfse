@@ -7,6 +7,7 @@ import { auditar } from "@/lib/auditoria/audit";
 import { eDono, exigir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { enviarEmailDoSistema, FalhaNoEnvio, montarEmailAcesso } from "@/lib/envio/acesso";
 import type { Estado } from "../notas/actions";
 
 /** Endereço do próprio sistema, para montar o link do convite (funciona no teste e na produção). */
@@ -36,6 +37,25 @@ async function linkDeAcesso(email: string, nome: string, novo: boolean): Promise
 
 const DIAS_CORTESIA = 60;
 
+/**
+ * Manda o link por e-mail para a pessoa. Se o e-mail não estiver configurado ou falhar, devolve o link
+ * na mensagem para o dono mandar por WhatsApp. Respostas ao e-mail vão para o dono do produto.
+ */
+async function entregarLink(p: { email: string; nome: string; link: string; tipo: "convite" | "nova_senha" | "liberado"; respostaPara: string | null }): Promise<string> {
+  const quem = `${p.nome || p.email} (${p.email})`;
+  try {
+    const id = await enviarEmailDoSistema(p.email, montarEmailAcesso({ nome: p.nome, link: p.link, tipo: p.tipo, validade: "24 horas" }), p.respostaPara);
+    if (id !== null && p.tipo === "liberado") return `${quem} recebeu um e-mail avisando que já pode entrar com a senha criada no pedido.`;
+    if (id !== null) return `O link para criar a senha foi enviado por e-mail para ${quem}. Se a pessoa não achar, peça para olhar no spam ou mande este link pelo WhatsApp: ${p.link}`;
+    if (p.tipo === "liberado") return `O envio de e-mail ainda não está configurado. Avise ${quem} que já pode entrar em ${p.link} com a senha criada no pedido.`;
+    return `O envio de e-mail ainda não está configurado. Mande este link para ${quem} pelo WhatsApp: ${p.link}`;
+  } catch (e) {
+    const motivo = e instanceof FalhaNoEnvio ? e.message : (e as Error).message;
+    if (p.tipo === "liberado") return `Não consegui enviar o e-mail (${motivo}). Avise ${quem} que já pode entrar em ${p.link} com a senha criada no pedido.`;
+    return `Não consegui enviar o e-mail (${motivo}). Mande este link para ${quem} pelo WhatsApp: ${p.link}`;
+  }
+}
+
 const contaSchema = z.object({
   nome: z.string().trim().min(2, "informe o nome da conta").max(200),
   tipo: z.enum(["escritorio", "empresario"]),
@@ -50,14 +70,15 @@ const contaSchema = z.object({
 type DadosConta = { nome: string; tipo: "escritorio" | "empresario"; documento: string | null; responsavel: string; email: string; telefone: string | null; dias: number };
 
 /** Cria a conta em cortesia, o 1º usuário como administrador e o link para criar a senha. Desfaz tudo se falhar. */
-async function abrirConta(d: DadosConta, quem: string): Promise<{ contaId: string; link: string } | { erro: string }> {
+async function abrirConta(d: DadosConta, quem: string, usuarioExistente?: string): Promise<{ contaId: string; link: string } | { erro: string }> {
   const admin = supabaseAdmin();
   const cortesia = d.dias > 0 ? new Date(Date.now() + d.dias * 86_400_000).toISOString().slice(0, 10) : null;
   const { data: conta, error } = await admin.from("conta")
     .insert({ nome: d.nome, tipo: d.tipo, documento: d.documento, email: d.email, telefone: d.telefone, situacao: "teste", cortesia_ate: cortesia })
     .select("id").single();
   if (error || !conta) return { erro: error?.message ?? "não criou a conta" };
-  const l = await linkDeAcesso(d.email, d.responsavel, true);
+  // pedido com senha já criada: o login já existe, só liga à conta; senão, convite com link para criar a senha
+  const l = usuarioExistente ? { usuarioId: usuarioExistente, link: `${await origem()}/login` } : await linkDeAcesso(d.email, d.responsavel, true);
   if ("erro" in l) {
     await admin.from("conta").delete().eq("id", conta.id);
     return { erro: l.erro };
@@ -65,7 +86,7 @@ async function abrirConta(d: DadosConta, quem: string): Promise<{ contaId: strin
   // empresário também administra a própria conta: cadastra a empresa dele e os usuários
   const p = await admin.from("perfil_usuario").insert({ usuario_id: l.usuarioId, conta_id: conta.id, empresa_id: null, papel: "escritorio_admin", nome: d.responsavel, email: d.email, criado_por: quem });
   if (p.error) {
-    await admin.auth.admin.deleteUser(l.usuarioId);
+    if (!usuarioExistente) await admin.auth.admin.deleteUser(l.usuarioId);
     await admin.from("conta").delete().eq("id", conta.id);
     return { erro: p.error.message };
   }
@@ -82,7 +103,8 @@ export async function criarConta(_: Estado, form: FormData): Promise<Estado> {
   const c = await abrirConta(r.data, perfil.usuarioId);
   if ("erro" in c) return c;
   revalidatePath("/contas");
-  return { ok: true, mensagem: `Conta criada. Envie este link para ${r.data.responsavel} criar a senha: ${c.link}` };
+  const aviso = await entregarLink({ email: r.data.email, nome: r.data.responsavel, link: c.link, tipo: "convite", respostaPara: perfil.email });
+  return { ok: true, mensagem: `Conta criada. ${aviso}` };
 }
 
 /** Pedido de acesso feito na página pública: aprovar abre a conta e gera o link; recusar só marca. */
@@ -98,17 +120,23 @@ export async function decidirPedido(_: Estado, form: FormData): Promise<Estado> 
   let contaId: string | null = null;
   let link = "";
   if (aprovar) {
-    const c = await abrirConta({ nome: p.nome_conta, tipo: p.tipo, documento: p.documento, responsavel: p.responsavel, email: p.email, telefone: p.telefone, dias }, perfil.usuarioId);
+    const tipo = form.get("tipo") === "empresario" ? "empresario" : "escritorio";
+    const c = await abrirConta({ nome: p.nome_conta, tipo, documento: p.documento, responsavel: p.responsavel, email: p.email, telefone: p.telefone, dias }, perfil.usuarioId, p.usuario_id ?? undefined);
     if ("erro" in c) return c;
     contaId = c.contaId;
     link = c.link;
+  }
+  // recusado: o login criado no pedido é apagado (não tem conta nem perfil)
+  if (!aprovar && p.usuario_id) {
+    const { count } = await admin.from("perfil_usuario").select("usuario_id", { count: "exact", head: true }).eq("usuario_id", p.usuario_id);
+    if (!count) await admin.auth.admin.deleteUser(p.usuario_id);
   }
   await admin.from("pedido_acesso").update({ situacao: aprovar ? "aprovado" : "recusado", conta_id: contaId, decidido_em: new Date().toISOString(), decidido_por: perfil.usuarioId }).eq("id", id);
   await auditar(admin, { empresaId: null, acao: aprovar ? "aprovar_pedido_acesso" : "recusar_pedido_acesso", entidade: "pedido_acesso", entidadeId: id, depois: { email: p.email, conta_id: contaId }, quem: perfil.usuarioId });
   revalidatePath("/contas");
   if (!aprovar) return { ok: true, mensagem: `Pedido de ${p.responsavel} recusado.` };
-  const zap = p.telefone ? ` WhatsApp: ${p.telefone}.` : "";
-  return { ok: true, mensagem: `Acesso liberado. Envie este link para ${p.responsavel} criar a senha (${p.email}).${zap} ${link}` };
+  const aviso = await entregarLink({ email: p.email, nome: p.responsavel, link, tipo: p.usuario_id ? "liberado" : "convite", respostaPara: perfil.email });
+  return { ok: true, mensagem: `Acesso liberado. ${aviso}${p.telefone ? ` (WhatsApp: ${p.telefone})` : ""}` };
 }
 
 /** Novo link para quem ainda não criou a senha ou esqueceu. */
@@ -124,7 +152,8 @@ export async function novoLink(_: Estado, form: FormData): Promise<Estado> {
   if ("erro" in l) return { erro: l.erro };
   await auditar(admin, { empresaId: null, acao: "novo_link_acesso", entidade: "perfil_usuario", entidadeId: usuarioId, depois: { email: u.email }, quem: perfil.usuarioId });
   const ja = auth.user?.last_sign_in_at ? "" : " (ainda não entrou nenhuma vez)";
-  return { ok: true, mensagem: `Link para ${u.email}${ja}: ${l.link}` };
+  const aviso = await entregarLink({ email: u.email, nome: u.nome ?? "", link: l.link, tipo: ja ? "convite" : "nova_senha", respostaPara: perfil.email });
+  return { ok: true, mensagem: `${aviso}${ja}` };
 }
 
 const situacaoSchema = z.object({

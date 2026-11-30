@@ -46,18 +46,19 @@ export default async function Contas() {
 
       <section className="cartao">
         <h2>Pedidos de acesso {(pedidos ?? []).length > 0 && <span className="selo na_fila">{(pedidos ?? []).length} esperando</span>}</h2>
-        <p className="suave">Quem se cadastra na página pública <code>/cadastro</code> aparece aqui. Ao liberar, a conta é criada em cortesia e sai o link para a pessoa criar a senha.</p>
+        <p className="suave">Quem se cadastra na página pública <code>/cadastro</code> aparece aqui. A pessoa já criou a senha no pedido. Ao liberar, a conta é criada em cortesia e ela recebe um e-mail avisando que já pode entrar.</p>
         {(pedidos ?? []).length === 0 && <p className="suave">Nenhum pedido esperando.</p>}
         {(pedidos ?? []).map((p) => (
           <div key={p.id} className="cartao" style={{ marginTop: 8 }}>
             <strong>{p.nome_conta}</strong>
-            <span className="suave"> · {p.tipo === "empresario" ? "Empresário" : "Escritório"}{p.documento ? ` · ${documento(p.documento)}` : ""} · pedido em {new Date(p.criado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
+            <span className="suave">{p.documento ? ` · ${documento(p.documento)}` : ""} · pedido em {new Date(p.criado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
             <p style={{ margin: "4px 0" }}>{p.responsavel} · {p.email} · {p.telefone}</p>
             {p.mensagem && <p className="suave" style={{ margin: "4px 0" }}>“{p.mensagem}”</p>}
             <div className="acoes">
               <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit">Liberar acesso</button>}>
                 <input type="hidden" name="pedido_id" value={p.id} />
                 <input type="hidden" name="decisao" value="aprovar" />
+                <label>Tipo <select name="tipo" defaultValue={p.tipo}><option value="escritorio">Escritório</option><option value="empresario">Empresário</option></select></label>
                 <label>Dias de cortesia <input name="dias" type="number" min={0} max={365} defaultValue={60} style={{ width: 80 }} /></label>
               </Formulario>
               <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit" className="secundario">Recusar</button>}>
@@ -71,7 +72,7 @@ export default async function Contas() {
 
       <section className="cartao">
         <h2>Liberar acesso para uma conta nova</h2>
-        <p className="suave">A pessoa recebe um link para criar a própria senha. Copie o link que aparece depois de criar e mande por WhatsApp ou e-mail. O link vale uma vez só; se vencer, gere outro na lista abaixo.</p>
+        <p className="suave">A pessoa recebe por e-mail um link para criar a própria senha (o link também aparece aqui, para mandar por WhatsApp se precisar). O link vale uma vez só; se vencer, gere outro na lista abaixo.</p>
         <Formulario acao={criarConta} className="grade" botao={<button type="submit">Criar conta e gerar link</button>}>
           <label>Tipo
             <select name="tipo" defaultValue="escritorio">
