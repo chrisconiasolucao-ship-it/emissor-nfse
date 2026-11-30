@@ -46,7 +46,7 @@ export default async function Contas() {
 
       <section className="cartao">
         <h2>Pedidos de acesso {(pedidos ?? []).length > 0 && <span className="selo na_fila">{(pedidos ?? []).length} esperando</span>}</h2>
-        <p className="suave">Quem se cadastra na página pública <code>/cadastro</code> aparece aqui. Ao liberar, a conta é criada em cortesia e sai o link para a pessoa criar a senha.</p>
+        <p className="suave">Quem se cadastra na página pública <code>/cadastro</code> aparece aqui. A pessoa já criou a senha no pedido. Ao liberar, a conta é criada em cortesia e ela recebe um e-mail avisando que já pode entrar.</p>
         {(pedidos ?? []).length === 0 && <p className="suave">Nenhum pedido esperando.</p>}
         {(pedidos ?? []).map((p) => (
           <div key={p.id} className="cartao" style={{ marginTop: 8 }}>
@@ -71,7 +71,7 @@ export default async function Contas() {
 
       <section className="cartao">
         <h2>Liberar acesso para uma conta nova</h2>
-        <p className="suave">A pessoa recebe um link para criar a própria senha. Copie o link que aparece depois de criar e mande por WhatsApp ou e-mail. O link vale uma vez só; se vencer, gere outro na lista abaixo.</p>
+        <p className="suave">A pessoa recebe por e-mail um link para criar a própria senha (o link também aparece aqui, para mandar por WhatsApp se precisar). O link vale uma vez só; se vencer, gere outro na lista abaixo.</p>
         <Formulario acao={criarConta} className="grade" botao={<button type="submit">Criar conta e gerar link</button>}>
           <label>Tipo
             <select name="tipo" defaultValue="escritorio">

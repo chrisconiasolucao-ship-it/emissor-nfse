@@ -18,18 +18,21 @@ const schema = z.object({
   email: z.email("e-mail inválido").transform((v) => v.trim().toLowerCase()),
   telefone: z.string().trim().min(8, "informe um telefone ou WhatsApp").max(30),
   mensagem: z.string().trim().max(1000).optional().transform((v) => v || null),
+  senha: z.string().min(8, "a senha precisa de pelo menos 8 caracteres").max(200),
+  confirmacao: z.string(),
   site: z.string().max(0).optional(), // campo escondido: robô preenche, pessoa não
-});
+}).refine((d) => d.senha === d.confirmacao, { message: "as duas senhas não são iguais", path: ["confirmacao"] });
 
 /**
- * Pedido de acesso da página pública. Não cria usuário: só guarda o pedido para o dono do produto liberar.
- * A resposta é a mesma para e-mail novo ou repetido, para a página não revelar quem já tem acesso.
+ * Pedido de acesso da página pública. A pessoa já cria a senha: o login nasce agora, mas sem conta nem perfil,
+ * então não enxerga nada e o login responde "aguardando liberação" até o dono do produto liberar.
  */
 export async function pedirAcesso(_: EstadoPedido, form: FormData): Promise<EstadoPedido> {
   const r = schema.safeParse(Object.fromEntries(form));
   if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
-  const { site, ...d } = r.data;
+  const { site, senha, confirmacao, ...d } = r.data;
   void site;
+  void confirmacao;
   const ip = ipDe(await headers());
   const admin = supabaseAdmin();
   if (ip) {
@@ -37,8 +40,18 @@ export async function pedirAcesso(_: EstadoPedido, form: FormData): Promise<Esta
     const { count } = await admin.from("pedido_acesso").select("id", { count: "exact", head: true }).eq("ip", ip).gte("criado_em", desde);
     if ((count ?? 0) >= LIMITE_POR_IP_HORA) return { erro: "Muitos pedidos seguidos deste endereço. Tente de novo daqui a uma hora." };
   }
-  const { error } = await admin.from("pedido_acesso").insert({ ...d, ip });
-  // 23505: já existe pedido pendente com este e-mail; para a pessoa, o resultado é o mesmo
-  if (error && error.code !== "23505") return { erro: "Não foi possível registrar o pedido agora. Tente de novo em alguns minutos." };
+  const { data: pendente } = await admin.from("pedido_acesso").select("id").eq("email", d.email).eq("situacao", "pendente").maybeSingle();
+  if (pendente) return { erro: "Já existe um pedido com este e-mail aguardando liberação. Você recebe um e-mail quando ele for liberado." };
+  const u = await admin.auth.admin.createUser({ email: d.email, password: senha, email_confirm: true, user_metadata: { nome: d.responsavel } });
+  if (u.error || !u.data.user) {
+    if (/already|registered|exists/i.test(u.error?.message ?? "")) return { erro: "Este e-mail já tem cadastro no Teu Emissor. Entre pela tela de entrada." };
+    if (/password/i.test(u.error?.message ?? "")) return { erro: "Senha fraca demais. Use pelo menos 8 caracteres, misturando letras e números." };
+    return { erro: "Não foi possível registrar o pedido agora. Tente de novo em alguns minutos." };
+  }
+  const { error } = await admin.from("pedido_acesso").insert({ ...d, ip, usuario_id: u.data.user.id });
+  if (error) {
+    await admin.auth.admin.deleteUser(u.data.user.id);
+    return { erro: "Não foi possível registrar o pedido agora. Tente de novo em alguns minutos." };
+  }
   return { ok: true };
 }

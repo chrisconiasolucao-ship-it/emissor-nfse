@@ -39,6 +39,18 @@ export async function POST(req: Request) {
     },
     { email: r.data.email, senha: r.data.senha, ip: ipDe(req.headers) },
   );
-  if (resultado.ok) return NextResponse.json({ ok: true });
+  if (resultado.ok) {
+    // login sem perfil: pedido de acesso ainda não liberado (ou recusado). Sai e explica.
+    const { data: perfil } = await admin.from("perfil_usuario").select("usuario_id").eq("usuario_id", resultado.usuarioId).maybeSingle();
+    if (!perfil) {
+      await sessao.auth.signOut();
+      const { data: pedido } = await admin.from("pedido_acesso").select("situacao").eq("usuario_id", resultado.usuarioId).order("criado_em", { ascending: false }).limit(1).maybeSingle();
+      const erro = pedido?.situacao === "pendente"
+        ? "O seu pedido de acesso ainda está aguardando liberação. Você recebe um e-mail assim que ele for liberado."
+        : "Este acesso não está liberado. Fale com o suporte do Teu Emissor.";
+      return NextResponse.json({ erro }, { status: 403 });
+    }
+    return NextResponse.json({ ok: true });
+  }
   return NextResponse.json({ erro: mensagemLogin(resultado) }, { status: resultado.motivo === "bloqueado" ? 429 : 401 });
 }
