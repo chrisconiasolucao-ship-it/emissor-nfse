@@ -30,7 +30,15 @@ async function linkDeAcesso(email: string, nome: string, novo: boolean): Promise
     : await admin.auth.admin.generateLink({ type: "recovery", email });
   if (error || !data.user || !data.properties?.hashed_token) {
     const msg = error?.message ?? "não gerou o link";
-    return { erro: /already|registered|exists/i.test(msg) ? "Este e-mail já tem acesso ao emissor (em outra conta)." : msg };
+    if (novo && /already|registered|exists/i.test(msg)) {
+      // Login que ficou sem conta (convite antigo, pedido apagado): reaproveita com link de senha nova.
+      const r = await admin.auth.admin.generateLink({ type: "recovery", email });
+      if (r.error || !r.data.user || !r.data.properties?.hashed_token) return { erro: r.error?.message ?? "não gerou o link" };
+      const { count } = await admin.from("perfil_usuario").select("usuario_id", { count: "exact", head: true }).eq("usuario_id", r.data.user.id);
+      if ((count ?? 0) > 0) return { erro: "Este e-mail já tem acesso ao emissor (em outra conta)." };
+      return { link: `${await origem()}/convite?token=${encodeURIComponent(r.data.properties.hashed_token)}&tipo=recovery`, usuarioId: r.data.user.id };
+    }
+    return { erro: msg };
   }
   return { link: `${await origem()}/convite?token=${encodeURIComponent(data.properties.hashed_token)}&tipo=${tipo}`, usuarioId: data.user.id };
 }
@@ -86,7 +94,7 @@ async function abrirConta(d: DadosConta, quem: string, usuarioExistente?: string
   // empresário também administra a própria conta: cadastra a empresa dele e os usuários
   const p = await admin.from("perfil_usuario").insert({ usuario_id: l.usuarioId, conta_id: conta.id, empresa_id: null, papel: "escritorio_admin", nome: d.responsavel, email: d.email, criado_por: quem });
   if (p.error) {
-    if (!usuarioExistente) await admin.auth.admin.deleteUser(l.usuarioId);
+    if (!usuarioExistente && l.link.includes("tipo=invite")) await admin.auth.admin.deleteUser(l.usuarioId);
     await admin.from("conta").delete().eq("id", conta.id);
     return { erro: p.error.message };
   }
