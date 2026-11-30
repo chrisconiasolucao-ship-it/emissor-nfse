@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parecidas } from "@/lib/importacao/duplicidade";
 import { gerarModeloPlanilha } from "@/lib/importacao/modelo-planilha";
 import { cnpjValido, cpfValido, lerPlanilha, PlanilhaGrandeDemais, PlanilhaInvalida } from "@/lib/importacao/planilha";
-import { mesAnterior, rascunhosDoMes } from "@/lib/importacao/repetir-mes";
+import { mesAnterior, percentualDoValor, rascunhosDoMes } from "@/lib/importacao/repetir-mes";
 
 const fx = (n: string) => readFileSync(resolve(__dirname, "../fixtures", n));
 const CAB = "tomador_tipo;tomador_documento;tomador_nome;codigo_tributacao_nacional;descricao;valor;competencia;iss_retido;aliquota_iss";
@@ -72,6 +72,16 @@ describe("duplicidade (AT-022) e repetir mês (AT-020)", () => {
       "2026-12-01",
     );
     expect(r).toEqual([expect.objectContaining({ competencia: "2026-12-01", origem: "repeticao", notaModeloId: "n1", valorServico: "10.00" })]);
+  });
+});
+
+describe("repetir mês: percentual da retenção a partir do valor do XML (30/11/2026)", () => {
+  it("6,26 de 417,00 é 1,50%; zero e vazio ficam sem retenção", () => {
+    expect(percentualDoValor("6.26", "417.00")).toBe("1.50");
+    expect(percentualDoValor(45.87, "417.00")).toBe("11.00");
+    expect(percentualDoValor("0", "417.00")).toBeNull();
+    expect(percentualDoValor(null, "417.00")).toBeNull();
+    expect(percentualDoValor("500", "417.00")).toBeNull();
   });
 });
 

@@ -1,0 +1,234 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Formulario } from "@/components/formulario";
+import { Janela } from "@/components/janela";
+import { BarraLote, MarcarTodas } from "@/components/marcar-notas";
+import { podeEmitir } from "@/lib/auth/permissoes";
+import { perfilAtual } from "@/lib/auth/sessao";
+import { empresaAtual } from "@/lib/empresa-atual";
+import { codigoServico, documento } from "@/lib/formato";
+import { competenciaAtual, mesAnterior, notasParaRepetir } from "@/lib/importacao/repetir-mes";
+import { reais } from "@/lib/money";
+import { EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseServidor } from "@/lib/supabase/server";
+import { apagarRascunhoRepetido, emitirRascunhosEmLote, repetirMesAnterior, salvarRascunhoRapido } from "../actions";
+
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const nomeMes = (c: string) => `${MESES[Number(c.slice(5, 7)) - 1]} de ${c.slice(0, 4)}`;
+const curto = (c: string) => `${c.slice(5, 7)}/${c.slice(0, 4)}`;
+const ROTULO: Record<string, string> = { na_fila: "Na fila", enviando: "Enviando", autorizada: "Autorizada", rejeitada: "Rejeitada", cancelada: "Cancelada", substituida: "Substituída" };
+
+/**
+ * Repetir o mês anterior (pedido do José, 30/11/2026). Passo 1: escolher, entre as notas do mês anterior
+ * (emitidas aqui e importadas do ADN, sem canceladas/substituídas), quais repetir. Passo 2: os rascunhos
+ * "a conferir" do mês novo, cada um editável numa janela ou apagável, e a emissão (em lote ou uma a uma),
+ * sempre com confirmação. Nada é enviado à Receita sem a pessoa mandar.
+ */
+export default async function RepetirMes({ searchParams }: { searchParams: Promise<{ para?: string; editar?: string }> }) {
+  const perfil = await perfilAtual();
+  const empresa = await empresaAtual(perfil);
+  if (!empresa) redirect("/empresas");
+  const busca = await searchParams;
+  const para = busca.para && /^\d{4}-\d{2}$/.test(busca.para) ? `${busca.para}-01` : competenciaAtual();
+  const de = mesAnterior(para);
+  const aqui = `/notas/repetir?para=${para.slice(0, 7)}`;
+  const pode = podeEmitir(perfil, empresa.id);
+
+  const db = await supabaseServidor();
+  const [candidatas, { data: doMes }, { data: emp }] = await Promise.all([
+    notasParaRepetir(supabaseAdmin(), empresa.id, para),
+    db.from("nota")
+      .select("id, situacao, descricao, valor_servico, codigo_tributacao_nacional, iss_retido, valor_liquido, motivo_rejeicao, numero_nfse, criado_em, tomador:tomador(nome, documento)")
+      .eq("empresa_id", empresa.id).eq("competencia", para).eq("origem", "repeticao").order("criado_em"),
+    db.from("empresa").select("regime_iss").eq("id", empresa.id).single(),
+  ]);
+  const notas = (doMes ?? []).map((n) => ({ ...n, tomador: n.tomador as unknown as { nome: string; documento: string } | null }));
+  const aConferir = notas.filter((n) => n.situacao === "rascunho" || n.situacao === "rejeitada");
+  const enviadas = notas.filter((n) => n.situacao !== "rascunho" && n.situacao !== "rejeitada");
+  const livres = candidatas.filter((c) => !c.jaRepetida && !c.impedimento);
+  const issFixo = emp?.regime_iss === "sociedade_profissionais";
+
+  // janela de edição rápida (?editar=<id>)
+  let edicao: null | { nota: Record<string, unknown>; tomadores: { id: string; nome: string; documento: string }[]; servicos: { id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string }[] } = null;
+  if (busca.editar && pode) {
+    const [{ data: nota }, { data: tomadores }, { data: servicos }] = await Promise.all([
+      db.from("nota").select("*").eq("empresa_id", empresa.id).eq("id", busca.editar).in("situacao", ["rascunho", "rejeitada"]).maybeSingle(),
+      db.from("tomador").select("id, nome, documento").eq("empresa_id", empresa.id).order("nome").limit(2000),
+      db.from("servico").select("id, nome, descricao, codigo_tributacao_nacional").eq("empresa_id", empresa.id).eq("ativo", true).order("nome", { nullsFirst: false }).order("descricao").limit(500),
+    ]);
+    if (nota) edicao = { nota, tomadores: tomadores ?? [], servicos: servicos ?? [] };
+  }
+
+  return (
+    <>
+      <div className="cab">
+        <div>
+          <h1>Repetir mês anterior</h1>
+          <p>{empresa.razao_social} · notas de {nomeMes(de)} viram rascunhos em {nomeMes(para)}. Nada é emitido sem você mandar.</p>
+        </div>
+        <form method="get" className="acoes" style={{ alignItems: "end" }}>
+          <label>Competência nova<input type="month" name="para" defaultValue={para.slice(0, 7)} required /></label>
+          <button type="submit" className="secundario">Trocar</button>
+        </form>
+      </div>
+
+      {!pode && <p className="msg alerta">Seu acesso a esta empresa é só de consulta: não dá para criar nem emitir notas.</p>}
+
+      <section className="cartao" aria-labelledby="t-escolher">
+        <div className="cartao-cab">
+          <h2 id="t-escolher" style={{ margin: 0 }}>1. Escolher as notas de {curto(de)}</h2>
+          <span className="suave">Emitidas aqui e importadas do ADN. Canceladas e substituídas não aparecem.</span>
+        </div>
+        {candidatas.length === 0 ? (
+          <p className="suave" style={{ margin: 0 }}>Nenhuma nota autorizada em {curto(de)}. Se a empresa emitiu por outro sistema, busque as notas no ADN em <Link href="/importar">Importar</Link> e volte aqui.</p>
+        ) : (
+          <Formulario acao={repetirMesAnterior} botao={<></>}>
+            <input type="hidden" name="empresa_id" value={empresa.id} />
+            <input type="hidden" name="competencia" value={para.slice(0, 7)} />
+            <div className="tabela largo">
+              <table>
+                <thead><tr><th style={{ width: 36 }}>{livres.length > 0 && <MarcarTodas nome="chave" />}</th><th>Tomador</th><th>Serviço</th><th>Descrição</th><th className="num">Valor</th><th>Origem</th></tr></thead>
+                <tbody>
+                  {candidatas.map((c) => {
+                    const bloqueada = c.jaRepetida || Boolean(c.impedimento) || !pode;
+                    return (
+                      <tr key={c.chave}>
+                        <td><input type="checkbox" name="chave" value={c.chave} defaultChecked={!bloqueada} disabled={bloqueada} aria-label={`Repetir ${c.tomadorNome}`} /></td>
+                        <td>
+                          <strong>{c.tomadorNome}</strong>
+                          <span className="suave">{c.tomadorDocumento ? documento(c.tomadorDocumento) : ""}</span>
+                        </td>
+                        <td className="nowrap">{c.codigoTributacaoNacional ? codigoServico(c.codigoTributacaoNacional) : "—"}</td>
+                        <td>
+                          <span style={{ whiteSpace: "pre-line" }}>{c.descricao || "—"}</span>
+                          {c.jaRepetida && <span className="suave"> · já repetida em {curto(para)}</span>}
+                          {c.impedimento && <span className="suave" style={{ color: "var(--erro)", display: "block" }}>Não dá para repetir: {c.impedimento}</span>}
+                        </td>
+                        <td className="num"><b>{reais(c.valor)}</b></td>
+                        <td className="nowrap">{c.origem === "sistema" ? <span className="etiqueta">emitida aqui{c.numero ? ` nº ${c.numero}` : ""}</span> : <span className="etiqueta adn">ADN{c.numero ? ` nº ${c.numero}` : ""}</span>}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {pode && livres.length > 0 && <BarraLote nome="chave" total={livres.length} botao={(n) => `Criar ${n === 1 ? "1 rascunho" : `${n} rascunhos`} em ${curto(para)}`} />}
+            {livres.length === 0 && <p className="suave largo" style={{ margin: "8px 0 0" }}>Todas as notas de {curto(de)} já foram repetidas ou não podem ser repetidas.</p>}
+          </Formulario>
+        )}
+      </section>
+
+      <section className="cartao" aria-labelledby="t-conferir" style={{ marginTop: 18 }}>
+        <div className="cartao-cab">
+          <h2 id="t-conferir" style={{ margin: 0 }}>2. Conferir e emitir em {curto(para)}</h2>
+          <span className="suave">Edite ou apague o que precisar. Marque e emita todas de uma vez ou uma a uma.</span>
+        </div>
+        {aConferir.length === 0 ? (
+          <p className="suave" style={{ margin: 0 }}>{enviadas.length > 0 ? "Nenhum rascunho esperando. As notas repetidas já foram enviadas." : "Nenhum rascunho ainda. Escolha as notas no passo 1."}</p>
+        ) : (
+          <Formulario acao={emitirRascunhosEmLote} botao={<></>}>
+            <input type="hidden" name="empresa_id" value={empresa.id} />
+            <input type="hidden" name="para" value={para.slice(0, 7)} />
+            <div className="tabela largo">
+              <table>
+                <thead><tr><th style={{ width: 36 }}>{pode && <MarcarTodas nome="nota" />}</th><th>Tomador</th><th>Serviço</th><th>Descrição</th><th className="num">Valor</th><th>Situação</th><th><span className="so-leitor">Ações</span></th></tr></thead>
+                <tbody>
+                  {aConferir.map((n) => (
+                    <tr key={n.id} className={n.situacao === "rejeitada" ? "com-erro" : undefined}>
+                      <td><input type="checkbox" name="nota" value={n.id} disabled={!pode} aria-label={`Emitir ${n.tomador?.nome ?? "nota"}`} /></td>
+                      <td>
+                        <strong>{n.tomador?.nome ?? "—"}</strong>
+                        <span className="suave">{n.tomador?.documento ? documento(n.tomador.documento) : ""}</span>
+                      </td>
+                      <td className="nowrap">{codigoServico(n.codigo_tributacao_nacional)}</td>
+                      <td>
+                        <span style={{ whiteSpace: "pre-line" }}>{n.descricao}</span>
+                        {n.iss_retido && <span className="suave" style={{ display: "block" }}>ISS retido pelo tomador</span>}
+                        {n.motivo_rejeicao && <span className="suave" style={{ color: "var(--erro)", display: "block" }}>{n.motivo_rejeicao}</span>}
+                      </td>
+                      <td className="num"><b>{reais(n.valor_servico)}</b>{n.valor_liquido != null && String(n.valor_liquido) !== String(n.valor_servico) && <span className="suave">líquido {reais(n.valor_liquido)}</span>}</td>
+                      <td><span className={`selo ${n.situacao === "rejeitada" ? "rejeitada" : "alerta"}`}>{n.situacao === "rejeitada" ? "Rejeitada" : "A conferir"}</span></td>
+                      <td className="num nowrap">
+                        {pode && <>
+                          <Link className="botao mini secundario" href={`${aqui}&editar=${n.id}`} scroll={false}>Editar</Link>{" "}
+                          <button type="submit" className="mini secundario" formAction={apagarRascunhoRepetido} formNoValidate name="id" value={n.id} hidden={n.situacao !== "rascunho"}>Apagar</button>
+                        </>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {pode && (
+              <BarraLote
+                nome="nota"
+                total={aConferir.length}
+                botao={(n) => `Emitir ${n === 1 ? "1 nota" : `${n} notas`}`}
+                confirmar={(n) => `${n === 1 ? "1 nota vai" : `${n} notas vão`} para a Receita agora. Conferiu tudo?`}
+              />
+            )}
+          </Formulario>
+        )}
+        {enviadas.length > 0 && (
+          <p className="suave" style={{ margin: "12px 0 0" }}>
+            Já enviadas desta repetição: {Object.entries(enviadas.reduce<Record<string, number>>((a, n) => ({ ...a, [n.situacao]: (a[n.situacao] ?? 0) + 1 }), {})).map(([s, q]) => `${q} ${(ROTULO[s] ?? s).toLowerCase()}`).join(", ")}.{" "}
+            <Link href={`/notas?de=${para.slice(0, 7)}&ate=${para.slice(0, 7)}`}>Ver nas notas</Link>
+          </p>
+        )}
+      </section>
+
+      {edicao && (() => {
+        const n = edicao.nota;
+        const pct = percentuaisDaLinha(n);
+        const tomadorId = String(n.tomador_id ?? "");
+        const temTomador = edicao.tomadores.some((t) => t.id === tomadorId);
+        return (
+          <Janela titulo="Editar nota" fechar={aqui}>
+            <Formulario acao={salvarRascunhoRapido} className="grade" aoConcluir={aqui}
+              botao={<>
+                <button type="submit" name="acao" value="salvar">Salvar nota</button>
+                <button type="submit" name="acao" value="emitir" className="secundario">Salvar e emitir</button>
+                <Link className="botao secundario" href={aqui} replace scroll={false}>Cancelar</Link>
+              </>}>
+              <input type="hidden" name="id" value={String(n.id)} />
+              <input type="hidden" name="empresa_id" value={empresa.id} />
+              <label className="largo">Cliente (tomador)
+                <select name="tomador_id" defaultValue={tomadorId} required>
+                  {!temTomador && <option value="">Escolha o tomador</option>}
+                  {edicao.tomadores.map((t) => <option key={t.id} value={t.id}>{t.nome} · {documento(t.documento)}</option>)}
+                </select>
+              </label>
+              <label>Serviço
+                <select name="servico_id" defaultValue="manter">
+                  <option value="manter">Manter {codigoServico(String(n.codigo_tributacao_nacional ?? ""))}</option>
+                  {edicao.servicos.map((s) => <option key={s.id} value={s.id}>{codigoServico(s.codigo_tributacao_nacional)} · {s.nome || s.descricao.slice(0, 60)}</option>)}
+                </select>
+              </label>
+              <label>Competência<input type="month" name="competencia" defaultValue={String(n.competencia ?? para).slice(0, 7)} required /></label>
+              <label>Valor (R$)<input name="valor" defaultValue={String(n.valor_servico ?? "").replace(".", ",")} required inputMode="decimal" /></label>
+              <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={String(n.descricao ?? "")} required maxLength={2000} /></label>
+              <details className="largo" open={Boolean(n.iss_retido) || TRIBUTOS_RETIDOS.some((t) => pct[t])}>
+                <summary>ISS retido e retenções</summary>
+                <div className="grade" style={{ marginTop: 10 }}>
+                  {issFixo ? (
+                    <p className="msg alerta largo" style={{ margin: 0 }}>ISS fixo (sociedade de profissionais): o tomador não retém ISS.</p>
+                  ) : (
+                    <>
+                      <label>ISS retido pelo tomador<input name="iss_retido" type="checkbox" defaultChecked={Boolean(n.iss_retido)} /></label>
+                      <label>Alíquota ISS (%) se retido<input name="aliquota_iss" defaultValue={n.aliquota_iss == null ? "" : String(n.aliquota_iss).replace(".", ",")} inputMode="decimal" /></label>
+                    </>
+                  )}
+                  {TRIBUTOS_RETIDOS.map((t) => (
+                    <label key={t}>{ROTULO_RETENCAO[t]} (%)<input name={`ret_${t}`} defaultValue={pct[t] ? pct[t]!.replace(".", ",") : ""} inputMode="decimal" placeholder={`ex.: ${EXEMPLO_RETENCAO[t]}`} /></label>
+                  ))}
+                </div>
+              </details>
+              <p className="suave largo" style={{ margin: 0 }}>Precisa mudar endereço do tomador ou município? <Link href={`/notas/nova?editar=${String(n.id)}`}>Abrir a nota completa</Link>.</p>
+            </Formulario>
+          </Janela>
+        );
+      })()}
+    </>
+  );
+}
