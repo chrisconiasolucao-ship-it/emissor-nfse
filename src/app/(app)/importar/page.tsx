@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BuscaAdn } from "@/components/busca-adn";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
 import { Formulario } from "@/components/formulario";
 import { perfilAtual } from "@/lib/auth/sessao";
@@ -9,7 +10,7 @@ import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { reais } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { buscarNoAdn, importarPlanilha, importarXmlModelo, repetirMesAnterior } from "../notas/actions";
+import { importarPlanilha, importarXmlModelo, repetirMesAnterior } from "../notas/actions";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 type Doc = { id: string; criado_em: string; nome_original: string | null; papel?: string | null; outra_parte?: string | null; outra_parte_documento?: string | null; numero_nfse?: string | null; competencia?: string | null; valor?: string | number | null };
@@ -27,6 +28,9 @@ const quando = (iso: string) => {
  * topo busca pelo certificado A1 as NFS-e prestadas e tomadas da empresa aberta; planilha, XML avulso e repetir
  * o mês ficam em cartões menores embaixo.
  */
+/** A busca no ADN roda em rodadas de ~45 s chamadas pela tela; folga para a ação do servidor responder. */
+export const maxDuration = 120;
+
 export default async function Importar() {
   const perfil = await perfilAtual();
   const db = await supabaseServidor();
@@ -71,10 +75,7 @@ export default async function Importar() {
           <p>Traz as NFS-e em que a empresa aparece, prestadas e tomadas, direto do Ambiente de Dados Nacional, usando o certificado guardado. As prestadas viram modelo e preenchem tomadores e serviços.</p>
           {cert
             ? (
-              <Formulario acao={buscarNoAdn} className="adn-acao" botao={<button type="submit">Buscar agora</button>}>
-                <input type="hidden" name="empresa_id" value={id} />
-                <small>Também roda sozinha todo dia às 6h.</small>
-              </Formulario>
+              <BuscaAdn empresaId={id} />
             )
             : <p className="adn-aviso">Sem certificado A1, a busca não roda. <Link href={`/empresas/${id}`}>Enviar certificado</Link></p>}
         </div>

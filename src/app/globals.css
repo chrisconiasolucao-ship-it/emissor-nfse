@@ -345,6 +345,16 @@ td > .suave { display: block; font-size: 12.5px; }
 .adn-acao .acoes { order: -1; width: auto; }
 .adn-acao small { color: var(--grafite-suave); }
 .adn-acao .msg { flex-basis: 100%; }
+.adn-andamento { flex-basis: 100%; }
+.adn-andamento:empty { display: none; }
+.adn-progresso { background: rgb(255 255 255 / .07); border: 1px solid rgb(255 255 255 / .12); border-radius: var(--raio-p); padding: 12px 14px; display: grid; gap: 6px; }
+.adn-progresso p { color: #fff; }
+.adn-progresso p.carregando { display: flex; align-items: center; }
+.adn-progresso small { color: var(--grafite-suave); }
+.barra-indeterminada { height: 4px; border-radius: 2px; background: rgb(255 255 255 / .12); overflow: hidden; }
+.barra-indeterminada span { display: block; width: 35%; height: 100%; border-radius: 2px; background: #9cc3ff; animation: vai-e-volta 1.6s ease-in-out infinite; }
+@keyframes vai-e-volta { 0% { transform: translateX(-100%); } 100% { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .barra-indeterminada span { animation-duration: 4s; } }
 .adn-aviso { margin-top: 14px !important; color: #ffd28a !important; }
 .adn-aviso a { color: #fff; }
 .adn-numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
