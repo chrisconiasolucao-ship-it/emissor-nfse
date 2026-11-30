@@ -26,6 +26,7 @@ export default async function NovaEmpresa() {
         <CadastroPeloCertificado />
       </div>
       <h2>Cadastrar à mão</h2>
+      <p className="suave">Use também quando a empresa vai emitir com o certificado do escritório (procurador) ou do responsável legal: depois de cadastrar, escolha o certificado na página dela.</p>
       <div className="cartao">
         <Formulario acao={salvarEmpresa} className="grade" botao={<button type="submit">Cadastrar</button>}>
           <label>CNPJ<CampoCnpj name="cnpj" required municipio="cod_municipio"

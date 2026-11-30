@@ -6,6 +6,8 @@ export type CertificadoAberto = {
   certificadoPem: string;
   titular: string;
   cnpjTitular: string | null;
+  /** e-CPF (responsável legal ou procurador pessoa física): CPF que vem no nome do certificado. */
+  cpfTitular: string | null;
   validoDe: Date;
   validoAte: Date;
   sha256: string;
@@ -50,13 +52,15 @@ export function abrirPfx(pfx: Buffer, senha: string): CertificadoAberto {
   if (!dono) throw new SenhaCertificadoInvalida();
 
   const cn = String(dono.subject.getField("CN")?.value ?? "");
-  const cnpj = cn.match(/(\d{14})\s*$/)?.[1] ?? null;
+  const cnpj = cn.match(/:(\d{14})\s*$/)?.[1] ?? cn.match(/(\d{14})\s*$/)?.[1] ?? null;
+  const cpf = cnpj ? null : (cn.match(/:(\d{11})\s*$/)?.[1] ?? null);
   const der = forge.asn1.toDer(forge.pki.certificateToAsn1(dono)).getBytes();
   return {
     chavePrivadaPem: forge.pki.privateKeyToPem(chave),
     certificadoPem: forge.pki.certificateToPem(dono),
-    titular: cn.replace(/:\d{14}\s*$/, ""),
+    titular: cn.replace(/:(\d{14}|\d{11})\s*$/, ""),
     cnpjTitular: cnpj,
+    cpfTitular: cpf,
     validoDe: dono.validity.notBefore,
     validoAte: dono.validity.notAfter,
     sha256: createHash("sha256").update(Buffer.from(der, "binary")).digest("hex"),

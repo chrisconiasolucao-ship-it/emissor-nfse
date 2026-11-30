@@ -84,7 +84,7 @@ function abrirValido(pfx: Buffer, senha: string): CertificadoAberto | { erro: st
 }
 
 /** Guarda o pfx cifrado (AT-013), desativa o anterior e registra trilha e log de segurança. */
-async function guardarCertificado(empresaId: string, pfx: Buffer, senha: string, aberto: CertificadoAberto, perfil: Perfil): Promise<{ erro?: string }> {
+async function guardarCertificado(empresaId: string, pfx: Buffer, senha: string, aberto: CertificadoAberto, perfil: Perfil, tipo: "empresa" | "responsavel" = "empresa"): Promise<{ erro?: string }> {
   const admin = supabaseAdmin();
   const c = config();
   const chave = chaveMestra(c.CERT_MASTER_KEY);
@@ -105,6 +105,8 @@ async function guardarCertificado(empresaId: string, pfx: Buffer, senha: string,
       sha256: aberto.sha256,
       titular: aberto.titular,
       cnpj_titular: aberto.cnpjTitular,
+      cpf_titular: aberto.cpfTitular,
+      tipo,
       valido_de: aberto.validoDe.toISOString(),
       valido_ate: aberto.validoAte.toISOString(),
       enviado_por: perfil.usuarioId,
@@ -113,8 +115,8 @@ async function guardarCertificado(empresaId: string, pfx: Buffer, senha: string,
     .single();
   if (error) return { erro: error.message };
   const ip = ipDe(await headers());
-  await logSeguranca(admin, { evento: "envio_certificado", usuarioId: perfil.usuarioId, email: perfil.email, ip, empresaId, alvo: `certificado:${novo.id}`, detalhe: { titular: aberto.titular, valido_ate: aberto.validoAte.toISOString() } });
-  await auditar(admin, { empresaId, acao: "envio_certificado", entidade: "certificado", entidadeId: String(novo.id), depois: { titular: aberto.titular, sha256: aberto.sha256, valido_ate: aberto.validoAte.toISOString() }, quem: perfil.usuarioId, ip });
+  await logSeguranca(admin, { evento: "envio_certificado", usuarioId: perfil.usuarioId, email: perfil.email, ip, empresaId, alvo: `certificado:${novo.id}`, detalhe: { titular: aberto.titular, tipo, valido_ate: aberto.validoAte.toISOString() } });
+  await auditar(admin, { empresaId, acao: "envio_certificado", entidade: "certificado", entidadeId: String(novo.id), depois: { titular: aberto.titular, tipo, sha256: aberto.sha256, valido_ate: aberto.validoAte.toISOString() }, quem: perfil.usuarioId, ip });
   return {};
 }
 
@@ -151,24 +153,142 @@ export async function removerLogo(_: Estado, form: FormData): Promise<Estado> {
   return { ok: true, mensagem: "Logo retirada. As próximas notas saem com a logomarca da NFS-e." };
 }
 
-/** Envio do pfx (AT-011, AT-013): abre com a senha, confere validade e CNPJ, guarda cifrado. */
+/**
+ * Envio do pfx (AT-011, AT-013): abre com a senha, confere validade e dono, guarda cifrado.
+ * tipo "empresa": o e-CNPJ da própria empresa (mesma raiz de CNPJ).
+ * tipo "responsavel": certificado do responsável legal ou sócio (e-CPF, ou e-CNPJ de outra empresa dele);
+ * a Receita confere se ele responde pela empresa. Enviar um certificado próprio volta a empresa para "proprio".
+ */
 export async function enviarCertificado(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
   const empresaId = z.uuid().parse(form.get("empresa_id"));
   exigir(podeGerirCertificado(perfil) && podeGerirEmpresa(perfil, empresaId), "Só o escritório envia certificado.");
+  const tipo = form.get("tipo") === "responsavel" ? "responsavel" : "empresa";
   const lido = await lerPfx(form);
   if ("erro" in lido) return lido;
   const aberto = abrirValido(lido.pfx, lido.senha);
   if ("erro" in aberto) return aberto;
   const { data: emp } = await supabaseAdmin().from("empresa").select("cnpj").eq("id", empresaId).single();
   if (!emp) return { erro: "Empresa não encontrada." };
-  if (aberto.cnpjTitular && aberto.cnpjTitular.slice(0, 8) !== String(emp.cnpj).slice(0, 8)) {
-    return { erro: `O certificado é do CNPJ ${aberto.cnpjTitular}, não desta empresa.` };
+  if (tipo === "empresa") {
+    if (!aberto.cnpjTitular) {
+      return { erro: "Este certificado é de pessoa física (e-CPF). Para emitir com ele, escolha \"Certificado do responsável legal\"." };
+    }
+    if (aberto.cnpjTitular.slice(0, 8) !== String(emp.cnpj).slice(0, 8)) {
+      return { erro: `O certificado é do CNPJ ${aberto.cnpjTitular}, não desta empresa. Se for do responsável legal, escolha "Certificado do responsável legal".` };
+    }
+  } else if (!aberto.cpfTitular && !aberto.cnpjTitular) {
+    return { erro: "Não achei CPF nem CNPJ neste certificado. Use um certificado ICP-Brasil (e-CPF ou e-CNPJ)." };
   }
-  const g = await guardarCertificado(empresaId, lido.pfx, lido.senha, aberto, perfil);
+  const g = await guardarCertificado(empresaId, lido.pfx, lido.senha, aberto, perfil, tipo);
   if (g.erro) return { erro: g.erro };
+  await supabaseAdmin().from("empresa").update({ certificado_uso: "proprio" }).eq("id", empresaId);
   revalidatePath(`/empresas/${empresaId}`);
-  return { ok: true, mensagem: `Certificado de ${aberto.titular} guardado, válido até ${aberto.validoAte.toLocaleDateString("pt-BR")}.` };
+  const dono = tipo === "responsavel" ? " (responsável legal)" : "";
+  return { ok: true, mensagem: `Certificado de ${aberto.titular}${dono} guardado, válido até ${aberto.validoAte.toLocaleDateString("pt-BR")}. A empresa passa a emitir com ele.` };
+}
+
+/**
+ * Qual certificado a empresa usa para emitir, cancelar e buscar no ADN: o dela (e-CNPJ ou do responsável)
+ * ou um certificado de procurador da conta. O banco confere que o procurador é da mesma conta (0027).
+ */
+export async function escolherCertificado(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
+  exigir(podeGerirCertificado(perfil) && podeGerirEmpresa(perfil, empresaId), "Só o escritório escolhe o certificado.");
+  const escolha = String(form.get("certificado") ?? "");
+  const admin = supabaseAdmin();
+  let campos: { certificado_uso: "proprio" | "procurador"; certificado_conta_id?: string | null };
+  let descricao: string;
+  if (escolha === "proprio") {
+    const { count } = await admin.from("certificado").select("id", { count: "exact", head: true }).eq("empresa_id", empresaId).eq("ativo", true);
+    if (!count) return { erro: "Esta empresa ainda não tem certificado próprio. Envie o arquivo .pfx abaixo." };
+    campos = { certificado_uso: "proprio" };
+    descricao = "o certificado próprio da empresa";
+  } else {
+    const id = z.uuid().safeParse(escolha);
+    if (!id.success) return { erro: "Escolha um certificado da lista." };
+    const { data: proc } = await admin.from("certificado_conta").select("id, titular, valido_ate").eq("id", id.data).eq("conta_id", perfil.contaId).eq("ativo", true).maybeSingle();
+    if (!proc) return { erro: "Certificado de procurador não encontrado nesta conta." };
+    if (new Date(proc.valido_ate).getTime() <= Date.now()) return { erro: "Este certificado de procurador está vencido." };
+    campos = { certificado_uso: "procurador", certificado_conta_id: proc.id };
+    descricao = `o certificado do procurador ${proc.titular}`;
+  }
+  const db = await supabaseServidor();
+  const { error } = await db.from("empresa").update(campos).eq("id", empresaId);
+  if (error) return { erro: error.message };
+  await auditar(admin, { empresaId, acao: "escolher_certificado", entidade: "empresa", entidadeId: empresaId, depois: campos, quem: perfil.usuarioId, ip: ipDe(await headers()) });
+  revalidatePath(`/empresas/${empresaId}`);
+  return { ok: true, mensagem: `Pronto: a empresa passa a emitir com ${descricao}.` };
+}
+
+/**
+ * Certificado de procurador (0027): guardado na conta, serve para várias empresas. Normalmente é o e-CNPJ
+ * ou e-CPF do escritório contábil, com procuração eletrônica de cada empresa no Portal da Receita.
+ */
+export async function enviarCertificadoProcurador(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  exigir(podeGerirCertificado(perfil), "Só o escritório envia certificado de procurador.");
+  const lido = await lerPfx(form);
+  if ("erro" in lido) return lido;
+  const aberto = abrirValido(lido.pfx, lido.senha);
+  if ("erro" in aberto) return aberto;
+  if (!aberto.cpfTitular && !aberto.cnpjTitular) return { erro: "Não achei CPF nem CNPJ neste certificado. Use um certificado ICP-Brasil (e-CPF ou e-CNPJ)." };
+  const apelido = String(form.get("apelido") ?? "").trim().slice(0, 80) || null;
+  const admin = supabaseAdmin();
+  const c = config();
+  const chave = chaveMestra(c.CERT_MASTER_KEY);
+  const { arquivo: cifrado, meta } = cifrarArquivo(lido.pfx, chave, c.CERT_KEY_VERSION);
+  const caminho = `conta/${perfil.contaId}/${aberto.sha256}.pfx.enc`;
+  const up = await admin.storage.from("certificados").upload(caminho, cifrado, { contentType: "application/octet-stream", upsert: true });
+  if (up.error) return { erro: `Storage: ${up.error.message}` };
+  // o mesmo certificado enviado de novo (ex.: senha trocada) substitui o anterior e as empresas passam para o novo
+  const { data: igual } = await admin.from("certificado_conta").select("id").eq("conta_id", perfil.contaId).eq("sha256", aberto.sha256).eq("ativo", true);
+  const { data: novo, error } = await admin
+    .from("certificado_conta")
+    .insert({
+      conta_id: perfil.contaId,
+      apelido,
+      storage_path: caminho,
+      pfx_cripto: meta,
+      senha_cripto: cifrarTexto(lido.senha, chave, c.CERT_KEY_VERSION),
+      sha256: aberto.sha256,
+      titular: aberto.titular,
+      cnpj_titular: aberto.cnpjTitular,
+      cpf_titular: aberto.cpfTitular,
+      valido_de: aberto.validoDe.toISOString(),
+      valido_ate: aberto.validoAte.toISOString(),
+      enviado_por: perfil.usuarioId,
+    })
+    .select("id")
+    .single();
+  if (error) return { erro: error.message };
+  for (const v of igual ?? []) {
+    await admin.from("empresa").update({ certificado_conta_id: novo.id }).eq("certificado_conta_id", v.id);
+    await admin.from("certificado_conta").update({ ativo: false }).eq("id", v.id);
+  }
+  const ip = ipDe(await headers());
+  await logSeguranca(admin, { evento: "envio_certificado", usuarioId: perfil.usuarioId, email: perfil.email, ip, empresaId: null, alvo: `certificado_conta:${novo.id}`, detalhe: { titular: aberto.titular, tipo: "procurador", valido_ate: aberto.validoAte.toISOString() } });
+  await auditar(admin, { empresaId: null, acao: "envio_certificado", entidade: "certificado_conta", entidadeId: String(novo.id), depois: { titular: aberto.titular, tipo: "procurador", sha256: aberto.sha256, valido_ate: aberto.validoAte.toISOString() }, quem: perfil.usuarioId, ip });
+  revalidatePath("/empresas/procuradores");
+  const doc = aberto.cnpjTitular ? `CNPJ ${aberto.cnpjTitular}` : `CPF ${aberto.cpfTitular}`;
+  return { ok: true, mensagem: `Certificado de ${aberto.titular} (${doc}) guardado, válido até ${aberto.validoAte.toLocaleDateString("pt-BR")}. Agora escolha nas empresas quem emite com ele.` };
+}
+
+/** Tira um certificado de procurador de uso. Só quando nenhuma empresa ativa depende dele. */
+export async function desativarCertificadoProcurador(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  exigir(podeGerirCertificado(perfil), "Só o escritório mexe nos certificados de procurador.");
+  const id = z.uuid().parse(form.get("id"));
+  const admin = supabaseAdmin();
+  const { data: proc } = await admin.from("certificado_conta").select("id, titular").eq("id", id).eq("conta_id", perfil.contaId).maybeSingle();
+  if (!proc) return { erro: "Certificado não encontrado nesta conta." };
+  const { data: usam } = await admin.from("empresa").select("razao_social").eq("certificado_uso", "procurador").eq("certificado_conta_id", id);
+  if (usam?.length) return { erro: `Ainda emitem com ele: ${usam.map((e) => e.razao_social).join(", ")}. Troque o certificado dessas empresas antes.` };
+  await admin.from("certificado_conta").update({ ativo: false }).eq("id", id);
+  await auditar(admin, { empresaId: null, acao: "desativar_certificado", entidade: "certificado_conta", entidadeId: id, depois: { ativo: false }, quem: perfil.usuarioId, ip: ipDe(await headers()) });
+  revalidatePath("/empresas/procuradores");
+  return { ok: true, mensagem: `Certificado de ${proc.titular} retirado.` };
 }
 
 export type SugestaoCadastro = EmpresaSugerida & { titular: string; validoAte: string };

@@ -9,7 +9,7 @@ import { diasParaVencer } from "@/lib/crypto/pfx";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { documento } from "@/lib/formato";
-import { alterarAtivaEmpresa, criarUsuario, enviarCertificado, enviarLogo, excluirEmpresa, removerLogo, retomarEmpresa, salvarEmpresa } from "../actions";
+import { alterarAtivaEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, retomarEmpresa, salvarEmpresa } from "../actions";
 
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,13 +19,22 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   if (!e) notFound();
   const escritorio = eEscritorio(perfil);
   // AT-011: só metadados do certificado (a coluna do arquivo e da senha não é legível pela tela)
-  const { data: cert } = await db.from("certificado").select("titular, cnpj_titular, valido_ate, enviado_em").eq("empresa_id", id).eq("ativo", true).maybeSingle();
+  const { data: cert } = await db.from("certificado").select("titular, cnpj_titular, cpf_titular, tipo, valido_ate, enviado_em").eq("empresa_id", id).eq("ativo", true).maybeSingle();
+  // certificados de procurador da conta (0027): um certificado do escritório para várias empresas
+  const { data: procuradores } = escritorio
+    ? await db.from("certificado_conta").select("id, apelido, titular, cnpj_titular, cpf_titular, valido_ate").eq("ativo", true).order("titular")
+    : { data: [] };
+  const usaProcurador = e.certificado_uso === "procurador";
+  const proc = usaProcurador ? (procuradores ?? []).find((p) => p.id === e.certificado_conta_id) ?? null : null;
   const { data: usuarios } = await db.from("perfil_usuario").select("usuario_id, nome, email, papel, ativo").eq("empresa_id", id).order("nome");
   // prévia da logo: link assinado curto (o bucket é privado)
   const logoUrl = escritorio && e.logo_path
     ? (await supabaseAdmin().storage.from("documentos").createSignedUrl(String(e.logo_path), 600)).data?.signedUrl ?? null
     : null;
-  const dias = cert ? diasParaVencer(new Date(cert.valido_ate)) : null;
+  const emUso = usaProcurador ? proc : cert;
+  const dias = emUso ? diasParaVencer(new Date(emUso.valido_ate)) : null;
+  const docCert = (k: { cnpj_titular: string | null; cpf_titular: string | null }) =>
+    k.cnpj_titular ? `CNPJ ${documento(k.cnpj_titular)}` : k.cpf_titular ? `CPF ${documento(k.cpf_titular)}` : "";
   const { count: notas } = escritorio ? await db.from("nota").select("id", { count: "exact", head: true }).eq("empresa_id", id) : { count: 0 };
   return (
     <>
@@ -75,21 +84,46 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
         )}
       </div>
 
-      <h2>Certificado A1</h2>
+      <h2>Certificado para emitir</h2>
       <div className="cartao">
-        {cert ? (
+        {emUso ? (
           <p className={dias !== null && dias <= 30 ? "msg alerta" : ""}>
-            {cert.titular} {cert.cnpj_titular ? `(${cert.cnpj_titular})` : ""} · válido até {new Date(cert.valido_ate).toLocaleDateString("pt-BR")} ({dias} dias)
+            Emite com {usaProcurador ? "o certificado do procurador" : cert?.tipo === "responsavel" ? "o certificado do responsável legal" : "o certificado da empresa"}:{" "}
+            <strong>{emUso.titular}</strong> {docCert(emUso) && `(${docCert(emUso)})`} · válido até {new Date(emUso.valido_ate).toLocaleDateString("pt-BR")} ({dias} dias)
           </p>
         ) : (
-          <p className="msg alerta">Sem certificado: a emissão desta empresa fica parada.</p>
+          <p className="msg alerta">{usaProcurador ? "O certificado do procurador escolhido não está mais ativo: a emissão desta empresa fica parada." : "Sem certificado: a emissão desta empresa fica parada."}</p>
         )}
         {escritorio && (
-          <Formulario acao={enviarCertificado} className="grade" botao={<button type="submit">Enviar certificado</button>}>
-            <input type="hidden" name="empresa_id" value={id} />
-            <label>Arquivo .pfx<input name="arquivo" type="file" accept=".pfx,.p12" required /></label>
-            <label>Senha<input name="senha" type="password" autoComplete="off" required /></label>
-          </Formulario>
+          <>
+            <Formulario acao={escolherCertificado} className="grade" botao={<button type="submit">Usar este certificado</button>}>
+              <input type="hidden" name="empresa_id" value={id} />
+              <label className="largo">Emitir, cancelar e buscar no ADN com
+                <select name="certificado" defaultValue={usaProcurador ? String(e.certificado_conta_id) : "proprio"}>
+                  <option value="proprio">{cert ? `Certificado próprio: ${cert.titular}${cert.tipo === "responsavel" ? " (responsável legal)" : ""}` : "Certificado próprio (ainda não enviado)"}</option>
+                  {(procuradores ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>Procurador: {p.apelido ? `${p.apelido} · ` : ""}{p.titular} ({docCert(p)})</option>
+                  ))}
+                </select>
+                <span className="suave">
+                  Procurador: o certificado do escritório (ou de outra pessoa) com procuração eletrônica desta empresa para o serviço NFS-e no Portal da Receita.{" "}
+                  <Link href="/empresas/procuradores">Certificados de procurador</Link>
+                </span>
+              </label>
+            </Formulario>
+            <h3>Enviar certificado próprio</h3>
+            <Formulario acao={enviarCertificado} className="grade" botao={<button type="submit">Enviar certificado</button>}>
+              <input type="hidden" name="empresa_id" value={id} />
+              <label className="largo">De quem é o certificado
+                <select name="tipo" defaultValue={cert?.tipo ?? "empresa"}>
+                  <option value="empresa">Da própria empresa (e-CNPJ)</option>
+                  <option value="responsavel">Do responsável legal ou sócio (e-CPF)</option>
+                </select>
+              </label>
+              <label>Arquivo .pfx<input name="arquivo" type="file" accept=".pfx,.p12" required /></label>
+              <label>Senha<input name="senha" type="password" autoComplete="off" required /></label>
+            </Formulario>
+          </>
         )}
       </div>
 

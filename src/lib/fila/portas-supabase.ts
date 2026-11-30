@@ -84,17 +84,23 @@ export function notaDaFila(l: Linha): NotaNaFila {
   };
 }
 
-/** Baixa o pfx cifrado, decifra com a chave fora do banco e confere validade (AT-007, AT-011, AT-013). */
+/** De onde vem o certificado usado pela empresa: o próprio e-CNPJ, o do responsável legal ou o do procurador. */
+export type OrigemCertificado = "empresa" | "responsavel" | "procurador";
+
+/**
+ * Qual certificado a empresa usa (0027): empresa.certificado_uso = "proprio" (o guardado na empresa: e-CNPJ
+ * dela ou do responsável legal) ou "procurador" (certificado_conta, um para várias empresas da conta).
+ * Baixa o pfx cifrado, decifra com a chave fora do banco e confere validade (AT-007, AT-011, AT-013).
+ */
 export async function abrirCertificadoDaEmpresa(db: SupabaseClient, empresaId: string) {
   const c = config();
-  const { data: cert, error } = await db
-    .from("certificado")
-    .select("storage_path, pfx_cripto, senha_cripto, sha256")
-    .eq("empresa_id", empresaId)
-    .eq("ativo", true)
-    .maybeSingle();
+  const { data: emp } = await db.from("empresa").select("certificado_uso, certificado_conta_id").eq("id", empresaId).maybeSingle();
+  const procurador = emp?.certificado_uso === "procurador" && emp.certificado_conta_id;
+  const { data: cert, error } = procurador
+    ? await db.from("certificado_conta").select("storage_path, pfx_cripto, senha_cripto, sha256").eq("id", String(emp.certificado_conta_id)).eq("ativo", true).maybeSingle()
+    : await db.from("certificado").select("storage_path, pfx_cripto, senha_cripto, sha256, tipo").eq("empresa_id", empresaId).eq("ativo", true).maybeSingle();
   if (error) throw new Error(`não leu o certificado: ${error.message}`);
-  if (!cert) throw new SemCertificado();
+  if (!cert) throw new SemCertificado(procurador ? "O certificado do procurador escolhido para a empresa não está mais ativo" : undefined);
   const arq = await db.storage.from("certificados").download(String(cert.storage_path));
   if (arq.error || !arq.data) throw new Error(`não baixou o certificado: ${arq.error?.message ?? "vazio"}`);
   const chave = chaveMestra(c.CERT_MASTER_KEY);
@@ -105,7 +111,8 @@ export async function abrirCertificadoDaEmpresa(db: SupabaseClient, empresaId: s
   if (aberto.sha256 !== String(cert.sha256).trim()) {
     throw new Error("o certificado guardado no Storage não é o que foi enviado (SHA-256 diferente)");
   }
-  return { pfx, senha, aberto: exigirValido(aberto) };
+  const origem: OrigemCertificado = procurador ? "procurador" : (cert as { tipo?: string }).tipo === "responsavel" ? "responsavel" : "empresa";
+  return { pfx, senha, aberto: exigirValido(aberto), origem };
 }
 
 export function portasSupabase(db: SupabaseClient, dono: string): Portas {

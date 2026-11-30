@@ -12,6 +12,8 @@ export type CodigoCancelamento = "1" | "2" | "9"; // erro na emissão · serviç
 export function montarPedidoCancelamento(a: {
   ambiente: "restrita" | "producao";
   cnpjAutor: string;
+  /** Pedido feito por pessoa física (e-CPF do procurador ou do responsável): vai CPFAutor no lugar do CNPJAutor. */
+  cpfAutor?: string | null;
   chaveAcesso: string;
   codigoMotivo: CodigoCancelamento;
   motivo: string;
@@ -28,11 +30,27 @@ export function montarPedidoCancelamento(a: {
     el("tpAmb", a.ambiente === "producao" ? "1" : "2") +
     el("verAplic", VER_APLIC) +
     el("dhEvento", dataHoraBrasilia(a.em)) +
-    el("CNPJAutor", a.cnpjAutor) +
+    (a.cpfAutor ? el("CPFAutor", a.cpfAutor) : el("CNPJAutor", a.cnpjAutor)) +
     el("chNFSe", a.chaveAcesso) +
     grupo("e101101", el("xDesc", "Cancelamento de NFS-e") + el("cMotivo", a.codigoMotivo) + el("xMotivo", motivo));
   return {
     xml: `<pedRegEvento xmlns="${NS_NFSE}" versao="${a.versao ?? VERSAO_DPS}"><infPedReg Id="${esc(id)}">${inf}</infPedReg></pedRegEvento>`,
     id,
   };
+}
+
+/**
+ * Autor do pedido de evento. Pelo esquema, CNPJAutor é a parte interessada (nunca o procurador) e CPFAutor
+ * "poderá ser o procurador". Então: procurador pessoa física (e-CPF) assina como ele mesmo (CPFAutor);
+ * nos demais casos o autor é a própria empresa (CNPJAutor), mesmo quando o certificado é de outra pessoa.
+ * "certificado" força o CPF do certificado (para conferir na produção restrita o que a Sefin aceita).
+ */
+export function autorDoPedido(a: {
+  cnpjEmpresa: string;
+  origem?: "empresa" | "responsavel" | "procurador";
+  cpfCertificado: string | null;
+  forcar?: "empresa" | "certificado";
+}): { cnpjAutor: string; cpfAutor: string | null } {
+  const usarCpf = a.forcar === "empresa" ? false : a.forcar === "certificado" ? !!a.cpfCertificado : a.origem === "procurador" && !!a.cpfCertificado;
+  return { cnpjAutor: a.cnpjEmpresa, cpfAutor: usarCpf ? a.cpfCertificado : null };
 }
