@@ -7,7 +7,7 @@ export const metadata = { title: "Pedir acesso" };
 export default function Cadastro() {
   return (
     <main className="entrada">
-      <Marca tamanho={40} escuro />
+      <Marca tamanho={48} escuro />
       <FormPedido />
     </main>
   );

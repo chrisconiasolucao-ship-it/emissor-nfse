@@ -1,5 +1,5 @@
-/* Visual F (marca Teu Emissor): menu lateral grafite com o símbolo da mão, área de trabalho clara,
-   azul da marca só em ação e seleção, estados de nota em pílulas. Uso no computador. */
+/* Marca Teu Emissor (30/11/2026): menu azul-marinho com a mão do logo, verde→petróleo do símbolo, área de trabalho clara,
+   petróleo da marca só em ação e seleção, estados de nota em pílulas. Uso no computador. */
 :root {
   --fundo: #f2f4f7;
   --cartao: #ffffff;
@@ -7,13 +7,13 @@
   --suave: #5f6b7a;
   --borda: #dde2e9;
   --borda-forte: #c9d0da;
-  --primaria: #1565d8;
-  --primaria-escura: #0b4fb3;
-  --primaria-clara: #e5effc;
-  --grafite: #1e252c;
-  --grafite-2: #2b3441;
-  --grafite-texto: #b4bfcc;
-  --grafite-suave: #8b97a8;
+  --primaria: #1b7a8c;
+  --primaria-escura: #135f6e;
+  --primaria-clara: #e2f3f2;
+  --grafite: #0b2347;
+  --grafite-2: #17345f;
+  --grafite-texto: #bcc8d9;
+  --grafite-suave: #8a9bb5;
   --ok: #16794a; --ok-claro: #e3f3ea;
   --alerta: #a35a00; --alerta-claro: #fcf0dc;
   --erro: #c0281c; --erro-claro: #fce9e7;
@@ -21,6 +21,9 @@
   --faixa-restrita: #b25e09;
   --faixa-producao: #16794a;
   --barra: #c9d0da;
+  --verde-marca: #42d388;
+  --petroleo-marca: #2e9cab;
+  --gradiente-marca: linear-gradient(135deg, var(--verde-marca), var(--petroleo-marca));
   --raio: 10px;
   --raio-p: 8px;
   --fonte: var(--fonte-inter, "Inter"), system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -49,10 +52,12 @@ h3 { font-size: 15px; font-weight: 600; margin: 0; }
 .marca:hover { color: #fff; }
 .marca-produto { display: inline-flex; align-items: center; gap: 10px; }
 .marca-produto img { flex: none; }
-.marca-nome { font-size: 19px; font-weight: 700; letter-spacing: -0.025em; color: var(--texto); line-height: 1; }
-.marca-nome b { font-weight: 700; color: var(--primaria); }
+.marca-nome { display: grid; line-height: .9; color: var(--grafite); font-family: var(--fonte-marca, var(--fonte)); }
+.marca-nome b { font-size: 1.45em; font-weight: 800; letter-spacing: -0.03em; }
+.marca-nome small { font-size: .62em; font-weight: 800; letter-spacing: .06em; margin-top: 3px; }
+.marca-produto { font-size: 15px; }
 .marca-produto.escuro .marca-nome { color: #fff; }
-.marca-produto.escuro .marca-nome b { color: #7fb0f5; }
+.marca-produto.escuro img { background: #fff; border-radius: 22%; padding: 4px; box-sizing: border-box; }
 .menu nav { display: flex; flex-direction: column; gap: 2px; }
 .menu nav a { color: var(--grafite-texto); text-decoration: none; padding: 9px 12px; border-radius: var(--raio-p); font-weight: 500; transition: background .15s ease-out, color .15s ease-out; }
 .menu nav a:hover { background: var(--grafite-2); color: #fff; }
@@ -248,9 +253,10 @@ dt { color: var(--suave); } dd { margin: 0; min-width: 0; overflow-wrap: anywher
 main.entrar { max-width: none; margin: 0; padding: 0; width: 100%; align-content: stretch; }
 .entrar { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--cartao); }
 .entrar-lado { background: var(--grafite); color: #fff; padding: 44px 48px; display: grid; align-content: space-between; gap: 40px; }
-.entrar-lado .marca-nome { font-size: 24px; }
+.entrar-lado .marca-produto { font-size: 21px; gap: 14px; }
 .entrar-frase { display: grid; gap: 12px; max-width: 30rem; }
 .entrar-frase h2 { font-size: 32px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin: 0; color: #fff; }
+.destaque-marca { font-style: normal; background: linear-gradient(90deg, var(--verde-marca), #5cc6d3); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .entrar-frase p { margin: 0; color: var(--grafite-texto); font-size: 15px; }
 .entrar-nota { background: var(--cartao); color: var(--texto); border-radius: var(--raio); padding: 16px 18px; width: min(340px, 100%); display: grid; gap: 8px; box-shadow: 0 16px 40px rgba(0, 0, 0, .35); transform: rotate(-2deg); }
 .entrar-nota div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }

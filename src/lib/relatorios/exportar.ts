@@ -50,7 +50,7 @@ export async function relatorioXlsx(r: Relatorio, rodape: Rodape): Promise<Buffe
   ws.addRow([]);
   const cab = ws.addRow(r.colunas.map((c) => c.rotulo));
   cab.font = { bold: true, color: { argb: "FFFFFFFF" } };
-  cab.eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E252C" } }; });
+  cab.eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B2347" } }; });
   const linhaCab = cab.number;
 
   const celula = (c: Celula, col: Coluna): string | number | null => {
@@ -80,8 +80,8 @@ export async function relatorioXlsx(r: Relatorio, rodape: Rodape): Promise<Buffe
 
 /* ---------------------------------------------------------------- PDF */
 
-const GRAFITE = rgb(0x1e / 255, 0x25 / 255, 0x2c / 255);
-const AZUL = rgb(0x15 / 255, 0x65 / 255, 0xd8 / 255);
+const GRAFITE = rgb(0x0b / 255, 0x23 / 255, 0x47 / 255);
+const AZUL = rgb(0x1b / 255, 0x7a / 255, 0x8c / 255);
 const SUAVE = rgb(0x5f / 255, 0x6b / 255, 0x7a / 255);
 const BORDA = rgb(0xdd / 255, 0xe2 / 255, 0xe9 / 255);
 const FUNDO = rgb(0xf2 / 255, 0xf4 / 255, 0xf7 / 255);

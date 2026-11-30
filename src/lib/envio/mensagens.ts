@@ -68,7 +68,7 @@ export function montarEmail(n: DadosNota, mensagem?: string | null, links?: { ba
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2933;line-height:1.5">
 ${linhas.map((l) => `<p style="margin:0 0 12px">${esc(l)}</p>`).join("\n")}
 ${extra ? `<p style="margin:0 0 12px;white-space:pre-line">${esc(extra)}</p>` : ""}
-${links ? `<p style="margin:16px 0"><a href="${esc(links.baixar)}" style="display:inline-block;background:#1565d8;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:bold">Baixar PDF e XML</a></p>
+${links ? `<p style="margin:16px 0"><a href="${esc(links.baixar)}" style="display:inline-block;background:#1b7a8c;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:bold">Baixar PDF e XML</a></p>
 <p style="margin:0 0 12px;font-size:12px;color:#6b7785">Link válido por 7 dias.</p>` : ""}
 <p style="margin:16px 0 0">Atenciosamente,<br>${esc(n.empresa)}</p>
 ${links ? `<img src="${esc(links.abertura)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : ""}

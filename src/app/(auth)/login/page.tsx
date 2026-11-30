@@ -8,9 +8,9 @@ export default function Login() {
   return (
     <main className="entrar">
       <section className="entrar-lado">
-        <Marca tamanho={44} escuro />
+        <Marca tamanho={56} escuro />
         <div className="entrar-frase">
-          <h2>A nota de serviço da tua empresa, emitida do jeito certo.</h2>
+          <h2>A nota de serviço da tua empresa, emitida <em className="destaque-marca">do jeito certo.</em></h2>
           <p>NFS-e no padrão nacional para empresas do Simples e MEI, com fila, novas tentativas e certificado A1 guardado cifrado.</p>
         </div>
         <div className="entrar-nota" aria-hidden="true">
