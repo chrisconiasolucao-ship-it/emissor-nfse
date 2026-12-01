@@ -47,6 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/empresas", rotulo: "Painel inicial" },
             { href: "/empresas/gerenciar", rotulo: "Gerenciar empresas" },
             { href: "/relatorios", rotulo: "Relatórios" },
+            { href: "/relatorios/assinados", rotulo: "Faturamento assinado" },
             { href: "/avisos", rotulo: "Avisos" },
             { href: "/municipios", rotulo: "Municípios" },
           ] },

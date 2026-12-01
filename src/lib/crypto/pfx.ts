@@ -109,3 +109,9 @@ export function alertaDeVencimento(
   if (restam <= primeiro && !c.alerta30Em) return "alerta_30_em";
   return null;
 }
+
+/** Certificado do titular e a cadeia, em PEM, titular primeiro (para pôr na assinatura do PDF). */
+export function certificadosPem(pfx: Buffer, senha: string): string[] {
+  const { cert } = pemsParaTls(pfx, senha);
+  return cert.split(/(?=-----BEGIN CERTIFICATE-----)/).map((s) => s.trim() + "\n").filter((s) => s.includes("BEGIN CERTIFICATE"));
+}

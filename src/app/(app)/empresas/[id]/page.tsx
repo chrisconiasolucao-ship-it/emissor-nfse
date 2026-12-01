@@ -10,6 +10,7 @@ import { diasParaVencer } from "@/lib/crypto/pfx";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { documento } from "@/lib/formato";
+import { alterarAssinaturaAutomatica } from "../../relatorios/assinados/actions";
 import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, retomarEmpresa, salvarEmpresa } from "../actions";
 
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
@@ -176,6 +177,29 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
                 </div>
               );
             })}
+          </div>
+        </>
+      )}
+
+      {escritorio && (
+        <>
+          <h2>Faturamento assinado</h2>
+          <div className="cartao">
+            <div className="cartao-cab" style={{ marginBottom: 0 }}>
+              <span>
+                <strong>Liberar automaticamente</strong>{" "}
+                <span className={`selo ${e.faturamento_assinado_auto ? "autorizada" : ""}`}>{e.faturamento_assinado_auto ? "Ligado" : "Desligado"}</span>
+                <span className="suave" style={{ display: "block" }}>
+                  {e.faturamento_assinado_auto
+                    ? "Quando o cliente pede o faturamento assinado, o PDF já sai com as assinaturas da empresa e do contador, sem passar pela fila."
+                    : "Os pedidos de faturamento assinado do cliente esperam a aprovação do escritório em Relatórios › Faturamento assinado."}
+                </span>
+              </span>
+              <Formulario acao={alterarAssinaturaAutomatica} className="em-linha" botao={<button type="submit" className="mini secundario">{e.faturamento_assinado_auto ? "Desligar" : "Ligar"}</button>}>
+                <input type="hidden" name="empresa" value={id} />
+                <input type="hidden" name="ligado" value={e.faturamento_assinado_auto ? "nao" : "sim"} />
+              </Formulario>
+            </div>
           </div>
         </>
       )}

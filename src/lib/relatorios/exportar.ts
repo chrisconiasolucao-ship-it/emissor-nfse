@@ -105,7 +105,10 @@ function cortar(font: PDFFont, s: string, tamanho: number, largura: number): str
   return `${t}…`;
 }
 
-export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8Array> {
+/** Quadro de assinaturas digitais no fim do PDF (relatório assinado). As assinaturas em si entram depois (pades.ts). */
+export type QuadroAssinaturas = { itens: { papel: string; nome: string; detalhe: string }[]; avisos: string[] };
+
+export async function relatorioPdf(r: Relatorio, rodape: Rodape, quadro?: QuadroAssinaturas): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${r.titulo} · ${r.subtitulo}`);
   pdf.setCreator("Teu Emissor");
@@ -228,6 +231,29 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8A
     y -= 4;
     escrever(page, o, M, y, { size: 7.5, color: SUAVE, largura: util });
     y -= 11;
+  }
+
+  if (quadro) {
+    const altura = 30 + quadro.itens.length * 34 + quadro.avisos.length * 11;
+    if (y - altura < M + 20) {
+      page = pdf.addPage([W, H]);
+      paginas.push(page);
+      y = H - M;
+    }
+    y -= 14;
+    page.drawRectangle({ x: M, y: y - altura + 14, width: util, height: altura, color: FUNDO, borderColor: AZUL, borderWidth: 0.8 });
+    escrever(page, "Assinaturas digitais (ICP-Brasil)", M + 10, y, { font: negrito, size: 10, color: GRAFITE });
+    y -= 18;
+    for (const a of quadro.itens) {
+      escrever(page, a.papel, M + 10, y, { size: 7.5, color: SUAVE, largura: util - 20 });
+      escrever(page, a.nome, M + 10, y - 11, { font: negrito, size: 9.5, largura: util - 20 });
+      escrever(page, a.detalhe, M + 10, y - 22, { size: 7.5, color: SUAVE, largura: util - 20 });
+      y -= 34;
+    }
+    for (const o of quadro.avisos) {
+      escrever(page, o, M + 10, y, { size: 7, color: SUAVE, largura: util - 20 });
+      y -= 11;
+    }
   }
 
   paginas.forEach((p, k) => {

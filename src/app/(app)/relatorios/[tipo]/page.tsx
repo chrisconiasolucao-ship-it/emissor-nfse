@@ -8,6 +8,8 @@ import { textoExibido } from "@/lib/relatorios/exportar";
 import { SITUACOES, TIPOS_OCORRENCIA, montarRelatorio } from "@/lib/relatorios/montar";
 import { CAMPOS_FILTRO, RELATORIOS, eChave, type Celula, type Coluna, type Filtros } from "@/lib/relatorios/tipos";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { Formulario } from "@/components/formulario";
+import { pedirFaturamentoAssinado } from "../assinados/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -98,6 +100,32 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
         )}
         <div className="acoes"><button type="submit" className="secundario">Filtrar</button></div>
       </form>
+
+      {tipo === "faturamento" && (
+        <div className="cartao">
+          <div className="cartao-cab" style={{ marginBottom: 0 }}>
+            <span>
+              <strong>Faturamento assinado digitalmente</strong>
+              <span className="suave" style={{ display: "block" }}>
+                {!m.empresaId
+                  ? "Escolha uma empresa no filtro para pedir o PDF assinado."
+                  : escritorio
+                    ? `Gera o PDF de ${f.ano} já assinado pela empresa e pelo contador (certificado ICP-Brasil).`
+                    : `Peça o PDF de ${f.ano} com as assinaturas digitais da empresa e do contador. O escritório confirma e o arquivo aparece em Faturamento assinado.`}
+              </span>
+            </span>
+            <span className="acoes">
+              <Link className="botao secundario" href="/relatorios/assinados">{escritorio ? "Pedidos de assinatura" : "Meus pedidos"}</Link>
+              {m.empresaId && (
+                <Formulario acao={pedirFaturamentoAssinado} className="em-linha" botao={<button type="submit">{escritorio ? "Gerar PDF assinado" : "Pedir faturamento assinado"}</button>}>
+                  <input type="hidden" name="empresa" value={m.empresaId} />
+                  <input type="hidden" name="ano" value={f.ano} />
+                </Formulario>
+              )}
+            </span>
+          </div>
+        </div>
+      )}
 
       {r.destaques && (
         <div className="indicadores">
