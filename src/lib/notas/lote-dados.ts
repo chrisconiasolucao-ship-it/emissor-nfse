@@ -43,8 +43,9 @@ export async function lerDadosDoLote(db: SupabaseClient, empresaId: string, de?:
   });
 
   const importadas = await todas<ImportadaGuardada>((a, b) => {
-    let q = db.from("documento").select(`${COLUNAS_IMPORTADA}, storage_path, sha256`)
-      .eq("empresa_id", empresaId).eq("tipo", "xml_origem").not("papel", "is", null)
+    // visão com a situação pelos eventos do ADN (0028): cancelada e substituída ficam de fora
+    let q = db.from("nfse_importada").select(`${COLUNAS_IMPORTADA}, storage_path, sha256, situacao`)
+      .eq("empresa_id", empresaId).eq("situacao", "autorizada").not("papel", "is", null)
       .order("competencia").order("numero_nfse").range(a, b);
     if (de) q = q.gte("competencia", `${de}-01`);
     if (ate) q = q.lte("competencia", `${ate}-01`);

@@ -105,7 +105,7 @@ export async function GET(req: Request) {
           `${empresa.razao_social} (CNPJ ${empresa.cnpj})`,
           `NFS-e ${tipo === "ambas" ? "prestadas e tomadas" : tipo} · ${periodo} · gerado em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
           "",
-          `${resumo.length} notas. Pastas: "prestadas" e "tomadas" com os XMLs; "eventos" com o XML do cancelamento;${pdf ? ' "PDF" com o DANFSe;' : ""} resumo.csv para conferência no Excel.`,
+          `${resumo.length} notas. Só notas autorizadas (canceladas e substituídas ficam de fora). Pastas: "prestadas" e "tomadas" com os XMLs;${pdf ? ' "PDF" com o DANFSe;' : ""} resumo.csv para conferência no Excel.`,
           ...(falhas.length ? ["", `ATENÇÃO: ${falhas.length} arquivo(s) ficaram de fora:`, ...falhas] : []),
         ].join("\r\n");
         ctl.enqueue(zip.adicionar(falhas.length ? "LEIA-ME - ARQUIVOS FALTANDO.txt" : "LEIA-ME.txt", Buffer.from(`﻿${leia}\r\n`, "utf8")));

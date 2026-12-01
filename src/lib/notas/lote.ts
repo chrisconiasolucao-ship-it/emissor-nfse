@@ -3,10 +3,11 @@
  * empresa num período de competência, para o escritório importar no sistema contábil. Aqui só se monta a
  * lista de arquivos e a planilha de resumo; a rota /api/notas/lote baixa, confere o SHA-256 e compacta.
  *
- * - Prestadas: as emitidas aqui (autorizadas, canceladas e substituídas, com o XML autorizado) mais as
- *   importadas do ADN ou por XML. A que foi emitida aqui e também voltou pelo ADN sai uma vez só (a do sistema).
+ * Só entram notas AUTORIZADAS (pedido do José, 01/12/2026): cancelada ou substituída atrapalha a importação
+ * no sistema contábil, então fica de fora, tanto prestada quanto tomada.
+ * - Prestadas: as emitidas aqui mais as importadas do ADN ou por XML. A que foi emitida aqui e também voltou
+ *   pelo ADN sai uma vez só (a do sistema).
  * - Tomadas: as importadas do ADN (ou por XML) em que a empresa é a tomadora.
- * - Cancelamento: o XML do evento vai em "eventos", ao lado.
  */
 import { semDuplicadas, type Importada } from "./importadas";
 
@@ -26,7 +27,8 @@ export type NotaSistema = {
   tomador: { nome: string | null; documento: string | null } | null;
 };
 
-export type ImportadaGuardada = Importada & { storage_path: string; sha256: string };
+/** situacao vem da visão nfse_importada (0028): autorizada, cancelada ou substituida pelos eventos do ADN. */
+export type ImportadaGuardada = Importada & { storage_path: string; sha256: string; situacao?: string | null };
 
 export type EventoGuardado = Guardado & { nota_id: string | null };
 
@@ -54,7 +56,8 @@ export type LinhaResumo = {
 export const LIMITE_XML = 5000;
 export const LIMITE_COM_PDF = 1500;
 
-export const SITUACOES_COM_XML = ["autorizada", "cancelada", "substituida"] as const;
+/** Situações que entram no lote: só a autorizada. */
+export const SITUACOES_COM_XML = ["autorizada"] as const;
 
 const ROTULO: Record<string, string> = { autorizada: "Autorizada", cancelada: "Cancelada", substituida: "Substituída", importada: "Importada" };
 
@@ -111,9 +114,6 @@ export function montarLote(e: {
           ? { caminho: `prestadas/PDF/${base}.pdf`, doc: danfse }
           : { caminho: `prestadas/PDF/${base}.pdf`, doc: xml, gerarPdf: true, situacao: sit });
       }
-      e.eventos.filter((ev) => ev.nota_id === n.id).forEach((ev, i) => {
-        arquivos.push({ caminho: `prestadas/eventos/${base}-evento${i ? `-${i + 1}` : ""}.xml`, doc: ev });
-      });
       resumo.push({
         tipo: "Prestada", origem: "Emitida no sistema", situacao: ROTULO[n.situacao] ?? n.situacao, numero: n.numero_nfse ?? "",
         competencia: mesAno(n.competencia), documento: n.tomador?.documento ?? "", outraParte: n.tomador?.nome ?? "",
@@ -123,9 +123,10 @@ export function montarLote(e: {
   }
 
   // só a prestada pode ser repetida de uma emitida aqui; a tomada tem outro prestador (o número pode coincidir)
+  const autorizadas = e.importadas.filter((d) => (d.situacao ?? "autorizada") === "autorizada");
   const importadas = [
-    ...semDuplicadas(e.importadas.filter((d) => d.papel === "prestada"), e.numerosDoSistema),
-    ...e.importadas.filter((d) => d.papel === "tomada"),
+    ...semDuplicadas(autorizadas.filter((d) => d.papel === "prestada"), e.numerosDoSistema),
+    ...autorizadas.filter((d) => d.papel === "tomada"),
   ];
   for (const d of importadas) {
     const prestada = d.papel === "prestada";
