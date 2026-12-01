@@ -19,7 +19,7 @@ export const MODULOS: readonly InfoModulo[] = [
  */
 export const MENU_MODULO: Record<Exclude<Modulo, "emissor">, { href: string; rotulo: string }[]> = {
   rad: [{ href: "/rad", rotulo: "Painel do RAD" }],
-  das: [{ href: "/das", rotulo: "Painel do DAS" }],
+  das: [{ href: "/das", rotulo: "Apuração do mês" }],
 };
 
 /** Último módulo usado (só para o menu; não libera nada). */

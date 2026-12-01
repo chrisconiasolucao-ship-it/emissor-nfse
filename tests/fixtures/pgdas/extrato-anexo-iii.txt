@@ -1,0 +1,140 @@
+Extrato do Simples Nacional
+Gerado em 10/11/2026 15:30:12
+Apurado em 19/10/2026 13:12:42
+Apuração Original
+PGDAS-D 2018 Versão 2.2.30
+1) Informações do Contribuinte
+CNPJ Básico: 11.222.333 Nome Empresarial: EMPRESA SERVICOS EXEMPLO LTDA
+Data de Abertura: 10/02/2012 Regime de Apuração: Competência Optante pelo Simples Nacional: Sim
+2) Informações da Apuração 11222333202609001
+Período de Apuração (PA): 09/2026
+2.1 Discriminativo de Receitas
+Total de Receitas Brutas (R$) Mercado Interno Mercado Externo Total
+Receita Bruta do PA (RPA) - Competência 51.498,00 0,00 51.498,00
+Receita bruta acumulada nos doze meses anteriores ao PA
+(RBT12) 511.513,09 0,00 511.513,09
+Receita bruta acumulada nos doze meses anteriores ao PA
+proporcionalizada (RBT12p)
+Receita bruta acumulada no ano-calendário corrente (RBA) 419.897,80 0,00 419.897,80
+Receita bruta acumulada no ano-calendário anterior
+(RBAA) 397.563,29 0,00 397.563,29
+Limite de receita bruta proporcionalizado 4.800.000,00 4.800.000,00
+.
+.
+2.2) Receitas Brutas Anteriores (R$)
+2.2.1) Mercado Interno
+01/2025 21.310,00 02/2025 24.880,00 03/2025 24.260,00 04/2025 35.770,00
+05/2025 33.880,00 06/2025 25.920,00 07/2025 46.425,00 08/2025 42.005,00
+09/2025 40.848,60 10/2025 34.120,00 11/2025 26.034,69 12/2025 42.110,00
+01/2026 8.040,00 02/2026 20.810,00 03/2026 42.289,64 04/2026 66.980,00
+05/2026 56.304,00 06/2026 68.417,03 07/2026 56.929,00 08/2026 48.630,13
+2.2.2) Mercado Externo
+01/2025 0,00 02/2025 0,00 03/2025 0,00 04/2025 0,00
+05/2025 0,00 06/2025 0,00 07/2025 0,00 08/2025 0,00
+09/2025 0,00 10/2025 0,00 11/2025 0,00 12/2025 0,00
+01/2026 0,00 02/2026 0,00 03/2026 0,00 04/2026 0,00
+05/2026 0,00 06/2026 0,00 07/2026 0,00 08/2026 0,00
+.
+.
+2.3) Folha de Salários Anteriores (R$)
+Nenhuma
+.
+.
+2.4) Fator r
+Fator r = Não se aplica
+.
+.
+2.5) Valores Fixos
+Não se aplica
+.
+.
+3) Informações dos Estabelecimentos - valores referentes às Receitas Informadas
+CNPJ Estabelecimento: 11.222.333/0001-03
+Município: MUNICIPIO EXEMPLO UF: RS
+Página 1
+Sublimite de Receita Anual (R$): 3.600.000,00 Impedido de recolher ICMS/ISS no DAS: Não
+.
+.
+Valor do Débito por Tributo para a Atividade (R$):
+Prestação de Serviços, exceto para o exterior - Não sujeitos ao fator “r” e tributados pelo Anexo III,
+sem retenção/substituição tributária de ISS, com ISS devido ao próprio Município do estabelecimento
+Receita Bruta Informada: R$ 23.799,00
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+95,69 83,72 326,29 70,81 1.038,19 0,00 0,00 777,44 2.392,14
+Parcela 1: R$ 23.799,00
+.
+.
+Informações por Estabelecimento
+Valor Informado: 23.799,00
+Total do Débito Declarado (exigível + suspenso)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+95,69 83,72 326,29 70,81 1.038,19 0,00 0,00 777,44 2.392,14
+Total do Débito com Exigibilidade Suspensa (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00
+Total do Débito Exigível (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+95,69 83,72 326,29 70,81 1.038,19 0,00 0,00 777,44 2.392,14
+.
+.
+CNPJ Estabelecimento: 11.222.333/0002-94
+Município: MUNICIPIO EXEMPLO UF: RS
+Sublimite de Receita Anual (R$): 3.600.000,00 Impedido de recolher ICMS/ISS no DAS: Não
+.
+.
+Valor do Débito por Tributo para a Atividade (R$):
+Prestação de Serviços, exceto para o exterior - Não sujeitos ao fator “r” e tributados pelo Anexo III,
+sem retenção/substituição tributária de ISS, com ISS devido ao próprio Município do estabelecimento
+Receita Bruta Informada: R$ 27.699,00
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+111,37 97,44 379,76 82,41 1.208,32 0,00 0,00 904,85 2.784,15
+Parcela 1: R$ 27.699,00
+.
+.
+Informações por Estabelecimento
+Valor Informado: 27.699,00
+Total do Débito Declarado (exigível + suspenso)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+111,37 97,44 379,76 82,41 1.208,32 0,00 0,00 904,85 2.784,15
+Total do Débito com Exigibilidade Suspensa (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00
+Total do Débito Exigível (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+111,37 97,44 379,76 82,41 1.208,32 0,00 0,00 904,85 2.784,15
+.
+.
+.
+.
+Página 2
+4) Total Geral da Empresa
+Total do Débito Declarado (exigível + suspenso) (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+207,06 181,16 706,05 153,22 2.246,51 0,00 0,00 1.682,29 5.176,29
+Total do Débito com Exigibilidade Suspensa (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00
+Total do Débito Exigível (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+207,06 181,16 706,05 153,22 2.246,51 0,00 0,00 1.682,29 5.176,29
+.
+.
+5) Este item não se aplica à primeira apuração do PA:
+.
+6) Informações sobre DAS Gerado na apuração: 11222333202609001
+Número: 00000000000000000 Data de Vencimento:
+20/10/2026 Data limite para acolhimento: 20/10/2026
+IRPJ 207,06 CSLL 181,16 COFINS 706,05 PIS/PASEP 153,22
+INSS/CPP 2.246,51 ICMS 0,00 IPI 0,00 ISS 1.682,29
+Principal 5.176,29 Multa 0,00 Juros 0,00 Total 5.176,29
+6.1) Discriminação dos Valores Calculados no DAS Gerado
+Tributo Valor Ente Federativo de Destino
+IRPJ 207,06 União
+CSLL 181,16 União
+COFINS 706,05 União
+PIS 153,22 União
+INSS/CPP 2.246,51 União
+ISS 1.682,29 MUNICIPIO EXEMPLO-RS
+6.2) Informações da Arrecadação do DAS gerado nesta apuração
+Não foi reconhecido pagamento até a presente data
+Página 3
