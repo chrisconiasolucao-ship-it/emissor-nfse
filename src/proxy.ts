@@ -1,6 +1,7 @@
 // Next 16 renomeou "middleware" para "proxy" (o DESIGN previa src/middleware.ts).
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE_MODULO, moduloDoCaminho } from "@/lib/modulos";
 
 /** Exige sessão em tudo, menos login, cadastro (pedir acesso), convite (criar senha), imagens públicas (logo da tela de entrada) e rotas dos workers (que conferem o segredo). */
 export async function proxy(req: NextRequest) {
@@ -21,6 +22,22 @@ export async function proxy(req: NextRequest) {
     const url = req.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
+  }
+  // Tela de um módulo que a conta não tem (0029): nem digitando o endereço. Sem a função no banco
+  // (SQL ainda não rodado), vale só o emissor, como antes dos módulos.
+  const modulo = moduloDoCaminho(req.nextUrl.pathname);
+  if (modulo) {
+    const { data: tem, error } = await db.rpc("fn_tenho_modulo", { p_modulo: modulo });
+    const libera = error ? modulo === "emissor" : tem === true;
+    if (!libera) {
+      if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ erro: "módulo não liberado para a sua conta" }, { status: 403 });
+      const url = req.nextUrl.clone();
+      url.pathname = "/inicio";
+      url.search = `?sem=${modulo}`;
+      return NextResponse.redirect(url);
+    }
+    // lembra o módulo em uso para o menu das telas de todos (empresas, avisos)
+    if (!req.nextUrl.pathname.startsWith("/api/")) res.cookies.set(COOKIE_MODULO, modulo, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 365 });
   }
   return res;
 }

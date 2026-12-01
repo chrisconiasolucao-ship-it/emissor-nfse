@@ -17,7 +17,7 @@ export function FormularioEntrar() {
       body: JSON.stringify({ email: form.get("email"), senha: form.get("senha") }),
     });
     setPendente(false);
-    if (r.ok) return router.replace("/painel");
+    if (r.ok) return router.replace("/");
     const j = (await r.json().catch(() => ({}))) as { erro?: string };
     setErro(j.erro ?? "Não foi possível entrar.");
   }

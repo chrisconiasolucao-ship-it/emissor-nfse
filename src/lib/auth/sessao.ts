@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { modulosValendo, type Modulo } from "@/lib/modulos";
 import type { Perfil } from "./permissoes";
 
 /** Perfil do usuário logado, lido com a sessão dele (RLS). Sem sessão ou perfil inativo ⇒ login. */
@@ -18,10 +19,15 @@ export const perfilAtual = cache(async (): Promise<Perfil & { email: string | nu
   const escritorio = data.papel === "escritorio_admin" || data.papel === "escritorio_operador";
   // RLS já devolve só as empresas da conta (inclusive desativadas)
   const empresas = escritorio ? ((await db.from("empresa").select("id").eq("conta_id", data.conta_id)).data ?? []).map((e) => String(e.id)) : [];
+  // módulos da conta (0029); sem a tabela ainda (SQL não rodado), fica só o emissor, como antes
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const mods = await db.from("conta_modulo").select("modulo, liberado, ate").eq("conta_id", data.conta_id);
+  const modulos: Modulo[] = mods.error ? ["emissor"] : modulosValendo(mods.data ?? [], hoje);
   const { data: dono } = await supabaseAdmin().from("dono_produto").select("usuario_id").eq("usuario_id", data.usuario_id).maybeSingle();
   return {
     dono: Boolean(dono),
     conta: { situacao: conta.situacao, cortesiaAte: conta.cortesia_ate },
+    modulos,
     usuarioId: data.usuario_id, papel: data.papel, empresaId: data.empresa_id, ativo: data.ativo, email: data.email, nome: data.nome,
     contaId: data.conta_id, empresasDaConta: empresas,
   };

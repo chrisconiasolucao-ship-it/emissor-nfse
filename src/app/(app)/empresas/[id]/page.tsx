@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { CampoMunicipio } from "@/components/campo-municipio";
 import { CamposIbsCbsEmpresa } from "@/components/campos-ibscbs-empresa";
 import { Formulario } from "@/components/formulario";
-import { eEscritorio, podeCriarUsuario } from "@/lib/auth/permissoes";
+import { eEscritorio, podeCriarUsuario, temModulo } from "@/lib/auth/permissoes";
+import { infoModulo } from "@/lib/modulos";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { diasParaVencer } from "@/lib/crypto/pfx";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { documento } from "@/lib/formato";
-import { alterarAtivaEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, retomarEmpresa, salvarEmpresa } from "../actions";
+import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, retomarEmpresa, salvarEmpresa } from "../actions";
 
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,6 +36,9 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   const dias = emUso ? diasParaVencer(new Date(emUso.valido_ate)) : null;
   const docCert = (k: { cnpj_titular: string | null; cpf_titular: string | null }) =>
     k.cnpj_titular ? `CNPJ ${documento(k.cnpj_titular)}` : k.cpf_titular ? `CPF ${documento(k.cpf_titular)}` : "";
+  // RAD e DAS que a conta tem: o escritório liga empresa por empresa (0029)
+  const extras = escritorio ? (["rad", "das"] as const).filter((m) => temModulo(perfil, m)) : [];
+  const { data: ligados } = extras.length ? await db.from("empresa_modulo").select("modulo, ligado").eq("empresa_id", id) : { data: [] };
   const { count: notas } = escritorio ? await db.from("nota").select("id", { count: "exact", head: true }).eq("empresa_id", id) : { count: 0 };
   return (
     <>
@@ -150,6 +154,28 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
                 <input type="hidden" name="empresa_id" value={id} />
               </Formulario>
             )}
+          </div>
+        </>
+      )}
+
+      {extras.length > 0 && (
+        <>
+          <h2>Módulos desta empresa</h2>
+          <div className="cartao">
+            <p className="suave">O emissor vale para todas as empresas. Os outros módulos da sua conta são ligados aqui, só nas empresas que vão usar.</p>
+            {extras.map((m) => {
+              const ligado = (ligados ?? []).some((x) => x.modulo === m && x.ligado);
+              return (
+                <div key={m} className="cartao-cab" style={{ marginBottom: 0 }}>
+                  <span><strong>{infoModulo(m).nome}</strong> <span className={`selo ${ligado ? "autorizada" : ""}`}>{ligado ? "Ligado" : "Desligado"}</span></span>
+                  <Formulario acao={alterarModuloEmpresa} className="em-linha" botao={<button type="submit" className="mini secundario">{ligado ? "Desligar" : "Ligar"}</button>}>
+                    <input type="hidden" name="empresa_id" value={id} />
+                    <input type="hidden" name="modulo" value={m} />
+                    <input type="hidden" name="ligado" value={ligado ? "false" : "true"} />
+                  </Formulario>
+                </div>
+              );
+            })}
           </div>
         </>
       )}

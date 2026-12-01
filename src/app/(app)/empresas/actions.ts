@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auditar, ipDe, logSeguranca } from "@/lib/auditoria/audit";
-import { exigir, podeCriarUsuario, podeGerirCertificado, podeGerirEmpresa, podeGerirEmpresas, type Papel } from "@/lib/auth/permissoes";
+import { exigir, temModulo, podeCriarUsuario, podeGerirCertificado, podeGerirEmpresa, podeGerirEmpresas, type Papel } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { config } from "@/lib/config";
 import { COOKIE_EMPRESA } from "@/lib/empresa-atual";
@@ -429,4 +429,20 @@ export async function excluirEmpresa(_: Estado, form: FormData): Promise<Estado>
   if ((await cookies()).get(COOKIE_EMPRESA)?.value === empresaId) (await cookies()).delete(COOKIE_EMPRESA);
   revalidatePath("/", "layout");
   redirect("/empresas");
+}
+
+/** Liga ou desliga o RAD ou o DAS nesta empresa (0029). Só se a conta tiver o módulo. */
+export async function alterarModuloEmpresa(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
+  const modulo = z.enum(["rad", "das"]).parse(form.get("modulo"));
+  exigir(podeGerirEmpresa(perfil, empresaId), "Só o escritório liga módulos na empresa.");
+  exigir(temModulo(perfil, modulo), "Este módulo não está liberado para a sua conta.");
+  const ligado = form.get("ligado") === "true";
+  const admin = supabaseAdmin();
+  const { error } = await admin.from("empresa_modulo").upsert({ empresa_id: empresaId, modulo, ligado, atualizado_em: new Date().toISOString() }, { onConflict: "empresa_id,modulo" });
+  if (error) return { erro: error.message };
+  await auditar(admin, { empresaId, acao: ligado ? "ligar_modulo" : "desligar_modulo", entidade: "empresa", entidadeId: empresaId, depois: { modulo, ligado }, quem: perfil.usuarioId, ip: ipDe(await headers()) });
+  revalidatePath(`/empresas/${empresaId}`);
+  return { ok: true, mensagem: ligado ? "Módulo ligado nesta empresa." : "Módulo desligado nesta empresa. Os dados ficam guardados." };
 }

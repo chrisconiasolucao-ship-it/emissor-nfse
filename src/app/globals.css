@@ -422,3 +422,15 @@ button.link:hover { background: none; color: var(--primaria-escura); }
 .selo.na_fila::before, .selo.enviando::before { animation: pulsa 1.2s ease-in-out infinite; }
 @keyframes pulsa { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .selo.na_fila::before, .selo.enviando::before { animation: none; } }
+
+/* Tela de entrada dos módulos (0029) e troca de módulo no menu */
+.modulos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.modulo-cartao { display: flex; flex-direction: column; gap: 10px; color: inherit; text-decoration: none; border-top: 4px solid var(--primaria); transition: border-color .15s ease-out, box-shadow .15s ease-out; }
+.modulo-cartao strong { font-size: 17px; }
+.modulo-cartao .botao { align-self: flex-start; margin-top: auto; }
+a.modulo-cartao:hover { border-color: var(--primaria); box-shadow: 0 2px 10px rgba(11, 35, 71, .08); }
+.modulo-cartao.fechado { opacity: .6; border-top-color: var(--borda-forte); }
+.menu-modulos { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; }
+.menu-modulos a { font-size: 12.5px; font-weight: 700; letter-spacing: .02em; }
+.modulo-conta { border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.modulo-conta label:has(> input[type="checkbox"]) { padding-top: 0; font-weight: 700; color: inherit; }

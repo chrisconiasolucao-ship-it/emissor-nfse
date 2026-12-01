@@ -7,6 +7,8 @@ import { contaEmite, eDono, eEscritorio } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { documento } from "@/lib/formato";
+import { cookies } from "next/headers";
+import { COOKIE_MODULO, MENU_MODULO, MODULOS, type Modulo } from "@/lib/modulos";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +52,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ] },
           ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }] }] : []),
         ];
+  // Módulos (0029): com mais de um, o menu mostra a troca no topo e os itens do módulo em uso.
+  const modulos = MODULOS.filter((m) => (perfil.modulos ?? ["emissor"]).includes(m.id)).map(({ id, nome, inicio }) => ({ id, nome, inicio }));
+  const comuns: GrupoMenu[] = escritorio
+    ? [
+        { titulo: "Escritório", itens: [
+          { href: "/empresas/gerenciar", rotulo: "Gerenciar empresas" },
+          { href: "/avisos", rotulo: "Avisos" },
+        ] },
+        ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }] }] : []),
+      ]
+    : [];
+  const porModulo: Partial<Record<Modulo, GrupoMenu[]>> = {
+    emissor: grupos,
+    rad: [{ titulo: "TEU RAD", itens: MENU_MODULO.rad }, ...comuns],
+    das: [{ titulo: "TEU DAS", itens: MENU_MODULO.das }, ...comuns],
+  };
   const lista = escritorio && empresa
     ? ((await (await supabaseServidor()).from("empresa").select("id, razao_social, cnpj, regime").eq("ativa", true).order("razao_social")).data ?? [])
     : [];
@@ -68,7 +86,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {!producao && <div className="faixa restrita">PRODUÇÃO RESTRITA · teste, sem valor fiscal</div>}
       <div className={`casca${producao ? " sem-faixa" : ""}`}>
         <aside className="menu">
-          <Link href={escritorio ? "/empresas" : "/painel"} className="marca">
+          <Link href={modulos.length > 1 ? "/inicio" : escritorio ? "/empresas" : "/painel"} className="marca">
             <Marca tamanho={36} escuro />
           </Link>
           {escritorio && (empresa ? (
@@ -81,7 +99,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ) : (
             <div className="aberta vazia"><span>Nenhuma empresa aberta.</span><span className="suave">Abra uma no Painel inicial para ver painel, notas, tomadores e serviços dela.</span></div>
           ))}
-          <ItensMenu grupos={grupos} />
+          <ItensMenu grupos={grupos} modulos={modulos} porModulo={porModulo} ultimo={((await cookies()).get(COOKIE_MODULO)?.value as Modulo | undefined) ?? null} />
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
           <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>
         </aside>

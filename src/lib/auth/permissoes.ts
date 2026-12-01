@@ -2,6 +2,8 @@
  * Papéis (AT-009, AT-014, AT-026). O banco repete estas regras (RLS e funções security definer);
  * aqui elas servem para esconder botões e recusar cedo, com mensagem clara.
  */
+import type { Modulo } from "@/lib/modulos";
+
 export type Papel = "escritorio_admin" | "escritorio_operador" | "cliente_admin" | "cliente_usuario";
 /**
  * contaId: o assinante (escritório ou empresário) a que o usuário pertence.
@@ -9,7 +11,12 @@ export type Papel = "escritorio_admin" | "escritorio_operador" | "cliente_admin"
  * cliente admin em várias ações; esta lista impede que um escritório mexa em empresa de outra conta.
  */
 export type Perfil = { usuarioId: string; papel: Papel; empresaId: string | null; ativo: boolean; contaId: string; empresasDaConta: readonly string[]; dono?: boolean;
-  conta?: { situacao: "teste" | "ativa" | "suspensa" | "encerrada"; cortesiaAte: string | null } };
+  conta?: { situacao: "teste" | "ativa" | "suspensa" | "encerrada"; cortesiaAte: string | null };
+  /** Módulos liberados para a conta hoje (0029). Ausente = só o emissor, como antes dos módulos. */
+  modulos?: readonly Modulo[] };
+
+/** A conta tem o módulo? Sem a lista (perfil antigo), vale só o emissor. */
+export const temModulo = (p: Perfil, m: Modulo) => (p.modulos ?? ["emissor"]).includes(m);
 
 /** Dono do produto: gerencia as contas (assinantes). Não dá acesso às empresas das outras contas. */
 export const eDono = (p: Perfil) => p.ativo && p.dono === true;
