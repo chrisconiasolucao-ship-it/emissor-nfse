@@ -1,0 +1,133 @@
+Extrato do Simples Nacional
+Gerado em 11/11/2026 14:23:24
+Apurado em 09/10/2026 15:29:28
+Apuração Original
+PGDAS-D 2018 Versão 2.2.30
+1) Informações do Contribuinte
+CNPJ Básico: 44.555.666 Nome Empresarial: COMERCIO EXEMPLO LTDA
+Data de Abertura: 28/01/1991 Regime de Apuração: Competência Optante pelo Simples Nacional: Sim
+2) Informações da Apuração 44555666202609001
+Período de Apuração (PA): 09/2026
+2.1 Discriminativo de Receitas
+Total de Receitas Brutas (R$) Mercado Interno Mercado Externo Total
+Receita Bruta do PA (RPA) - Competência 201.018,65 0,00 201.018,65
+Receita bruta acumulada nos doze meses anteriores ao PA
+(RBT12) 3.115.087,04 0,00 3.115.087,04
+Receita bruta acumulada nos doze meses anteriores ao PA
+proporcionalizada (RBT12p)
+Receita bruta acumulada no ano-calendário corrente (RBA) 2.426.369,95 0,00 2.426.369,95
+Receita bruta acumulada no ano-calendário anterior
+(RBAA) 2.695.118,19 0,00 2.695.118,19
+Limite de receita bruta proporcionalizado 4.800.000,00 4.800.000,00
+.
+.
+2.2) Receitas Brutas Anteriores (R$)
+2.2.1) Mercado Interno
+01/2025 200.604,62 02/2025 229.028,40 03/2025 274.521,79 04/2025 275.402,77
+05/2025 290.369,04 06/2025 195.532,35 07/2025 165.397,21 08/2025 174.526,27
+09/2025 193.608,67 10/2025 178.532,89 11/2025 246.592,27 12/2025 271.001,91
+01/2026 310.697,16 02/2026 296.889,47 03/2026 272.354,30 04/2026 268.514,30
+05/2026 442.399,30 06/2026 267.699,10 07/2026 197.718,10 08/2026 169.079,57
+2.2.2) Mercado Externo
+01/2025 0,00 02/2025 0,00 03/2025 0,00 04/2025 0,00
+05/2025 0,00 06/2025 0,00 07/2025 0,00 08/2025 0,00
+09/2025 0,00 10/2025 0,00 11/2025 0,00 12/2025 0,00
+01/2026 0,00 02/2026 0,00 03/2026 0,00 04/2026 0,00
+05/2026 0,00 06/2026 0,00 07/2026 0,00 08/2026 0,00
+.
+.
+2.3) Folha de Salários Anteriores (R$)
+Nenhuma
+.
+.
+2.4) Fator r
+Fator r = Não se aplica
+.
+.
+2.5) Valores Fixos
+Não se aplica
+.
+.
+3) Informações dos Estabelecimentos - valores referentes às Receitas Informadas
+CNPJ Estabelecimento: 44.555.666/0001-25
+Município: MUNICIPIO EXEMPLO UF: RS
+Página 1
+Sublimite de Receita Anual (R$): 3.600.000,00 Impedido de recolher ICMS/ISS no DAS: Não
+.
+.
+Valor do Débito por Tributo para a Atividade (R$):
+Revenda de mercadorias, exceto para o exterior - Sem substituição tributária/tributação
+monofásica/antecipação com encerramento de tributação (o substituto tributário do ICMS deve utilizar
+essa opção)
+Receita Bruta Informada: R$ 122.972,15
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+777,63 494,86 1.801,27 390,23 5.938,27 4.736,48 0,00 0,00 14.138,74
+Parcela 1: R$ 122.972,15
+.
+.
+.
+.
+Valor do Débito por Tributo para a Atividade (R$):
+Revenda de mercadorias, exceto para o exterior - Com substituição tributária/tributação
+monofásica/antecipação com encerramento de tributação (o substituído tributário do ICMS deve utilizar
+essa opção)
+Receita Bruta Informada: R$ 78.046,50
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+493,54 314,06 187,87 40,70 3.768,83 1.827,62 0,00 0,00 6.632,62
+Parcela 1: R$ 12.825,50
+Substituição tributária de: ICMS.
+Parcela 2: R$ 47.450,00
+Tributação monofásica de: COFINS, PIS.
+Parcela 3: R$ 17.771,00
+Substituição tributária de: ICMS.
+Tributação monofásica de: COFINS, PIS.
+.
+.
+Informações por Estabelecimento
+Valor Informado: 201.018,65
+Total do Débito Declarado (exigível + suspenso)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+1.271,17 808,92 1.989,14 430,93 9.707,10 6.564,10 0,00 0,00 20.771,36
+Total do Débito com Exigibilidade Suspensa (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00
+Total do Débito Exigível (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+1.271,17 808,92 1.989,14 430,93 9.707,10 6.564,10 0,00 0,00 20.771,36
+.
+.
+.
+.
+4) Total Geral da Empresa
+Total do Débito Declarado (exigível + suspenso) (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+1.271,17 808,92 1.989,14 430,93 9.707,10 6.564,10 0,00 0,00 20.771,36
+Total do Débito com Exigibilidade Suspensa (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00 0,00
+Total do Débito Exigível (R$)
+IRPJ CSLL COFINS PIS/Pasep INSS/CPP ICMS IPI ISS Total
+Página 2
+1.271,17 808,92 1.989,14 430,93 9.707,10 6.564,10 0,00 0,00 20.771,36
+.
+.
+5) Este item não se aplica à primeira apuração do PA:
+.
+6) Informações sobre DAS Gerado na apuração: 44555666202609001
+Número: 00000000000000000 Data de Vencimento:
+20/10/2026 Data limite para acolhimento: 20/10/2026
+IRPJ 1.271,17 CSLL 808,92 COFINS 1.989,14 PIS/PASEP 430,93
+INSS/CPP 9.707,10 ICMS 6.564,10 IPI 0,00 ISS 0,00
+Principal 20.771,36 Multa 0,00 Juros 0,00 Total 20.771,36
+6.1) Discriminação dos Valores Calculados no DAS Gerado
+Tributo Valor Ente Federativo de Destino
+IRPJ 1.271,17 União
+CSLL 808,92 União
+COFINS 1.989,14 União
+PIS 430,93 União
+INSS/CPP 9.707,10 União
+ICMS 6.564,10 RS
+6.2) Informações da Arrecadação do DAS gerado nesta apuração
+Data de Pagamento Banco/Agência de Arrecadação Valor Pago
+20/10/2026 041/114 20.771,36
+Página 3
