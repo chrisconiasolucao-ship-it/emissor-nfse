@@ -90,7 +90,7 @@ export default async function Baixar({ searchParams }: { searchParams: Promise<{
                 <div className="acoes"><a className="botao" href={`/api/notas/lote?${qs.toString()}`} download>Baixar ZIP ({resumo.length} {resumo.length === 1 ? "nota" : "notas"})</a></div>
                 <p className="suave" style={{ marginBottom: 0 }}>
                   O ZIP traz as pastas <b>prestadas</b> e <b>tomadas</b> com os XMLs, prontas para importar no sistema contábil,
-                  o XML do cancelamento em <b>eventos</b>{pdf ? <>, o DANFSe em <b>PDF</b></> : null} e a planilha <b>resumo.csv</b> para conferir no Excel.
+                  {pdf ? <>o DANFSe em <b>PDF</b> </> : null}e a planilha <b>resumo.csv</b> para conferir no Excel. Só entram notas autorizadas: canceladas e substituídas ficam de fora.
                   {pdf && resumo.length > 200 ? " Com PDFs, pode levar alguns minutos." : ""}
                 </p>
               </>

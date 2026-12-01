@@ -63,20 +63,20 @@ describe("montarLote", () => {
       imp({}), // tomada nº 10 de outro prestador: não é a nossa nº 10
       imp({ id: "d2", papel: "prestada", numero_nfse: "0010", outra_parte_documento: "12345678000199" }), // volta da nossa nº 10 pelo ADN
       imp({ id: "d3", papel: "prestada", numero_nfse: "77", outra_parte: "Cliente B" }),
+      imp({ id: "d4", papel: "prestada", numero_nfse: "78", situacao: "cancelada" }), // cancelada no ADN
+      imp({ id: "d5", papel: "tomada", numero_nfse: "500", situacao: "substituida" }), // substituída no ADN
     ],
     numerosDoSistema: [{ empresa_id: "E", numero_nfse: "10" }, { empresa_id: "E", numero_nfse: "11" }],
   };
 
-  it("ambas: XML das emitidas (sem rejeitada), evento do cancelamento, importadas sem repetir e tomada mantida", () => {
+  it("ambas: só autorizadas (cancelada, substituída e rejeitada ficam de fora), importadas sem repetir e tomada mantida", () => {
     const { arquivos, resumo } = montarLote({ tipo: "ambas", pdf: false, ...base });
     expect(arquivos.map((a) => a.caminho)).toEqual([
       "prestadas/NFSe-10-12345678000199.xml",
-      "prestadas/NFSe-11-12345678000199.xml",
-      "prestadas/eventos/NFSe-11-12345678000199-evento.xml",
       "prestadas/NFSe-77-11222333000144.xml",
       "tomadas/NFSe-10-11222333000144.xml",
     ]);
-    expect(resumo.map((r) => `${r.tipo}:${r.situacao}:${r.numero}`)).toEqual(["Prestada:Autorizada:10", "Prestada:Cancelada:11", "Prestada:Importada:77", "Tomada:Importada:10"]);
+    expect(resumo.map((r) => `${r.tipo}:${r.situacao}:${r.numero}`)).toEqual(["Prestada:Autorizada:10", "Prestada:Importada:77", "Tomada:Importada:10"]);
   });
 
   it("só tomadas e só prestadas", () => {
@@ -84,12 +84,11 @@ describe("montarLote", () => {
     expect(montarLote({ tipo: "prestadas", pdf: false, ...base }).resumo.every((r) => r.tipo === "Prestada")).toBe(true);
   });
 
-  it("com PDF: usa o DANFSe guardado da autorizada e gera de novo para cancelada e importada", () => {
+  it("com PDF: usa o DANFSe guardado da autorizada e gera o da importada", () => {
     const { arquivos } = montarLote({ tipo: "ambas", pdf: true, ...base });
     const pdfs = arquivos.filter((a) => a.caminho.endsWith(".pdf"));
     expect(pdfs.map((a) => [a.caminho, a.doc.id, Boolean(a.gerarPdf), a.situacao ?? ""])).toEqual([
       ["prestadas/PDF/NFSe-10-12345678000199.pdf", "p1", false, ""],
-      ["prestadas/PDF/NFSe-11-12345678000199.pdf", "x2", true, "cancelada"],
       ["prestadas/PDF/NFSe-77-11222333000144.pdf", "d3", true, ""],
       ["tomadas/PDF/NFSe-10-11222333000144.pdf", "d1", true, ""],
     ]);
