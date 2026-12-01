@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import Link from "next/link";
 import { Formulario } from "@/components/formulario";
 import { eEscritorio, podeGerirEmpresa } from "@/lib/auth/permissoes";
@@ -112,11 +113,13 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
             {proxima.aliquotas.flatMap((x) => (["CBS", "IBS"] as const).map((nome) => {
               const t = x.tributos.find((y) => y.tributo === nome);
               if (!t) return null;
-              const em1000 = (Number(t.percentual) * 10).toFixed(2);
+              // como a Sefin: alíquota com 2 casas (pCBSSN/pIBSSN) × receita bruta
+              const p2 = new Decimal(t.percentual).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+              const em1000 = p2.mul(10).toFixed(2);
               return (
                 <div key={`${x.anexoInformado}-${nome}`}>
                   <span className="suave">{nome} dentro do Simples{proxima.aliquotas.length > 1 ? ` · Anexo ${ROTULO_ANEXO(x.anexoInformado)}` : ""}</span><br />
-                  <strong style={{ fontSize: 22 }}>{pct(Number(t.percentual).toFixed(2))}</strong><br />
+                  <strong style={{ fontSize: 22 }}>{pct(p2.toFixed(2))}</strong><br />
                   <span className="suave">em uma nota de R$ 1.000,00: {reais(em1000)} ({nome === "CBS" ? "pCBSSN e vCBSSN" : "pIBSSN e vIBSSN"} na NFS-e)</span>
                 </div>
               );
