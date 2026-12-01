@@ -2,20 +2,21 @@ import Link from "next/link";
 import { Formulario } from "@/components/formulario";
 import { eEscritorio, podeGerirEmpresa } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
-import { dozeMeses, mesAntes, montarApuracao, type MesHistorico } from "@/lib/das/apuracao";
+import { mesAntes } from "@/lib/das/apuracao";
 import { empresaAtual } from "@/lib/empresa-atual";
-import { semDuplicadas } from "@/lib/notas/importadas";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { reais } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { importarExtratos, preencherComNotas, salvarHistorico, salvarInicioAtividade } from "./actions";
+import { carregarApuracao } from "./dados";
+import { importarExtratos, preencherComNotas, salvarHistorico, salvarInicioAtividade, usarAliquota } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nomeMes = (c: string) => `${MESES[Number(c.slice(5, 7)) - 1]}/${c.slice(0, 4)}`;
 const pct = (v: string) => `${v.replace(".", ",")}%`;
+const ROTULO_ANEXO = (a: string) => (a === "V_fator_r" ? "III ou V (fator R)" : a);
 const ORIGEM: Record<string, string> = { manual: "digitado", pgdas: "extrato PGDAS-D", notas: "notas do sistema" };
 const campo = (v: number | string | null | undefined) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
 
@@ -35,59 +36,8 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
   }
   const { c } = await searchParams;
   const competencia = c && /^\d{4}-\d{2}$/.test(c) ? `${c}-01` : mesAntes(competenciaAtual(), 1);
-  const meses = dozeMeses(competencia);
   const db = await supabaseServidor();
-  // Matriz e filiais (empresas da conta com o mesmo CNPJ básico) apuram juntas: um RBT12, uma parcela por estabelecimento.
-  const { data: grupo } = await db.from("empresa").select("id, cnpj, cod_municipio, cativ_sn, regime_iss, das_inicio_atividade")
-    .like("cnpj", `${empresa.cnpj.slice(0, 8)}%`).eq("ativa", true);
-  const estabs = (grupo ?? []).length > 0 ? grupo! : [];
-  const ids = estabs.map((e) => String(e.id));
-  const emp = estabs.find((e) => e.id === empresa.id);
-  const [{ data: notas }, { data: importadas }, { data: servicos }, { data: hist, error: erroHist }] = await Promise.all([
-    db.from("nota").select("empresa_id, numero_nfse, valor_servico, iss_retido, servico_id, documento_id, cod_municipio_prestacao").in("empresa_id", ids).eq("situacao", "autorizada").eq("competencia", competencia).limit(20000),
-    db.from("nfse_importada").select("empresa_id, numero_nfse, valor, iss_retido, cod_municipio, situacao, lida").in("empresa_id", ids).eq("papel", "prestada").eq("competencia", competencia).limit(20000),
-    db.from("servico").select("id, cativ_sn").in("empresa_id", ids),
-    db.from("das_historico").select("empresa_id, competencia, receita, folha, origem").in("empresa_id", ids).in("competencia", meses),
-  ]);
-  // município de incidência das notas do sistema: lido do XML autorizado (nfse_valores); sem ele, o da prestação
-  const docs = (notas ?? []).map((n) => n.documento_id).filter(Boolean) as string[];
-  const { data: valores } = docs.length ? await db.from("nfse_valores").select("documento_id, cod_municipio").in("documento_id", docs) : { data: [] };
-  const incid = new Map((valores ?? []).map((v) => [String(v.documento_id), (v.cod_municipio as string | null) ?? null]));
-  const cativ = new Map((servicos ?? []).map((x) => [String(x.id), (x.cativ_sn as string | null) ?? null]));
-  const estab = new Map(estabs.map((e) => [String(e.id), e]));
-  const daNota = (empresaId: string) => {
-    const e = estab.get(empresaId);
-    return { estabelecimento: String(e?.cnpj ?? ""), municipioEstabelecimento: (e?.cod_municipio as string | null) ?? null, cativEmpresa: (e?.cativ_sn as string | null) ?? null };
-  };
-  const doSistema = (notas ?? []).map((n) => ({
-    ...daNota(String(n.empresa_id)),
-    valor_servico: n.valor_servico, iss_retido: n.iss_retido,
-    cativ_sn: n.servico_id ? cativ.get(String(n.servico_id)) ?? null : null,
-    municipioIncidencia: (n.documento_id ? incid.get(String(n.documento_id)) : null) ?? (n.cod_municipio_prestacao as string | null) ?? null,
-  }));
-  const fora = semDuplicadas((importadas ?? []).map((i) => ({ ...i, empresa_id: String(i.empresa_id), numero_nfse: (i.numero_nfse as string | null) ?? null })),
-    (notas ?? []).map((n) => ({ empresa_id: String(n.empresa_id), numero_nfse: (n.numero_nfse as string | null) ?? null })))
-    .filter((i) => i.situacao === "autorizada" && i.valor !== null);
-  const naoLidas = fora.filter((i) => !i.lida).length;
-  const doAdn = fora.map((i) => ({
-    ...daNota(i.empresa_id),
-    valor_servico: i.valor as number | string, iss_retido: Boolean(i.iss_retido), cativ_sn: null,
-    municipioIncidencia: (i.cod_municipio as string | null) ?? null,
-  }));
-  // histórico: o desta empresa primeiro; mês que faltar vem de outro estabelecimento (o extrato é do CNPJ básico)
-  const todasLinhas = (hist ?? []) as (MesHistorico & { origem: string; empresa_id: string })[];
-  const historico = todasLinhas.filter((h) => h.empresa_id === empresa.id);
-  const doGrupo = meses.map((m) => historico.find((h) => h.competencia === m) ?? todasLinhas.find((h) => h.competencia === m)).filter((h): h is MesHistorico & { origem: string; empresa_id: string } => Boolean(h));
-  const a = montarApuracao({
-    competencia,
-    notas: [...doSistema, ...doAdn],
-    historico: doGrupo,
-    cativEmpresa: (emp?.cativ_sn as string | null) ?? null,
-    issFixo: emp?.regime_iss === "sociedade_profissionais",
-    inicioAtividade: (emp?.das_inicio_atividade as string | null) ?? null,
-  });
-  if (naoLidas > 0) a.avisos.unshift(`${naoLidas} ${naoLidas === 1 ? "nota importada do ADN ainda não foi lida" : "notas importadas do ADN ainda não foram lidas"}: o ISS retido e o município delas podem mudar o valor.`);
-  if (doAdn.length > 0) a.avisos.push(`${doAdn.length} ${doAdn.length === 1 ? "nota emitida fora do sistema (ADN) entrou" : "notas emitidas fora do sistema (ADN) entraram"} na receita do mês.`);
+  const { meses, estabs, emp, historico, doGrupo, a, proxima, erroHist, guardadas } = await carregarApuracao(db, empresa, competencia);
   const deOutro = doGrupo.filter((h) => h.empresa_id !== empresa.id).length;
   const edita = podeGerirEmpresa(perfil, empresa.id);
   const doMes = (m: string) => historico.find((h) => h.competencia === m);
@@ -137,8 +87,53 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
         )}
       </section>
 
+
       <section className="cartao">
-        <h2>Receitas e folha dos 12 meses anteriores</h2>
+        <div className="cartao-cab">
+          <h2 style={{ margin: 0 }}>Alíquota para as notas de {nomeMes(proxima.competenciaNotas)}</h2>
+          {guardadas.length > 0
+            ? <span className="selo autorizada">Guardada: as notas de {nomeMes(proxima.competenciaNotas)} já usam</span>
+            : <span className="selo na_fila">Prévia: ainda não guardada</span>}
+        </div>
+        <p className="suave">
+          Calculada com o RBT12 de {nomeMes(mesAntes(proxima.competenciaRbt12, 12))} a {nomeMes(proxima.competenciaBase)} (12 meses até o mês apurado, que entra pela {proxima.receitaBaseOrigem === "historico" ? "receita do histórico" : "soma das notas"}: {reais(proxima.receitaBase)}).
+          É a alíquota do período de {nomeMes(proxima.competenciaRbt12)}, usada nas notas de {nomeMes(proxima.competenciaNotas)} como percentual de tributos do Simples (pTotTribSN).
+          {proxima.competenciaNotas >= "2027-01-01" && " Repartição pela tabela de 2027 (LC 214/2025), com CBS e IBS no lugar de PIS e COFINS."}
+        </p>
+        <div className="grade" style={{ marginBottom: 12 }}>
+          <div><span className="suave">RBT12{proxima.rbt12Origem === "proporcional" ? " (proporcional)" : ""}</span><br /><strong>{reais(proxima.rbt12)}</strong></div>
+          <div><span className="suave">Fator R</span><br /><strong>{proxima.fatorR === null ? "sem folha completa" : pct(proxima.fatorR)}</strong></div>
+          {proxima.aliquotas.map((x) => (
+            <div key={x.anexoInformado}><span className="suave">Anexo {ROTULO_ANEXO(x.anexoInformado)}{x.anexoInformado === "V_fator_r" ? ` → ${x.anexo}` : ""}</span><br /><strong style={{ fontSize: 22 }}>{proxima.incompleto ? "—" : pct(x.naNota)}</strong></div>
+          ))}
+        </div>
+        {proxima.avisos.map((x) => <div key={x} className="msg alerta">{x}</div>)}
+        <div className="tabela">
+          <table>
+            <thead><tr><th>Anexo · faixa</th><th className="num">Alíquota efetiva</th><th>Parte de cada tributo (pontos da alíquota)</th></tr></thead>
+            <tbody>
+              {proxima.aliquotas.map((x) => (
+                <tr key={x.anexoInformado}>
+                  <td>{x.anexo} · {x.faixa}ª (nominal {pct(x.nominal)}, dedução {reais(x.deduzir)})</td>
+                  <td className="num">{pct(x.efetiva)}<br /><span className="suave">({reais(proxima.rbt12)} × {pct(x.nominal)} − {reais(x.deduzir)}) ÷ {reais(proxima.rbt12)}</span></td>
+                  <td className="suave">{x.tributos.map((t) => `${t.tributo} ${pct(t.percentual)}`).join(" · ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {guardadas.length > 0 && <p className="suave">Guardada: {guardadas.map((g) => `Anexo ${ROTULO_ANEXO(g.anexo)} ${pct(Number(g.aliquota).toFixed(2))}`).join(" · ")} (apuração de {nomeMes(String(guardadas[0]!.competencia_base))}).</p>}
+        {edita && !proxima.incompleto && (
+          <Formulario acao={usarAliquota} className="em-linha" botao={<button type="submit">{guardadas.length > 0 ? "Atualizar" : "Usar"} nas notas de {nomeMes(proxima.competenciaNotas)}</button>}>
+            <input type="hidden" name="empresa_id" value={empresa.id} />
+            <input type="hidden" name="competencia" value={competencia} />
+          </Formulario>
+        )}
+        <p className="suave">Sem alíquota guardada para o mês, a nota usa a do cadastro da empresa. Quando a API oficial da Receita sair, ela entra no lugar deste cálculo.</p>
+      </section>
+
+      <section className="cartao">
+        <h2>Receitas e folha dos 12 meses anteriores e do mês apurado</h2>
         <p className="suave">Base do RBT12 (soma das receitas) e do fator R (folha com pró-labore e encargos ÷ RBT12). O jeito mais rápido é importar o extrato do PGDAS-D: cada extrato traz 20 meses anteriores e o próprio mês.</p>
         {edita ? (
           <>
@@ -153,11 +148,11 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
                 <table>
                   <thead><tr><th>Mês</th><th>Receita bruta (R$)</th><th>Folha do mês (R$)</th><th>Origem</th></tr></thead>
                   <tbody>
-                    {meses.map((m) => {
+                    {[...meses, competencia].map((m) => {
                       const h = doMes(m);
                       return (
                         <tr key={m}>
-                          <td>{nomeMes(m)}</td>
+                          <td>{nomeMes(m)}{m === competencia && <><br /><span className="suave">mês apurado: entra na alíquota de {nomeMes(proxima.competenciaNotas)}</span></>}</td>
                           <td><input name={`receita_${m}`} inputMode="decimal" defaultValue={campo(h?.receita)} aria-label={`Receita de ${nomeMes(m)}`} /></td>
                           <td><input name={`folha_${m}`} inputMode="decimal" defaultValue={campo(h?.folha)} aria-label={`Folha de ${nomeMes(m)}`} /></td>
                           <td className="suave">{h ? ORIGEM[h.origem] ?? h.origem : "vazio"}<input type="hidden" name={`origem_${m}`} value={h?.origem === "pgdas" ? "pgdas" : "manual"} /></td>
@@ -179,7 +174,7 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
           <div className="tabela sem-borda">
             <table>
               <thead><tr><th>Mês</th><th className="num">Receita bruta</th><th className="num">Folha</th></tr></thead>
-              <tbody>{meses.map((m) => { const h = doMes(m); return <tr key={m}><td>{nomeMes(m)}</td><td className="num">{reais(h?.receita)}</td><td className="num">{reais(h?.folha)}</td></tr>; })}</tbody>
+              <tbody>{[...meses, competencia].map((m) => { const h = doMes(m); return <tr key={m}><td>{nomeMes(m)}</td><td className="num">{reais(h?.receita)}</td><td className="num">{reais(h?.folha)}</td></tr>; })}</tbody>
             </table>
           </div>
         )}

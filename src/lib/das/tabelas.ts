@@ -5,7 +5,7 @@
  * CONFERIR com o PGDAS-D real antes de liberar a apuração para os clientes (etapa 8 do plano).
  */
 export type Anexo = "I" | "II" | "III" | "IV" | "V";
-export type Tributo = "IRPJ" | "CSLL" | "COFINS" | "PIS" | "CPP" | "IPI" | "ICMS" | "ISS";
+export type Tributo = "IRPJ" | "CSLL" | "COFINS" | "PIS" | "CBS" | "IBS" | "CPP" | "IPI" | "ICMS" | "ISS";
 
 export type Faixa = { ate: number; nominal: string; deduzir: string; reparticao: Partial<Record<Tributo, string>> };
 
@@ -67,6 +67,67 @@ export const TABELAS: Record<Anexo, Faixa[]> = {
     III("35.00", "15.50", "16.44", "3.56", "29.50", "0"),
   ]),
 };
+
+/**
+ * Tabelas de 2027 e 2028 (LC 214/2025): CBS no lugar de PIS e COFINS e um pouco de IBS. Nas faixas 1 a 5 a alíquota
+ * nominal e a dedução não mudam (PIS + COFINS = CBS + IBS), então a alíquota efetiva total é a mesma de 2026;
+ * na 6ª faixa a nominal cai 0,1 ponto. Fonte: Mentor Fiscal (revisado em 14/07/2026), cópia das tabelas da lei.
+ * CONFERIR com o texto oficial da LC 214/2025 e com o primeiro PGDAS-D de 2027.
+ */
+const I27 = (irpj: string, csll: string, cbs: string, cpp: string, icms: string, ibs: string) => ({ IRPJ: irpj, CSLL: csll, CBS: cbs, CPP: cpp, ICMS: icms, IBS: ibs });
+const II27 = (irpj: string, csll: string, cbs: string, cpp: string, ipi: string, icms: string, ibs: string) => ({ IRPJ: irpj, CSLL: csll, CBS: cbs, CPP: cpp, IPI: ipi, ICMS: icms, IBS: ibs });
+const III27 = (irpj: string, csll: string, cbs: string, cpp: string, iss: string, ibs: string) => ({ IRPJ: irpj, CSLL: csll, CBS: cbs, CPP: cpp, ISS: iss, IBS: ibs });
+const IV27 = (irpj: string, csll: string, cbs: string, iss: string, ibs: string) => ({ IRPJ: irpj, CSLL: csll, CBS: cbs, ISS: iss, IBS: ibs });
+
+export const TABELAS_2027: Record<Anexo, Faixa[]> = {
+  I: faixas(["4.00", "7.30", "9.50", "10.70", "14.30", "18.90"], ["0", "5940", "13860", "22500", "87300", "378000"], [
+    I27("5.50", "3.50", "15.33", "41.50", "34.00", "0.17"),
+    I27("5.50", "3.50", "15.33", "41.50", "34.00", "0.17"),
+    I27("5.50", "3.50", "15.33", "42.00", "33.50", "0.17"),
+    I27("5.50", "3.50", "15.33", "42.00", "33.50", "0.17"),
+    I27("5.50", "3.50", "15.33", "42.00", "33.50", "0.17"),
+    I27("13.58", "10.06", "34.02", "42.34", "0", "0"),
+  ]),
+  II: faixas(["4.50", "7.80", "10.00", "11.20", "14.70", "29.90"], ["0", "5940", "13860", "22500", "85500", "720000"], [
+    II27("5.50", "3.50", "13.85", "37.50", "7.50", "32.00", "0.15"),
+    II27("5.50", "3.50", "13.85", "37.50", "7.50", "32.00", "0.15"),
+    II27("5.50", "3.50", "13.85", "37.50", "7.50", "32.00", "0.15"),
+    II27("5.50", "3.50", "13.85", "37.50", "7.50", "32.00", "0.15"),
+    II27("5.50", "3.50", "13.85", "37.50", "7.50", "32.00", "0.15"),
+    II27("8.53", "7.53", "25.22", "23.59", "35.13", "0", "0"),
+  ]),
+  III: faixas(["6.00", "11.20", "13.50", "16.00", "21.00", "32.90"], ["0", "9360", "17640", "35640", "125640", "648000"], [
+    III27("4.00", "3.50", "15.43", "43.40", "33.50", "0.17"),
+    III27("4.00", "3.50", "16.91", "43.40", "32.00", "0.19"),
+    III27("4.00", "3.50", "16.41", "43.40", "32.50", "0.19"),
+    III27("4.00", "3.50", "16.41", "43.40", "32.50", "0.19"),
+    III27("4.00", "3.50", "15.43", "43.40", "33.50", "0.17"),
+    III27("35.09", "15.04", "19.29", "30.58", "0", "0"),
+  ]),
+  IV: faixas(["4.50", "9.00", "10.20", "14.00", "22.00", "32.90"], ["0", "8100", "12420", "39780", "183780", "828000"], [
+    IV27("18.80", "15.20", "21.26", "44.50", "0.24"),
+    IV27("19.80", "15.20", "24.73", "40.00", "0.27"),
+    IV27("20.80", "15.20", "23.74", "40.00", "0.26"),
+    IV27("17.80", "19.20", "22.75", "40.00", "0.25"),
+    IV27("18.80", "19.20", "21.76", "40.00", "0.24"),
+    IV27("53.71", "21.59", "24.70", "0", "0"),
+  ]),
+  V: faixas(["15.50", "18.00", "19.50", "20.50", "23.00", "30.40"], ["0", "4500", "9900", "17100", "62100", "540000"], [
+    III27("25.00", "15.00", "16.96", "28.85", "14.00", "0.19"),
+    III27("23.00", "15.00", "16.96", "27.85", "17.00", "0.19"),
+    III27("24.00", "15.00", "17.95", "23.85", "19.00", "0.20"),
+    III27("21.00", "15.00", "18.94", "23.85", "21.00", "0.21"),
+    III27("23.00", "12.50", "16.96", "23.85", "23.50", "0.19"),
+    III27("35.10", "15.54", "19.78", "29.58", "0", "0"),
+  ]),
+};
+
+export type Tabelas = Record<Anexo, Faixa[]>;
+
+/** Tabela do período de apuração ("AAAA-MM-01"): de 2027 em diante, a da LC 214/2025. */
+export function tabelasDe(competencia: string): Tabelas {
+  return competencia >= "2027-01-01" ? TABELAS_2027 : TABELAS;
+}
 
 /** Teto do Simples (EPP) e sublimite do ICMS/ISS: acima do sublimite, ICMS e ISS são pagos fora do DAS. */
 export const TETO = 4_800_000;

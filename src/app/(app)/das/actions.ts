@@ -10,6 +10,7 @@ import { ExtratoInvalido, lerExtratoPgdas, type ExtratoPgdas } from "@/lib/das/e
 import { lerValor } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Estado } from "../notas/actions";
+import { carregarApuracao } from "./dados";
 
 const competenciaSchema = z.string().regex(/^\d{4}-\d{2}-01$/);
 
@@ -32,14 +33,14 @@ function valorOuNulo(v: FormDataEntryValue | null): string | null {
   return d.toDecimalPlaces(2).toFixed(2);
 }
 
-/** Receitas e folha dos 12 meses antes da competência, digitadas. Mês em branco fica como estava. */
+/** Receitas e folha dos 12 meses antes da competência e do próprio mês, digitadas. Mês em branco fica como estava. */
 export async function salvarHistorico(_: Estado, form: FormData): Promise<Estado> {
   const empresaId = z.uuid().parse(form.get("empresa_id"));
   const competencia = competenciaSchema.parse(form.get("competencia"));
   const { perfil, admin } = await exigirDas(empresaId);
   const linhas = [];
   try {
-    for (const c of dozeMeses(competencia)) {
+    for (const c of [...dozeMeses(competencia), competencia]) {
       const receita = valorOuNulo(form.get(`receita_${c}`));
       const folha = valorOuNulo(form.get(`folha_${c}`));
       if (receita === null && folha === null) continue;
@@ -144,4 +145,31 @@ export async function importarExtratos(_: Estado, form: FormData): Promise<Estad
   revalidatePath("/das");
   const meses = [...receitas.keys()].sort();
   return { ok: true, mensagem: `${lidos.length === 1 ? "Extrato importado" : `${lidos.length} extratos importados`}: ${meses.length} meses, de ${nomeMes(meses[0]!)} a ${nomeMes(meses.at(-1)!)}${folhas.size ? `, com folha em ${folhas.size}` : ""}.` };
+}
+
+/**
+ * Guarda a alíquota calculada na apuração de M para as notas de M + 2, em todos os estabelecimentos do CNPJ básico.
+ * Recalcula aqui no servidor (não confia no formulário).
+ */
+export async function usarAliquota(_: Estado, form: FormData): Promise<Estado> {
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
+  const competencia = competenciaSchema.parse(form.get("competencia"));
+  const { perfil, admin } = await exigirDas(empresaId);
+  const { data: empresa } = await admin.from("empresa").select("id, cnpj, conta_id").eq("id", empresaId).single();
+  if (!empresa) return { erro: "Empresa não encontrada." };
+  const { proxima, estabs } = await carregarApuracao(admin, { id: String(empresa.id), cnpj: String(empresa.cnpj), contaId: String(empresa.conta_id) }, competencia);
+  if (proxima.incompleto) return { erro: "O histórico dos 12 meses está incompleto: complete antes de usar a alíquota." };
+  if (proxima.aliquotas.length === 0) return { erro: "Nenhuma atividade para calcular." };
+  const ids = estabs.map((e) => String(e.id));
+  const agora = new Date().toISOString();
+  const linhas = ids.flatMap((id) => proxima.aliquotas.map((x) => ({
+    empresa_id: id, competencia: proxima.competenciaNotas, anexo: x.anexoInformado, aliquota: x.efetiva, anexo_aplicado: x.anexo,
+    rbt12: proxima.rbt12, competencia_base: competencia, origem: "calculo", atualizado_em: agora, atualizado_por: perfil.usuarioId,
+  })));
+  const { error } = await admin.from("das_aliquota").upsert(linhas, { onConflict: "empresa_id,competencia,anexo" });
+  if (error) return { erro: /das_aliquota/.test(error.message) ? "Rode antes o SQL 0032_das_aliquota.sql no banco." : error.message };
+  await auditar(admin, { empresaId, acao: "das_aliquota", entidade: "empresa", entidadeId: empresaId, depois: { competencia: proxima.competenciaNotas, rbt12: proxima.rbt12, aliquotas: proxima.aliquotas.map((x) => ({ anexo: x.anexoInformado, aliquota: x.efetiva })), estabelecimentos: ids.length }, quem: perfil.usuarioId });
+  revalidatePath("/das");
+  const mes = `${proxima.competenciaNotas.slice(5, 7)}/${proxima.competenciaNotas.slice(0, 4)}`;
+  return { ok: true, mensagem: `Alíquota guardada: as notas de ${mes} vão sair com ${proxima.aliquotas.map((x) => `${x.naNota.replace(".", ",")}%`).join(" / ")}${ids.length > 1 ? ` (${ids.length} estabelecimentos)` : ""}.` };
 }
