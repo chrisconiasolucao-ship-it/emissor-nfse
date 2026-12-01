@@ -1,4 +1,5 @@
 import "server-only";
+import { aliquotaDaNota } from "@/lib/das/aliquota-nota";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { auditar, logSeguranca } from "@/lib/auditoria/audit";
@@ -22,6 +23,26 @@ const s = (v: unknown) => (v == null ? null : String(v));
  * Dados de IBS/CBS da nota (NT 009). Só é chamado com o envio ligado: assim o worker não depende das colunas
  * da migration 0019 enquanto NFSE_IBSCBS_SIMPLES = desligado.
  */
+/**
+ * Alíquota do Simples que o TEU DAS guardou para o mês da nota (0032), pelo anexo da atividade. Sem a tabela,
+ * sem linha ou com erro, null: a nota usa a do cadastro da empresa, como antes.
+ */
+async function aliquotaGuardadaDoMes(db: SupabaseClient, nota: Linha): Promise<string | null> {
+  const mes = `${String(nota.competencia).slice(0, 7)}-01`;
+  const { data: linhas, error } = await db.from("das_aliquota").select("anexo, aliquota").eq("empresa_id", nota.empresa_id).eq("competencia", mes);
+  if (error || !linhas || linhas.length === 0) return null;
+  let cativ: string | null = null;
+  if (nota.servico_id) {
+    const { data: sv } = await db.from("servico").select("cativ_sn").eq("empresa_id", nota.empresa_id).eq("id", nota.servico_id).maybeSingle();
+    cativ = s(sv?.cativ_sn)?.trim() || null;
+  }
+  if (!cativ) {
+    const { data: emp } = await db.from("empresa").select("cativ_sn").eq("id", nota.empresa_id).maybeSingle();
+    cativ = s(emp?.cativ_sn)?.trim() || null;
+  }
+  return aliquotaDaNota(linhas as { anexo: string; aliquota: number | string }[], cativ);
+}
+
 export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 2 | 3): Promise<EntradaIbsCbs> {
   const { data: emp, error: e1 } = await db.from("empresa").select("regime_ibscbs_sn, cativ_sn").eq("id", nota.empresa_id).single();
   if (e1 || !emp) throw new Error(`não leu o regime do IBS/CBS da empresa: ${e1?.message}`);
@@ -155,13 +176,14 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
       const opSimpNac = Number.parseInt(String(e.op_simp_nac), 10) === 2 ? 2 : 3;
       const ibscbs = c.NFSE_IBSCBS_SIMPLES === "desligado" ? null : await entradaIbsCbs(db, nota as Linha, opSimpNac);
       const { data: mun } = await db.from("municipio_situacao").select("*").eq("cod_ibge", e.cod_municipio).maybeSingle();
+      const aliquotaDoMes = await aliquotaGuardadaDoMes(db, nota as Linha);
       return {
         empresa: {
           cnpj: String(e.cnpj),
           codMunicipio: String(e.cod_municipio),
           opSimpNac,
           inscricaoMunicipal: s(e.inscricao_municipal),
-          aliquotaSimples: e.aliquota_simples === null || e.aliquota_simples === undefined ? null : String(e.aliquota_simples),
+          aliquotaSimples: aliquotaDoMes ?? (e.aliquota_simples === null || e.aliquota_simples === undefined ? null : String(e.aliquota_simples)),
           regimeIss: e.regime_iss === "sociedade_profissionais" ? "sociedade_profissionais" : "normal",
         },
         municipio: mun

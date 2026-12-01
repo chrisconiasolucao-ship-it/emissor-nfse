@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
 import { lerValor, type Valor } from "@/lib/money";
-import { FATOR_R_MINIMO, ISS_MAXIMO, SUBLIMITE, TABELAS, TETO, type Anexo, type Faixa, type Tributo } from "./tabelas";
+import { FATOR_R_MINIMO, ISS_MAXIMO, SUBLIMITE, TABELAS, TETO, type Anexo, type Faixa, type Tabelas, type Tributo } from "./tabelas";
 
 /**
  * Cálculo do DAS do Simples Nacional (LC 123/2006, art. 18): alíquota efetiva = (RBT12 × nominal − dedução) ÷ RBT12,
@@ -47,17 +47,17 @@ export type ResultadoApuracao = {
 
 const dinheiro = (d: Decimal): Valor => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
 
-export function faixaDe(anexo: Anexo, rbt12: Decimal): { faixa: Faixa; numero: number } {
-  const tabela = TABELAS[anexo];
+export function faixaDe(anexo: Anexo, rbt12: Decimal, tabelas: Tabelas = TABELAS): { faixa: Faixa; numero: number } {
+  const tabela = tabelas[anexo];
   const i = tabela.findIndex((f) => rbt12.lessThanOrEqualTo(f.ate));
   const numero = i === -1 ? tabela.length : i + 1;
   return { faixa: tabela[numero - 1]!, numero };
 }
 
 /** Alíquota efetiva como fração (0.0712… = 7,12…%). RBT12 zero ⇒ primeira faixa, sem dedução. */
-export function aliquotaEfetiva(anexo: Anexo, rbt12In: Valor | Decimal): Decimal {
+export function aliquotaEfetiva(anexo: Anexo, rbt12In: Valor | Decimal, tabelas: Tabelas = TABELAS): Decimal {
   const rbt12 = new D(lerValor(rbt12In));
-  const { faixa } = faixaDe(anexo, rbt12);
+  const { faixa } = faixaDe(anexo, rbt12, tabelas);
   const nominal = new D(faixa.nominal).div(100);
   if (rbt12.isZero()) return nominal;
   return rbt12.mul(nominal).minus(faixa.deduzir).div(rbt12);
@@ -84,7 +84,7 @@ export function rbt12Proporcional(anteriores: readonly Valor[], receitaDoMes: Va
  * Repartição de uma parcela: cada tributo arredondado na 2ª casa. ISS da 5ª faixa acima de 5% efetivo é limitado
  * a 5% e a diferença vai, na proporção, para os tributos federais da mesma faixa.
  */
-function repartir(faixa: Faixa, efetiva: Decimal): { tributo: Tributo; percentual: Decimal }[] {
+export function repartir(faixa: Faixa, efetiva: Decimal): { tributo: Tributo; percentual: Decimal }[] {
   const itens = (Object.entries(faixa.reparticao) as [Tributo, string][])
     .map(([tributo, p]) => ({ tributo, percentual: efetiva.mul(p).div(100) }))
     .filter((t) => !t.percentual.isZero());
@@ -101,7 +101,8 @@ function repartir(faixa: Faixa, efetiva: Decimal): { tributo: Tributo; percentua
 }
 
 /** Apuração de um mês: uma parcela por atividade (anexo, com ou sem ISS retido). */
-export function apurar(p: { rbt12: Valor; folha12?: Valor | null; receitas: readonly Receita[] }): ResultadoApuracao {
+export function apurar(p: { rbt12: Valor; folha12?: Valor | null; receitas: readonly Receita[]; tabelas?: Tabelas }): ResultadoApuracao {
+  const tabelas = p.tabelas ?? TABELAS;
   const rbt12 = new D(lerValor(p.rbt12));
   const avisos: string[] = [];
   const fr = p.folha12 !== undefined && p.folha12 !== null ? fatorR(p.folha12, p.rbt12) : null;
@@ -115,8 +116,8 @@ export function apurar(p: { rbt12: Valor; folha12?: Valor | null; receitas: read
         anexo = "V";
       } else anexo = fr.greaterThanOrEqualTo(FATOR_R_MINIMO) ? "III" : "V";
     } else anexo = r.anexo;
-    const { faixa, numero } = faixaDe(anexo, rbt12);
-    const efetiva = aliquotaEfetiva(anexo, rbt12);
+    const { faixa, numero } = faixaDe(anexo, rbt12, tabelas);
+    const efetiva = aliquotaEfetiva(anexo, rbt12, tabelas);
     const receita = new D(lerValor(r.valor));
     const acimaSublimite = rbt12.greaterThan(SUBLIMITE);
     const repartidos = repartir(faixa, efetiva).map((t) => ({ tributo: t.tributo, percentual: t.percentual, valor: receita.mul(t.percentual) }));

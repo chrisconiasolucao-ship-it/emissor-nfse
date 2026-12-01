@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { lerValor, type Valor } from "@/lib/money";
-import { apurar, rbt12Proporcional, type AnexoAtividade, type Receita, type ResultadoApuracao } from "./calculo";
+import { aliquotaEfetiva, apurar, faixaDe, fatorR, rbt12Proporcional, repartir, type AnexoAtividade, type Receita, type ResultadoApuracao } from "./calculo";
+import { FATOR_R_MINIMO, tabelasDe, type Anexo, type Tributo } from "./tabelas";
 
 /**
  * Monta a apuração de um mês a partir das notas emitidas e do histórico (das_historico).
@@ -96,6 +97,30 @@ export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: stri
   return { receitas, avisos };
 }
 
+/**
+ * RBT12 e folha de 12 meses do período de apuração, a partir do histórico, com o proporcional de quem começou há
+ * menos de 12 meses. receitaDoMes só entra no proporcional do 1º mês (receita do mês × 12).
+ */
+export function baseDoRbt12(p: { competencia: string; historico: readonly MesHistorico[]; receitaDoMes: Valor; inicioAtividade: string | null }) {
+  const meses = dozeMeses(p.competencia);
+  const doMes = (c: string) => p.historico.find((h) => h.competencia === c);
+  const inicio = p.inicioAtividade ? `${p.inicioAtividade.slice(0, 7)}-01` : null;
+  const ativos = inicio ? meses.filter((c) => c >= inicio) : meses;
+  const proporcional = inicio !== null && ativos.length < 12;
+  const mesesSemDado = ativos.filter((c) => !doMes(c));
+  const valores = ativos.map((c) => String(doMes(c)?.receita ?? "0"));
+  const rbt12 = proporcional
+    ? rbt12Proporcional(valores, p.receitaDoMes)
+    : valores.reduce((a, v) => a.plus(lerValor(v)), new Decimal(0)).toFixed(2);
+  const folhas = ativos.map((c) => doMes(c)?.folha);
+  const folhaCompleta = ativos.length > 0 && folhas.every((f) => f !== null && f !== undefined);
+  const folhaSoma = folhas.reduce<Decimal>((a, f) => a.plus(lerValor(String(f ?? "0"))), new Decimal(0));
+  // fator R proporcional: folha média × 12 contra o RBT12 proporcional
+  const folha12 = !folhaCompleta ? null : proporcional && ativos.length > 0 ? folhaSoma.div(ativos.length).mul(12).toFixed(2) : folhaSoma.toFixed(2);
+  const incompleto = !proporcional && mesesSemDado.length > 0;
+  return { rbt12, folha12, folhaCompleta, proporcional, mesesSemDado, incompleto };
+}
+
 /** RBT12 e fator R a partir do histórico, com o proporcional de quem começou há menos de 12 meses. */
 export function montarApuracao(p: {
   competencia: string;
@@ -105,35 +130,110 @@ export function montarApuracao(p: {
   issFixo: boolean;
   inicioAtividade: string | null;
 }): Apuracao {
-  const meses = dozeMeses(p.competencia);
-  const doMes = (c: string) => p.historico.find((h) => h.competencia === c);
   const { receitas, avisos } = receitasDasNotas(p.notas, p.cativEmpresa, p.issFixo);
   const receitaDoMes = receitas.reduce((a, r) => a.plus(r.valor), new Decimal(0)).toFixed(2);
-  const inicio = p.inicioAtividade ? `${p.inicioAtividade.slice(0, 7)}-01` : null;
-  const ativos = inicio ? meses.filter((c) => c >= inicio) : meses;
-  const proporcional = inicio !== null && ativos.length < 12;
-  const mesesSemDado = ativos.filter((c) => !doMes(c));
-  const valores = ativos.map((c) => String(doMes(c)?.receita ?? "0"));
-  const rbt12 = proporcional
-    ? rbt12Proporcional(valores, receitaDoMes)
-    : valores.reduce((a, v) => a.plus(lerValor(v)), new Decimal(0)).toFixed(2);
-  const folhas = ativos.map((c) => doMes(c)?.folha);
-  const folhaCompleta = ativos.length > 0 && folhas.every((f) => f !== null && f !== undefined);
-  const folhaSoma = folhas.reduce<Decimal>((a, f) => a.plus(lerValor(String(f ?? "0"))), new Decimal(0));
-  // fator R proporcional: folha média × 12 contra o RBT12 proporcional
-  const folha12 = !folhaCompleta ? null : proporcional && ativos.length > 0 ? folhaSoma.div(ativos.length).mul(12).toFixed(2) : folhaSoma.toFixed(2);
-  const r = apurar({ rbt12, folha12, receitas });
+  const b = baseDoRbt12({ competencia: p.competencia, historico: p.historico, receitaDoMes, inicioAtividade: p.inicioAtividade });
+  const r = apurar({ rbt12: b.rbt12, folha12: b.folha12, receitas, tabelas: tabelasDe(p.competencia) });
   const extras: string[] = [];
-  const incompleto = !proporcional && mesesSemDado.length > 0;
-  if (incompleto) extras.push(`Faltam ${mesesSemDado.length} ${mesesSemDado.length === 1 ? "mês" : "meses"} no histórico dos 12 meses: importe o extrato do PGDAS-D ou preencha antes de usar o valor.`);
+  if (b.incompleto) extras.push(`Faltam ${b.mesesSemDado.length} ${b.mesesSemDado.length === 1 ? "mês" : "meses"} no histórico dos 12 meses: importe o extrato do PGDAS-D ou preencha antes de usar o valor.`);
   return {
     ...r,
     avisos: [...avisos, ...extras, ...r.avisos],
     competencia: p.competencia,
     receitaDoMes,
-    rbt12Origem: proporcional ? "proporcional" : "doze_meses",
-    mesesSemDado,
-    incompleto,
-    folhaCompleta,
+    rbt12Origem: b.proporcional ? "proporcional" : "doze_meses",
+    mesesSemDado: b.mesesSemDado,
+    incompleto: b.incompleto,
+    folhaCompleta: b.folhaCompleta,
+  };
+}
+
+export type AliquotaDoAnexo = {
+  anexoInformado: AnexoAtividade;
+  anexo: Anexo;
+  faixa: number;
+  nominal: string;
+  deduzir: Valor;
+  /** Alíquota efetiva em %, 4 casas (memória de cálculo). */
+  efetiva: string;
+  /** O que vai na nota (pTotTribSN), 2 casas. */
+  naNota: string;
+  /** Parte de cada tributo na alíquota, em pontos percentuais (4 casas). */
+  tributos: { tributo: Tributo; percentual: string }[];
+};
+
+export type AliquotaParaNotas = {
+  /** Mês apurado (M), cuja receita fecha o RBT12. */
+  competenciaBase: string;
+  /** Mês do período de apuração cuja alíquota se calcula (M + 1). */
+  competenciaRbt12: string;
+  /** Mês das notas que usam a alíquota (M + 2). */
+  competenciaNotas: string;
+  receitaBase: Valor;
+  receitaBaseOrigem: "historico" | "notas";
+  rbt12: Valor;
+  rbt12Origem: "doze_meses" | "proporcional";
+  fatorR: string | null;
+  mesesSemDado: string[];
+  incompleto: boolean;
+  aliquotas: AliquotaDoAnexo[];
+  avisos: string[];
+};
+
+const ORDEM_ANEXO: AnexoAtividade[] = ["I", "II", "III", "IV", "V_fator_r", "V"];
+
+/**
+ * Alíquota efetiva para as notas de M + 2, calculada na apuração de M: é a alíquota do período M + 1, cujo RBT12
+ * são os 12 meses até M (o próprio mês apurado entra). Ex.: apurando novembro/2026, o RBT12 vai de dez/2025 a
+ * nov/2026 e a alíquota vale para as notas de janeiro/2027. A repartição usa a tabela do mês das notas.
+ */
+export function aliquotaParaNotas(p: {
+  competencia: string;
+  historico: readonly MesHistorico[];
+  receitaDoMes: Valor;
+  inicioAtividade: string | null;
+  anexos: readonly AnexoAtividade[];
+}): AliquotaParaNotas {
+  const competenciaRbt12 = mesAntes(p.competencia, -1);
+  const competenciaNotas = mesAntes(p.competencia, -2);
+  const doHist = p.historico.find((h) => h.competencia === p.competencia);
+  const receitaBase = doHist ? lerValor(String(doHist.receita)).toFixed(2) : lerValor(p.receitaDoMes).toFixed(2);
+  const historico = doHist ? p.historico : [...p.historico, { competencia: p.competencia, receita: receitaBase, folha: null }];
+  const b = baseDoRbt12({ competencia: competenciaRbt12, historico, receitaDoMes: receitaBase, inicioAtividade: p.inicioAtividade });
+  const tabelas = tabelasDe(competenciaNotas);
+  const avisos: string[] = [];
+  const fr = b.folha12 === null ? null : fatorR(b.folha12, b.rbt12);
+  const anexos = ORDEM_ANEXO.filter((a) => p.anexos.includes(a));
+  if (anexos.includes("V_fator_r") && fr === null) avisos.push("Sem a folha de todos os 12 meses (inclusive a do mês apurado), a atividade sujeita ao fator R foi calculada no Anexo V.");
+  if (b.incompleto) avisos.push(`Faltam ${b.mesesSemDado.length} ${b.mesesSemDado.length === 1 ? "mês" : "meses"} no histórico: a alíquota não vale até completar.`);
+  const aliquotas = anexos.map((informado): AliquotaDoAnexo => {
+    const anexo: Anexo = informado === "V_fator_r" ? (fr !== null && fr.greaterThanOrEqualTo(FATOR_R_MINIMO) ? "III" : "V") : informado;
+    const rbt12 = new Decimal(b.rbt12);
+    const { faixa, numero } = faixaDe(anexo, rbt12, tabelas);
+    const efetiva = aliquotaEfetiva(anexo, rbt12, tabelas);
+    return {
+      anexoInformado: informado,
+      anexo,
+      faixa: numero,
+      nominal: faixa.nominal,
+      deduzir: new Decimal(faixa.deduzir).toFixed(2),
+      efetiva: efetiva.mul(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4),
+      naNota: efetiva.mul(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2),
+      tributos: repartir(faixa, efetiva).map((t) => ({ tributo: t.tributo, percentual: t.percentual.mul(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toFixed(4) })),
+    };
+  });
+  return {
+    competenciaBase: p.competencia,
+    competenciaRbt12,
+    competenciaNotas,
+    receitaBase,
+    receitaBaseOrigem: doHist ? "historico" : "notas",
+    rbt12: b.rbt12,
+    rbt12Origem: b.proporcional ? "proporcional" : "doze_meses",
+    fatorR: fr === null ? null : fr.mul(100).toDecimalPlaces(2).toFixed(2),
+    mesesSemDado: b.mesesSemDado,
+    incompleto: b.incompleto,
+    aliquotas,
+    avisos,
   };
 }
