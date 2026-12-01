@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { perfilAtual } from "@/lib/auth/sessao";
+import { MODULOS, infoModulo, type Modulo } from "@/lib/modulos";
+
+export const dynamic = "force-dynamic";
+
+/** Tela de entrada: os módulos do produto, com os liberados para a conta prontos para abrir. */
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ sem?: string }> }) {
+  const perfil = await perfilAtual();
+  const { sem } = await searchParams;
+  const tem = new Set<Modulo>(perfil.modulos ?? ["emissor"]);
+  const negado = MODULOS.find((m) => m.id === sem && !tem.has(m.id));
+  return (
+    <>
+      <div className="cab">
+        <div>
+          <h1>Escolha o módulo</h1>
+          <p>Os módulos usam as mesmas empresas e as mesmas notas. Dá para trocar de módulo a qualquer hora pelo topo do menu.</p>
+        </div>
+      </div>
+      {negado && <div className="msg alerta" role="status">O {infoModulo(negado.id).nome} não está liberado para a sua conta. Fale com o suporte do Teu Emissor para liberar.</div>}
+      {tem.size === 0 && <div className="msg alerta" role="status">A sua conta ainda não tem nenhum módulo liberado. Fale com o suporte do Teu Emissor.</div>}
+      <div className="modulos">
+        {MODULOS.map((m) => tem.has(m.id) ? (
+          <Link key={m.id} href={m.inicio} className={`cartao modulo-cartao modulo-${m.id}`}>
+            <strong>{m.nome}</strong>
+            <span>{m.resumo}</span>
+            <span className="botao mini">Abrir</span>
+          </Link>
+        ) : (
+          <div key={m.id} className={`cartao modulo-cartao modulo-${m.id} fechado`} aria-disabled="true">
+            <strong>{m.nome}</strong>
+            <span>{m.resumo}</span>
+            <span className="suave">Não liberado para a sua conta</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}

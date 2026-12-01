@@ -4,7 +4,8 @@ import { eDono } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { documento } from "@/lib/formato";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { alterarSituacao, criarConta, decidirPedido, novoLink } from "./actions";
+import { MODULOS } from "@/lib/modulos";
+import { alterarModulos, alterarSituacao, criarConta, decidirPedido, novoLink } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -25,12 +26,14 @@ export default async function Contas() {
   const perfil = await perfilAtual();
   if (!eDono(perfil)) redirect("/painel");
   const admin = supabaseAdmin();
-  const [{ data: contas }, { data: empresas }, { data: usuarios }, { data: pedidos }] = await Promise.all([
+  const [{ data: contas }, { data: empresas }, { data: usuarios }, { data: pedidos }, { data: mods }] = await Promise.all([
     admin.from("conta").select("id, nome, tipo, documento, email, situacao, cortesia_ate, criado_em").order("criado_em"),
     admin.from("empresa").select("conta_id, ativa"),
     admin.from("perfil_usuario").select("usuario_id, conta_id, nome, email, papel, ativo").order("nome"),
     admin.from("pedido_acesso").select("id, tipo, nome_conta, documento, responsavel, email, telefone, mensagem, criado_em").eq("situacao", "pendente").order("criado_em"),
+    admin.from("conta_modulo").select("conta_id, modulo, liberado, ate"),
   ]);
+  const modulo = (conta: string, m: string) => (mods ?? []).find((x) => x.conta_id === conta && x.modulo === m);
   const lista = (contas ?? []) as Conta[];
   const qtdEmpresas = (id: string) => (empresas ?? []).filter((e) => e.conta_id === id && e.ativa).length;
   const doConta = (id: string) => ((usuarios ?? []) as Usuario[]).filter((u) => u.conta_id === id);
@@ -40,7 +43,7 @@ export default async function Contas() {
       <div className="cab">
         <div>
           <h1>Contas e acessos</h1>
-          <p>Cada conta é um escritório ou um empresário, e só enxerga as próprias empresas. Conta em cortesia emite até a data de fim. Suspensa entra, vê e baixa as notas, mas não emite. Encerrada não entra.</p>
+          <p>Cada conta é um escritório ou um empresário, e só enxerga as próprias empresas. Conta em cortesia emite até a data de fim. Suspensa entra, vê e baixa as notas, mas não emite. Encerrada não entra. Cada conta só vê os módulos marcados; RAD e DAS ainda são ligados empresa por empresa no cadastro da empresa.</p>
         </div>
       </div>
 
@@ -125,6 +128,18 @@ export default async function Contas() {
                 </tbody>
               </table>
             </div>
+            <Formulario acao={alterarModulos} className="grade" botao={<button type="submit" className="secundario">Salvar módulos</button>}>
+              <input type="hidden" name="conta_id" value={c.id} />
+              {MODULOS.map((m) => {
+                const x = modulo(c.id, m.id);
+                return (
+                  <fieldset key={m.id} className="modulo-conta">
+                    <label><input type="checkbox" name={`m_${m.id}`} defaultChecked={Boolean(x?.liberado)} /> {m.nome}</label>
+                    <label>Liberado até (opcional)<input name={`ate_${m.id}`} type="date" defaultValue={x?.ate ?? ""} /></label>
+                  </fieldset>
+                );
+              })}
+            </Formulario>
             {!propria && (
               <Formulario acao={alterarSituacao} className="grade" botao={<button type="submit" className="secundario">Salvar situação</button>}>
                 <input type="hidden" name="conta_id" value={c.id} />
