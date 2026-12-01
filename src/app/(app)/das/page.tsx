@@ -107,6 +107,22 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
             <div key={x.anexoInformado}><span className="suave">Anexo {ROTULO_ANEXO(x.anexoInformado)}{x.anexoInformado === "V_fator_r" ? ` → ${x.anexo}` : ""}</span><br /><strong style={{ fontSize: 22 }}>{proxima.incompleto ? "—" : pct(x.naNota)}</strong></div>
           ))}
         </div>
+        {!proxima.incompleto && proxima.aliquotas.some((x) => x.tributos.some((t) => t.tributo === "CBS" || t.tributo === "IBS")) && (
+          <div className="grade" style={{ marginBottom: 12 }}>
+            {proxima.aliquotas.flatMap((x) => (["CBS", "IBS"] as const).map((nome) => {
+              const t = x.tributos.find((y) => y.tributo === nome);
+              if (!t) return null;
+              const em1000 = (Number(t.percentual) * 10).toFixed(2);
+              return (
+                <div key={`${x.anexoInformado}-${nome}`}>
+                  <span className="suave">{nome} dentro do Simples{proxima.aliquotas.length > 1 ? ` · Anexo ${ROTULO_ANEXO(x.anexoInformado)}` : ""}</span><br />
+                  <strong style={{ fontSize: 22 }}>{pct(Number(t.percentual).toFixed(2))}</strong><br />
+                  <span className="suave">em uma nota de R$ 1.000,00: {reais(em1000)} ({nome === "CBS" ? "pCBSSN e vCBSSN" : "pIBSSN e vIBSSN"} na NFS-e)</span>
+                </div>
+              );
+            }))}
+          </div>
+        )}
         {proxima.avisos.map((x) => <div key={x} className="msg alerta">{x}</div>)}
         <div className="tabela">
           <table>
@@ -129,7 +145,7 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
             <input type="hidden" name="competencia" value={competencia} />
           </Formulario>
         )}
-        <p className="suave">Sem alíquota guardada para o mês, a nota usa a do cadastro da empresa. Quando a API oficial da Receita sair, ela entra no lugar deste cálculo.</p>
+        <p className="suave">Sem alíquota guardada para o mês, a nota usa a do cadastro da empresa. A CBS e o IBS do Simples não são enviados por nós: a Receita calcula pelas alíquotas do PGDAS-D e devolve na NFS-e autorizada (grupo gTribSN), que já aparece no DANFSe. Os valores acima são a prévia do que deve vir. Quando a API oficial da Receita sair, ela entra no lugar deste cálculo.</p>
       </section>
 
       <section className="cartao">
