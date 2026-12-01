@@ -30,7 +30,23 @@ export function dozeMeses(competencia: string): string[] {
   return Array.from({ length: 12 }, (_, i) => mesAntes(competencia, 12 - i));
 }
 
-export type NotaDoMes = { valor_servico: number | string; iss_retido: boolean; cativ_sn: string | null };
+/**
+ * Nota do mês para o DAS. estabelecimento = CNPJ de quem emitiu (matriz ou filial); municipioEstabelecimento e
+ * municipioIncidencia separam ISS do próprio município (atividade 14 do PGDAS-D) de outro município (13).
+ */
+export type NotaDoMes = {
+  valor_servico: number | string;
+  iss_retido: boolean;
+  cativ_sn: string | null;
+  estabelecimento?: string;
+  municipioEstabelecimento?: string | null;
+  municipioIncidencia?: string | null;
+  cativEmpresa?: string | null;
+};
+
+/** Tipo de ISS da parcela, como as atividades de serviço do PGDAS-D: 15 retido, 13 outro município, 14 próprio. */
+export type TipoIss = "retido" | "outro_municipio" | "proprio";
+const ROTULO_ISS: Record<TipoIss, string> = { retido: "ISS retido (15)", outro_municipio: "ISS para outro município (13)", proprio: "ISS do próprio município (14)" };
 export type MesHistorico = { competencia: string; receita: number | string; folha: number | string | null };
 
 export type Apuracao = ResultadoApuracao & {
@@ -38,34 +54,45 @@ export type Apuracao = ResultadoApuracao & {
   receitaDoMes: Valor;
   rbt12Origem: "doze_meses" | "proporcional";
   mesesSemDado: string[];
+  /** Falta mês no histórico (fora do início de atividade): o valor não vale para pagar até completar. */
+  incompleto: boolean;
   folhaCompleta: boolean;
 };
 
 /**
- * Receitas do mês agrupadas por anexo e ISS retido. issFixo: sociedade de profissionais (ISS em valor fixo
- * pago ao município, fora do DAS), tratado como ISS retido no cálculo.
+ * Receitas do mês: uma parcela por estabelecimento, anexo e tipo de ISS (cada parcela é arredondada à parte,
+ * como no PGDAS-D). issFixo: sociedade de profissionais (ISS em valor fixo pago ao município, fora do DAS).
  */
 export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: string | null, issFixo: boolean): { receitas: Receita[]; avisos: string[] } {
-  const grupos = new Map<string, { anexo: AnexoAtividade; issRetido: boolean; valor: Decimal }>();
+  const grupos = new Map<string, { estab: string; anexo: AnexoAtividade; tipo: TipoIss; valor: Decimal }>();
   const avisos: string[] = [];
   let semAtividade = 0;
+  let outroMunicipio = 0;
+  const estabs = new Set(notas.map((n) => n.estabelecimento ?? ""));
   for (const n of notas) {
-    let anexo = anexoDoCAtv(n.cativ_sn ?? cativEmpresa);
+    let anexo = anexoDoCAtv(n.cativ_sn ?? n.cativEmpresa ?? cativEmpresa);
     if (anexo === "fora") continue;
     if (anexo === null) { anexo = "III"; semAtividade++; }
-    const issRetido = n.iss_retido || issFixo;
-    const chave = `${anexo}|${issRetido}`;
-    const g = grupos.get(chave) ?? { anexo, issRetido, valor: new Decimal(0) };
+    const outro = Boolean(n.municipioIncidencia && n.municipioEstabelecimento && n.municipioIncidencia !== n.municipioEstabelecimento);
+    const tipo: TipoIss = n.iss_retido || issFixo ? "retido" : outro ? "outro_municipio" : "proprio";
+    if (tipo === "outro_municipio") outroMunicipio++;
+    const estab = n.estabelecimento ?? "";
+    const chave = `${estab}|${anexo}|${tipo}`;
+    const g = grupos.get(chave) ?? { estab, anexo, tipo, valor: new Decimal(0) };
     g.valor = g.valor.plus(lerValor(String(n.valor_servico)));
     grupos.set(chave, g);
   }
   if (semAtividade > 0) avisos.push(`${semAtividade} ${semAtividade === 1 ? "nota sem" : "notas sem"} atividade do Simples (cAtvSN) no serviço nem na empresa: calculadas no Anexo III. Preencha a atividade no cadastro.`);
-  const receitas = [...grupos.values()].map((g) => ({
-    anexo: g.anexo,
-    issRetido: g.issRetido,
-    valor: g.valor.toFixed(2),
-    descricao: `Anexo ${g.anexo === "V_fator_r" ? "III ou V (fator R)" : g.anexo}${g.issRetido ? (issFixo ? ", ISS fixo" : ", ISS retido") : ""}`,
-  }));
+  if (outroMunicipio > 0) avisos.push(`${outroMunicipio} ${outroMunicipio === 1 ? "nota com" : "notas com"} ISS devido a outro município: confira o município de incidência antes de declarar.`);
+  const doc = (c: string) => (c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c);
+  const receitas = [...grupos.values()]
+    .sort((a, b) => `${a.estab}|${a.anexo}|${a.tipo}`.localeCompare(`${b.estab}|${b.anexo}|${b.tipo}`))
+    .map((g) => ({
+      anexo: g.anexo,
+      issRetido: g.tipo === "retido",
+      valor: g.valor.toFixed(2),
+      descricao: `${estabs.size > 1 && g.estab ? `${doc(g.estab)} · ` : ""}Anexo ${g.anexo === "V_fator_r" ? "III ou V (fator R)" : g.anexo} · ${issFixo && g.tipo === "retido" ? "ISS fixo" : ROTULO_ISS[g.tipo]}`,
+    }));
   return { receitas, avisos };
 }
 
@@ -97,7 +124,8 @@ export function montarApuracao(p: {
   const folha12 = !folhaCompleta ? null : proporcional && ativos.length > 0 ? folhaSoma.div(ativos.length).mul(12).toFixed(2) : folhaSoma.toFixed(2);
   const r = apurar({ rbt12, folha12, receitas });
   const extras: string[] = [];
-  if (mesesSemDado.length > 0) extras.push(`${mesesSemDado.length} ${mesesSemDado.length === 1 ? "mês" : "meses"} sem receita no histórico: o RBT12 pode estar abaixo do real.`);
+  const incompleto = !proporcional && mesesSemDado.length > 0;
+  if (incompleto) extras.push(`Faltam ${mesesSemDado.length} ${mesesSemDado.length === 1 ? "mês" : "meses"} no histórico dos 12 meses: importe o extrato do PGDAS-D ou preencha antes de usar o valor.`);
   return {
     ...r,
     avisos: [...avisos, ...extras, ...r.avisos],
@@ -105,6 +133,7 @@ export function montarApuracao(p: {
     receitaDoMes,
     rbt12Origem: proporcional ? "proporcional" : "doze_meses",
     mesesSemDado,
+    incompleto,
     folhaCompleta,
   };
 }

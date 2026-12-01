@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { lerExtratoPgdas } from "@/lib/das/extrato-pgdas";
 import { anexoDoCAtv, dozeMeses, montarApuracao, receitasDasNotas } from "@/lib/das/apuracao";
 
 describe("apuração do DAS pelas notas", () => {
@@ -32,7 +35,8 @@ describe("apuração do DAS pelas notas", () => {
     const a = montarApuracao({ competencia: "2026-11-01", notas: [{ valor_servico: 25000, iss_retido: false, cativ_sn: "07" }], historico, cativEmpresa: null, issFixo: false, inicioAtividade: null });
     expect(a.rbt12).toBe("275000.00");
     expect(a.mesesSemDado).toEqual(["2025-11-01"]);
-    expect(a.avisos.some((x) => /sem receita/.test(x))).toBe(true);
+    expect(a.incompleto).toBe(true);
+    expect(a.avisos.some((x) => /Faltam 1 mês/.test(x))).toBe(true);
   });
 
   it("início de atividade há 2 meses: RBT12 proporcional", () => {
@@ -42,5 +46,32 @@ describe("apuração do DAS pelas notas", () => {
     expect(a.rbt12).toBe("60000.00");
     expect(a.fatorR).toBe("20.00");
     expect(a.parcelas[0]!.anexo).toBe("V");
+  });
+});
+
+describe("regressão do FluxoDAS: extrato de 09/2026 (Anexo III, matriz e filial)", () => {
+  it("histórico do extrato + notas dos dois estabelecimentos = DAS de R$ 5.176,29", () => {
+    const e = lerExtratoPgdas(readFileSync(resolve(__dirname, "../fixtures/pgdas/extrato-anexo-iii.txt"), "utf8"));
+    const nota = (estabelecimento: string, valor: string) => ({ valor_servico: valor, iss_retido: false, cativ_sn: "07", estabelecimento, municipioEstabelecimento: "4302709", municipioIncidencia: "4302709" });
+    const a = montarApuracao({
+      competencia: e.periodo,
+      notas: [nota("11222333000103", "23799.00"), nota("11222333000294", "27699.00")],
+      historico: e.receitas.map((r) => ({ competencia: r.competencia, receita: r.receita, folha: null })),
+      cativEmpresa: null, issFixo: false, inicioAtividade: null,
+    });
+    expect(a.incompleto).toBe(false);
+    expect(a.rbt12).toBe("511513.09");
+    expect(a.parcelas.map((p) => p.valor)).toEqual(["2392.14", "2784.15"]);
+    expect(a.total).toBe("5176.29");
+  });
+
+  it("separa ISS retido (15), outro município (13) e próprio (14)", () => {
+    const { receitas, avisos } = receitasDasNotas([
+      { valor_servico: 100, iss_retido: true, cativ_sn: "07", estabelecimento: "A", municipioEstabelecimento: "1", municipioIncidencia: "1" },
+      { valor_servico: 100, iss_retido: false, cativ_sn: "07", estabelecimento: "A", municipioEstabelecimento: "1", municipioIncidencia: "2" },
+      { valor_servico: 100, iss_retido: false, cativ_sn: "07", estabelecimento: "A", municipioEstabelecimento: "1", municipioIncidencia: "1" },
+    ], null, false);
+    expect(receitas.map((r) => r.descricao)).toEqual(["Anexo III · ISS para outro município (13)", "Anexo III · ISS do próprio município (14)", "Anexo III · ISS retido (15)"]);
+    expect(avisos.some((x) => /outro município/.test(x))).toBe(true);
   });
 });
