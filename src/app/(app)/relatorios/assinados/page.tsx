@@ -6,7 +6,7 @@ import { diasParaVencer } from "@/lib/crypto/pfx";
 import { documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { aprovarPedido, recusarPedido, salvarContador } from "./actions";
+import { aprovarPedido, recusarPedido } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,7 @@ export default async function Assinados() {
   const [{ data: contador }, { data: certs }] = escritorio
     ? await Promise.all([
         db.from("assinatura_contador").select("certificado_conta_id, nome, crc").maybeSingle(),
-        db.from("certificado_conta").select("id, apelido, titular, cnpj_titular, cpf_titular, valido_ate").eq("ativo", true).order("titular"),
+        db.from("certificado_conta").select("id, titular, valido_ate").eq("ativo", true),
       ])
     : [{ data: null }, { data: [] }];
   const certContador = contador ? (certs ?? []).find((c) => c.id === contador.certificado_conta_id) ?? null : null;
@@ -110,37 +110,19 @@ export default async function Assinados() {
 
       {escritorio && (
         <>
-          <h2>Assinatura do contador</h2>
+          <h2>Contador que assina</h2>
           <div className="cartao">
-            {contador ? (
-              <p style={{ marginTop: 0 }}>
-                Assina hoje: <strong>{contador.nome}</strong> · CRC {contador.crc}
-                {certContador && <span className={diasParaVencer(new Date(certContador.valido_ate)) <= 30 ? "msg alerta" : "suave"} style={{ display: "block" }}>
-                  Certificado {certContador.titular} ({certContador.cpf_titular ? `CPF ${documento(certContador.cpf_titular)}` : `CNPJ ${documento(certContador.cnpj_titular)}`}) · válido até {new Date(certContador.valido_ate).toLocaleDateString("pt-BR")}
-                </span>}
-                {!certContador && <span className="msg erro" style={{ display: "block" }}>O certificado escolhido foi retirado. Escolha outro abaixo.</span>}
-              </p>
-            ) : (
-              <p className="msg alerta" style={{ marginTop: 0 }}>Ainda sem contador escolhido: nenhum faturamento pode ser assinado até salvar abaixo.</p>
-            )}
-            {perfil.papel === "escritorio_admin" ? (
-              (certs ?? []).length === 0 ? (
-                <p className="suave" style={{ marginBottom: 0 }}>Envie antes o certificado A1 do contador (de preferência o e-CPF) em <Link href="/empresas/procuradores">Certificados de procurador</Link>. Ele fica guardado cifrado, como os outros.</p>
-              ) : (
-                <Formulario acao={salvarContador} className="grade" botao={<button type="submit">Salvar contador</button>}>
-                  <label className="largo">Certificado que assina
-                    <select name="certificado" defaultValue={contador?.certificado_conta_id ?? ""} required>
-                      <option value="" disabled>Escolha</option>
-                      {(certs ?? []).map((c) => (
-                        <option key={c.id} value={c.id}>{c.apelido ? `${c.apelido} · ` : ""}{c.titular} · {c.cpf_titular ? `CPF ${documento(c.cpf_titular)}` : `CNPJ ${documento(c.cnpj_titular)}`}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>Nome do contador<input name="nome" defaultValue={contador?.nome ?? perfil.nome ?? ""} maxLength={120} required /></label>
-                  <label>CRC<input name="crc" defaultValue={contador?.crc ?? ""} placeholder="ex.: RS-094958/O" maxLength={30} required /></label>
-                </Formulario>
-              )
-            ) : <p className="suave" style={{ marginBottom: 0 }}>Só o administrador do escritório troca o contador.</p>}
+            <div className="cartao-cab" style={{ marginBottom: 0 }}>
+              {contador ? (
+                <span>
+                  <strong>{contador.nome}</strong> · CRC {contador.crc}
+                  {certContador
+                    ? <span className={diasParaVencer(new Date(certContador.valido_ate)) <= 30 ? "msg alerta" : "suave"} style={{ display: "block" }}>Certificado de {certContador.titular} · válido até {new Date(certContador.valido_ate).toLocaleDateString("pt-BR")}</span>
+                    : <span className="msg erro" style={{ display: "block" }}>O certificado do contador foi retirado ou venceu.</span>}
+                </span>
+              ) : <span className="msg alerta">Ainda sem contador cadastrado: nenhum faturamento pode sair assinado.</span>}
+              <Link className="botao mini secundario" href="/contador">Cadastro do contador</Link>
+            </div>
           </div>
 
           <h2>Empresas liberadas automaticamente</h2>

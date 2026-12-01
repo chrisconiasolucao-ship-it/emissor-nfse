@@ -17,7 +17,7 @@ export default async function Procuradores() {
   if (!eEscritorio(perfil)) redirect("/painel");
   const db = await supabaseServidor();
   const [{ data: certs }, { data: empresas }] = await Promise.all([
-    db.from("certificado_conta").select("id, apelido, titular, cnpj_titular, cpf_titular, valido_ate, enviado_em").eq("ativo", true).order("titular"),
+    db.from("certificado_conta").select("id, apelido, titular, cnpj_titular, cpf_titular, valido_ate, enviado_em").eq("ativo", true).eq("finalidade", "procurador").order("titular"),
     db.from("empresa").select("id, razao_social, certificado_conta_id").eq("certificado_uso", "procurador").eq("ativa", true).order("razao_social"),
   ]);
   return (

@@ -48,6 +48,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/empresas/gerenciar", rotulo: "Gerenciar empresas" },
             { href: "/relatorios", rotulo: "Relatórios" },
             { href: "/relatorios/assinados", rotulo: "Faturamento assinado" },
+            { href: "/contador", rotulo: "Cadastro do contador" },
             { href: "/avisos", rotulo: "Avisos" },
             { href: "/municipios", rotulo: "Municípios" },
           ] },
@@ -59,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ? [
         { titulo: "Escritório", itens: [
           { href: "/empresas/gerenciar", rotulo: "Gerenciar empresas" },
+          { href: "/contador", rotulo: "Cadastro do contador" },
           { href: "/avisos", rotulo: "Avisos" },
         ] },
         ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }] }] : []),

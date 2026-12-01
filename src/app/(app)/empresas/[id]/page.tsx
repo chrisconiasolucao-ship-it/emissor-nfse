@@ -24,7 +24,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   const { data: cert } = await db.from("certificado").select("titular, cnpj_titular, cpf_titular, tipo, valido_ate, enviado_em").eq("empresa_id", id).eq("ativo", true).maybeSingle();
   // certificados de procurador da conta (0027): um certificado do escritório para várias empresas
   const { data: procuradores } = escritorio
-    ? await db.from("certificado_conta").select("id, apelido, titular, cnpj_titular, cpf_titular, valido_ate").eq("ativo", true).order("titular")
+    ? await db.from("certificado_conta").select("id, apelido, titular, cnpj_titular, cpf_titular, valido_ate").eq("ativo", true).eq("finalidade", "procurador").order("titular")
     : { data: [] };
   const usaProcurador = e.certificado_uso === "procurador";
   const proc = usaProcurador ? (procuradores ?? []).find((p) => p.id === e.certificado_conta_id) ?? null : null;

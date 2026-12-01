@@ -1,11 +1,18 @@
 -- 0033 — relatório de faturamento assinado digitalmente (PAdES, certificado ICP-Brasil).
 -- O cliente pede o faturamento assinado; o contador aprova numa tela de pedidos (ou deixa a empresa liberada
 -- automaticamente) e o PDF sai com duas assinaturas: a da empresa (o certificado que ela já usa para emitir)
--- e a do contador (um certificado guardado em "Certificados de procurador", normalmente o e-CPF dele).
+-- e a do contador (cadastro do contador no painel do escritório, um para todas as empresas da conta).
 -- O PDF assinado fica no bucket privado "documentos" ({empresa_id}/faturamento-assinado/...), baixado só pelo
 -- servidor. Nada muda para quem não usar. Pode rodar mais de uma vez.
 
--- 1. quem assina pelo escritório (um por conta)
+-- 1. certificados da conta ganham "finalidade": procurador (emitir nota) ou contador (assinar relatórios).
+--    Os que já existem continuam como procurador.
+alter table public.certificado_conta add column if not exists finalidade text not null default 'procurador';
+alter table public.certificado_conta drop constraint if exists certificado_conta_finalidade_valida;
+alter table public.certificado_conta add constraint certificado_conta_finalidade_valida check (finalidade in ('procurador', 'contador'));
+grant select (finalidade) on public.certificado_conta to authenticated;
+
+-- 2. cadastro do contador do escritório (um por conta, vale para todas as empresas)
 create table if not exists public.assinatura_contador (
   conta_id uuid primary key references public.conta (id),
   certificado_conta_id uuid not null references public.certificado_conta (id),
@@ -34,10 +41,10 @@ drop trigger if exists assinatura_contador_mesma_conta on public.assinatura_cont
 create trigger assinatura_contador_mesma_conta before insert or update on public.assinatura_contador
   for each row execute function app.trg_assinatura_contador_mesma_conta();
 
--- 2. empresa liberada: o pedido do cliente já sai assinado, sem passar pelo contador
+-- 3. empresa liberada: o pedido do cliente já sai assinado, sem passar pelo contador
 alter table public.empresa add column if not exists faturamento_assinado_auto boolean not null default false;
 
--- 3. pedidos de faturamento assinado
+-- 4. pedidos de faturamento assinado
 create table if not exists public.pedido_assinatura (
   id uuid primary key default gen_random_uuid(),
   conta_id uuid not null references public.conta (id),

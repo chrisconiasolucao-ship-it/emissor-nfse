@@ -26,9 +26,9 @@ type Aberto = { pfx: Buffer; senha: string; aberto: CertificadoAberto };
 /** Certificado do contador da conta (assinatura_contador → certificado_conta), decifrado só em memória. */
 async function certificadoDoContador(admin: SupabaseClient, contaId: string): Promise<{ cert: Aberto; nome: string; crc: string }> {
   const { data: conf } = await admin.from("assinatura_contador").select("certificado_conta_id, nome, crc").eq("conta_id", contaId).maybeSingle();
-  if (!conf) throw new AssinaturaIndisponivel("O escritório ainda não escolheu o certificado do contador (Relatórios › Faturamento assinado › Assinatura do contador).");
+  if (!conf) throw new AssinaturaIndisponivel("O escritório ainda não fez o Cadastro do contador (menu Escritório › Cadastro do contador).");
   const { data: c } = await admin.from("certificado_conta").select("storage_path, pfx_cripto, senha_cripto, sha256, conta_id").eq("id", conf.certificado_conta_id).eq("ativo", true).maybeSingle();
-  if (!c || c.conta_id !== contaId) throw new AssinaturaIndisponivel("O certificado escolhido para o contador não está mais ativo. Escolha outro em Faturamento assinado.");
+  if (!c || c.conta_id !== contaId) throw new AssinaturaIndisponivel("O certificado do contador não está mais ativo. Envie o novo em Cadastro do contador.");
   const arq = await admin.storage.from("certificados").download(String(c.storage_path));
   if (arq.error || !arq.data) throw new Error(`não baixou o certificado do contador: ${arq.error?.message ?? "vazio"}`);
   const chave = chaveMestra(config().CERT_MASTER_KEY);
@@ -39,7 +39,7 @@ async function certificadoDoContador(admin: SupabaseClient, contaId: string): Pr
   try {
     exigirValido(aberto);
   } catch {
-    throw new AssinaturaIndisponivel(`O certificado do contador venceu em ${aberto.validoAte.toLocaleDateString("pt-BR")}. Envie o novo e escolha em Faturamento assinado.`);
+    throw new AssinaturaIndisponivel(`O certificado do contador venceu em ${aberto.validoAte.toLocaleDateString("pt-BR")}. Envie o novo em Cadastro do contador.`);
   }
   return { cert: { pfx, senha, aberto }, nome: String(conf.nome), crc: String(conf.crc) };
 }
