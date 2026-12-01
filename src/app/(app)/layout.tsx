@@ -100,6 +100,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div className="aberta vazia"><span>Nenhuma empresa aberta.</span><span className="suave">Abra uma no Painel inicial para ver painel, notas, tomadores e serviços dela.</span></div>
           ))}
           <ItensMenu grupos={grupos} modulos={modulos} porModulo={porModulo} ultimo={((await cookies()).get(COOKIE_MODULO)?.value as Modulo | undefined) ?? null} />
+          <Link href="/ajuda" className="ajuda-link">Ajuda: manual e vídeo</Link>
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
           <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>
         </aside>
