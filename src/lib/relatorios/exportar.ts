@@ -70,7 +70,9 @@ export async function relatorioXlsx(r: Relatorio, rodape: Rodape): Promise<Buffe
     const coluna = ws.getColumn(i + 1);
     if (col.tipo === "valor") coluna.numFmt = "#,##0.00";
     if (col.tipo === "inteiro") coluna.numFmt = "0";
-    const maior = Math.max(col.rotulo.length, ...r.linhas.map((l) => textoExibido(l[i] ?? null, col).length));
+    // o total também conta (senão um total grande vira "####"); o rótulo do total na 1ª coluna transborda para as vazias
+    const total = r.total && i > 0 && r.total[i] != null ? [textoExibido(r.total[i]!, col).length + 1] : [];
+    const maior = Math.max(col.rotulo.length, ...total, ...r.linhas.map((l) => textoExibido(l[i] ?? null, col).length));
     coluna.width = Math.min(Math.max(maior + 2, 10), 60);
   });
   ws.views = [{ state: "frozen", ySplit: linhaCab }];
@@ -105,7 +107,79 @@ function cortar(font: PDFFont, s: string, tamanho: number, largura: number): str
   return `${t}…`;
 }
 
+/** Tira do relatório as colunas marcadas para não sair no PDF (e as células delas). */
+export function semColunasForaDoPdf(r: Relatorio): Relatorio {
+  const manter = r.colunas.map((c) => !c.foraDoPdf);
+  if (manter.every(Boolean)) return r;
+  const filtrar = (l: Celula[]) => l.filter((_, i) => manter[i]);
+  return { ...r, colunas: r.colunas.filter((_, i) => manter[i]), linhas: r.linhas.map(filtrar), total: r.total && filtrar(r.total) };
+}
+
+const aDireita = (c?: Coluna) => c?.tipo === "valor" || c?.tipo === "inteiro";
+/** Texto logo depois de um valor alinhado à direita ganha um respiro, senão "0,00" e "Não" ficam colados. */
+const recuoColuna = (r: Relatorio, i: number) => (i > 0 && aDireita(r.colunas[i - 1]) && !aDireita(r.colunas[i]) ? 10 : 0);
+
+/**
+ * Larguras das colunas do PDF. Colunas curtas (número, data, CPF/CNPJ, valores) recebem sempre a largura do conteúdo
+ * inteiro, para nunca sair cortadas; as de texto longo (peso > 1: tomador, empresa, motivo) dividem o que sobra e só
+ * elas podem ganhar reticências. Antes de cortar qualquer coisa, a letra diminui um pouco (até 7 pt).
+ */
+export function medirColunas(r: Relatorio, normal: PDFFont, negrito: PDFFont, util: number): { tamanho: number; larguras: number[] } {
+  const longa = r.colunas.map((c) => (c.largura ?? 1) > 1);
+  const peso = r.colunas.map((c) => c.largura ?? 1);
+  const naturais = (tam: number) =>
+    r.colunas.map((col, i) => {
+      const larg = (f: PDFFont, t: string) => f.widthOfTextAtSize(seguro(f, t), tam);
+      // coluna de valor tem no mínimo a largura de "000.000,00", para os valores não ficarem colados na coluna ao lado
+      let maior = Math.max(larg(negrito, col.rotulo), col.tipo === "valor" ? larg(negrito, "000.000,00") : 0);
+      for (const l of r.linhas) maior = Math.max(maior, larg(normal, textoExibido(l[i] ?? null, col)));
+      // o rótulo do total (1ª coluna) se espalha pelas colunas vazias, não conta aqui
+      if (r.total && i > 0 && r.total[i] != null) maior = Math.max(maior, larg(negrito, textoExibido(r.total[i]!, col)));
+      return maior + 9 + recuoColuna(r, i);
+    });
+  const tamanhos = [8, 7.5, 7, 6.5, 6];
+  // 1º: a maior letra (até 7 pt) em que tudo cabe inteiro, nome do tomador inclusive
+  for (const tam of tamanhos.filter((t) => t >= 7)) {
+    const nat = naturais(tam);
+    const soma = nat.reduce((a, b) => a + b, 0);
+    if (soma > util) continue;
+    // a folga é repartida por igual (pelo peso), para as colunas estreitas não ficarem coladas
+    const somaPeso = peso.reduce((a, b) => a + b, 0);
+    return { tamanho: tam, larguras: nat.map((n, i) => n + ((util - soma) * peso[i]!) / somaPeso) };
+  }
+  // 2º: as colunas curtas continuam inteiras e só as longas (nomes, motivos) podem ser cortadas
+  for (const tam of tamanhos.filter((t) => t <= 7)) {
+    const nat = naturais(tam);
+    const fixo = nat.reduce((a, n, i) => a + (longa[i] ? 0 : n), 0);
+    const abertas = longa.map((l, i) => (l ? i : -1)).filter((i) => i >= 0);
+    const minimo = abertas.reduce((a, i) => a + Math.min(nat[i]!, 90), 0);
+    if (!abertas.length || util - fixo < minimo) continue;
+    // as longas repartem a sobra pelo peso; a que precisa de menos fica com o que precisa e devolve o resto
+    const larguras = [...nat];
+    let resto = util - fixo;
+    let livres = abertas;
+    for (;;) {
+      const somaPeso = livres.reduce((a, i) => a + peso[i]!, 0);
+      const satisfeitas = livres.filter((i) => (resto * peso[i]!) / somaPeso >= nat[i]!);
+      if (!satisfeitas.length) {
+        for (const i of livres) larguras[i] = (resto * peso[i]!) / somaPeso;
+        break;
+      }
+      for (const i of satisfeitas) resto -= nat[i]!;
+      livres = livres.filter((i) => !satisfeitas.includes(i));
+      if (!livres.length) break;
+    }
+    return { tamanho: tam, larguras };
+  }
+  // último recurso (tabela larga demais até com letra 6): reduz tudo na proporção
+  const tam = tamanhos[tamanhos.length - 1]!;
+  const nat = naturais(tam);
+  const soma = nat.reduce((a, b) => a + b, 0);
+  return { tamanho: tam, larguras: nat.map((n) => (n / soma) * util) };
+}
+
 export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8Array> {
+  r = semColunasForaDoPdf(r);
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${r.titulo} · ${r.subtitulo}`);
   pdf.setCreator("Teu Emissor");
@@ -116,17 +190,9 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8A
   const [W, H] = paisagem ? [841.89, 595.28] : [595.28, 841.89];
   const M = 32;
   const util = W - 2 * M;
-  const T = 8;
   const ALT = 15;
-
-  // larguras: peso da coluna × conteúdo, limitado ao espaço útil
-  const pesos = r.colunas.map((col, i) => {
-    const textos = [col.rotulo, ...r.linhas.slice(0, 200).map((l) => textoExibido(l[i] ?? null, col)), ...(r.total ? [textoExibido(r.total[i] ?? null, col)] : [])];
-    const maior = Math.max(negrito.widthOfTextAtSize(seguro(negrito, col.rotulo), T), ...textos.map((t) => normal.widthOfTextAtSize(seguro(normal, t), T)));
-    return Math.min(maior + 10, 220) * (col.largura ?? 1);
-  });
-  const somaPesos = pesos.reduce((a, b) => a + b, 0);
-  const larguras = pesos.map((p) => (p / somaPesos) * util);
+  const { tamanho: T, larguras } = medirColunas(r, normal, negrito, util);
+  const recuo = (i: number) => recuoColuna(r, i);
 
   const paginas: PDFPage[] = [];
   let page!: PDFPage;
@@ -146,7 +212,7 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8A
     let x = M;
     r.colunas.forEach((col, i) => {
       const direita = col.tipo === "valor" || col.tipo === "inteiro";
-      escrever(page, col.rotulo, x + 3, y, { font: negrito, color: rgb(1, 1, 1), largura: larguras[i]! - 6, direita });
+      escrever(page, col.rotulo, x + 3 + recuo(i), y, { font: negrito, color: rgb(1, 1, 1), largura: larguras[i]! - 6 - recuo(i), direita });
       x += larguras[i]!;
     });
     y -= ALT;
@@ -209,7 +275,10 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape): Promise<Uint8A
     r.colunas.forEach((col, i) => {
       const direita = col.tipo === "valor" || col.tipo === "inteiro";
       const c = cells[i] ?? null;
-      escrever(page, o.negrito && c == null ? "" : textoExibido(c, col), x + 3, y, { font: o.negrito ? negrito : normal, largura: larguras[i]! - 6, direita });
+      // na linha de total, o rótulo ("Total sem canceladas (15 notas)") ocupa também as colunas vazias ao lado
+      let espaco = larguras[i]!;
+      if (o.negrito && c != null && !direita) for (let j = i + 1; j < r.colunas.length && cells[j] == null; j++) espaco += larguras[j]!;
+      escrever(page, o.negrito && c == null ? "" : textoExibido(c, col), x + 3 + recuo(i), y, { font: o.negrito ? negrito : normal, largura: espaco - 6 - recuo(i), direita });
       x += larguras[i]!;
     });
     page.drawLine({ start: { x: M, y: y - 4 }, end: { x: W - M, y: y - 4 }, thickness: o.negrito ? 1 : 0.4, color: o.negrito ? GRAFITE : BORDA });

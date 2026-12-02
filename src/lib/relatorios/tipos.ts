@@ -4,7 +4,14 @@
  */
 export type TipoColuna = "texto" | "valor" | "inteiro" | "selo";
 
-export type Coluna = { rotulo: string; tipo?: TipoColuna; /** peso da largura no PDF (padrão 1) */ largura?: number };
+export type Coluna = {
+  rotulo: string;
+  tipo?: TipoColuna;
+  /** peso > 1 marca a coluna de texto longo (nome, motivo): no PDF ela divide o espaço que sobra e é a única que pode ser cortada */
+  largura?: number;
+  /** não sai no PDF (fica na tela e no Excel) */
+  foraDoPdf?: boolean;
+};
 
 /** Selo de estado: classe CSS da tela (autorizada, rejeitada, alerta...) e o texto. */
 export type Selo = { selo: string; texto: string };

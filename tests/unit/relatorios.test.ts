@@ -1,8 +1,8 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { faturamentoMensal, intervalo, issPorMunicipio, issRetido, percentualLimite, periodo, somarMeses } from "@/lib/relatorios/calculos";
-import { nomeArquivo, relatorioPdf, relatorioXlsx, valorBR } from "@/lib/relatorios/exportar";
+import { medirColunas, nomeArquivo, relatorioPdf, semColunasForaDoPdf, relatorioXlsx, valorBR } from "@/lib/relatorios/exportar";
 import type { Relatorio } from "@/lib/relatorios/tipos";
 
 describe("competências", () => {
@@ -104,5 +104,39 @@ describe("exportação", () => {
   });
   it("nome de arquivo sem acento", () => {
     expect(nomeArquivo(r, "pdf")).toBe("notas-emitidas-seila-peres-de-morais-competencia-11-2026.pdf");
+  });
+});
+
+describe("larguras do PDF", () => {
+  const tomadores = ["ALEXANDRE MARTINS DA SILVA NUNES VIEIRA", "AGRO MAQUINAS COMIN LTDA", "G. CORREA COUGO E CIA LTDA"];
+  const r: Relatorio = {
+    titulo: "Notas emitidas",
+    subtitulo: "Empresa · competência 11/2026",
+    colunas: [
+      { rotulo: "Nº NFS-e" }, { rotulo: "Emissão" }, { rotulo: "Compet." }, { rotulo: "Tomador", largura: 1.6 }, { rotulo: "CPF/CNPJ" },
+      { rotulo: "Serviço" }, { rotulo: "Valor", tipo: "valor" }, { rotulo: "ISS", tipo: "valor" }, { rotulo: "ISS retido?" },
+      { rotulo: "Retenções federais", tipo: "valor" }, { rotulo: "Situação", tipo: "selo", foraDoPdf: true },
+    ],
+    linhas: tomadores.map((t, k) => [String(30 + k), "30/11/2026", "11/2026", t, "88.083.498/0001-10", "01.07.01", "4235.00", "84.70", "Não", "123.45", { selo: "autorizada", texto: "Importada (ADN/XML)" }]),
+    total: ["Total sem canceladas (3 notas)", null, null, null, null, null, "1286071.00", "254.10", null, "370.35", null],
+    vazio: "",
+  };
+  it("colunas curtas e totais cabem inteiros, sem reticências, dentro da página", async () => {
+    const pdf = await PDFDocument.create();
+    const normal = await pdf.embedFont(StandardFonts.Helvetica);
+    const negrito = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const util = 841.89 - 64;
+    const { tamanho, larguras } = medirColunas(r, normal, negrito, util);
+    expect(larguras.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(util + 0.01);
+    expect(normal.widthOfTextAtSize("88.083.498/0001-10", tamanho)).toBeLessThan(larguras[4]! - 6);
+    expect(negrito.widthOfTextAtSize("1.286.071,00", tamanho)).toBeLessThan(larguras[6]! - 6);
+    expect(normal.widthOfTextAtSize(tomadores[0]!, tamanho)).toBeLessThan(larguras[3]! - 6);
+  });
+  it("a coluna Situação não sai no PDF (só na tela e no Excel)", () => {
+    const p = semColunasForaDoPdf(r);
+    expect(p.colunas.map((c) => c.rotulo)).not.toContain("Situação");
+    expect(p.linhas[0]).toHaveLength(10);
+    expect(p.total).toHaveLength(10);
+    expect(r.colunas).toHaveLength(11);
   });
 });
