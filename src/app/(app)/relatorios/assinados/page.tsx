@@ -5,13 +5,14 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { diasParaVencer } from "@/lib/crypto/pfx";
 import { documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
+import { rotuloPeriodo } from "@/lib/relatorios/calculos";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { aprovarPedido, recusarPedido } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 type Pedido = {
-  id: string; empresa_id: string; ano: number; situacao: string; pedido_por_nome: string | null; pedido_em: string;
+  id: string; empresa_id: string; ano: number; competencia_de: string | null; competencia_ate: string | null; situacao: string; pedido_por_nome: string | null; pedido_em: string;
   decidido_por_nome: string | null; decidido_em: string | null; automatico: boolean; motivo: string | null; erro: string | null;
   total: string | null; assinaturas: { papel: string; nome: string; documento: string }[] | null;
 };
@@ -30,7 +31,7 @@ export default async function Assinados() {
   const escritorio = eEscritorio(perfil);
   const db = await supabaseServidor();
   const pedidosQ = await db.from("pedido_assinatura")
-    .select("id, empresa_id, ano, situacao, pedido_por_nome, pedido_em, decidido_por_nome, decidido_em, automatico, motivo, erro, total, assinaturas")
+    .select("id, empresa_id, ano, competencia_de, competencia_ate, situacao, pedido_por_nome, pedido_em, decidido_por_nome, decidido_em, automatico, motivo, erro, total, assinaturas")
     .order("pedido_em", { ascending: false }).limit(200);
   const semSql = Boolean(pedidosQ.error);
   const pedidos = (pedidosQ.data ?? []) as Pedido[];
@@ -51,7 +52,7 @@ export default async function Assinados() {
   const linhaPedido = (p: Pedido, acoes: boolean) => (
     <div key={p.id}>
       <div>
-        <strong>{nomeEmpresa(p.empresa_id)} · faturamento {p.ano}</strong>{" "}
+        <strong>{nomeEmpresa(p.empresa_id)} · faturamento {p.competencia_de && p.competencia_ate ? rotuloPeriodo(p.competencia_de, p.competencia_ate).replace(/^ano /, "") : p.ano}</strong>{" "}
         <span className={`selo ${SELO[p.situacao]?.[0] ?? ""}`}>{SELO[p.situacao]?.[1] ?? p.situacao}</span>
         <div className="suave">
           Pedido por {p.pedido_por_nome ?? "—"} em {quando(p.pedido_em)}

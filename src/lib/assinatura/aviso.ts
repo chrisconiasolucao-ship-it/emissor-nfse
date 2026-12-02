@@ -2,6 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { enviarEmailDoSistema } from "@/lib/envio/acesso";
+import { rotuloPeriodo } from "@/lib/relatorios/calculos";
 
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -17,7 +18,7 @@ async function enderecoDoSistema(): Promise<string> {
  * Sem e-mail configurado no sistema (Resend ou Gmail), não manda nada: o resultado aparece na tela.
  */
 export async function avisarPedidoAssinado(admin: SupabaseClient, pedidoId: string): Promise<void> {
-  const { data: p } = await admin.from("pedido_assinatura").select("ano, situacao, motivo, pedido_por, empresa_id, decidido_por").eq("id", pedidoId).maybeSingle();
+  const { data: p } = await admin.from("pedido_assinatura").select("competencia_de, competencia_ate, situacao, motivo, pedido_por, empresa_id, decidido_por").eq("id", pedidoId).maybeSingle();
   if (!p || (p.situacao !== "assinado" && p.situacao !== "recusado")) return;
   if (p.decidido_por === p.pedido_por) return; // quem pediu já viu o resultado na hora
   const [{ data: quem }, { data: emp }] = await Promise.all([
@@ -29,10 +30,11 @@ export async function avisarPedidoAssinado(admin: SupabaseClient, pedidoId: stri
   const primeiro = String(quem.nome ?? "").trim().split(/\s+/)[0] || "olá";
   const empresa = String(emp?.razao_social ?? "sua empresa");
   const assinado = p.situacao === "assinado";
-  const assunto = assinado ? `Faturamento ${p.ano} assinado · ${empresa}` : `Pedido de faturamento ${p.ano} recusado · ${empresa}`;
+  const per = rotuloPeriodo(String(p.competencia_de), String(p.competencia_ate)).replace(/^ano /, "");
+  const assunto = assinado ? `Faturamento ${per} assinado · ${empresa}` : `Pedido de faturamento ${per} recusado · ${empresa}`;
   const corpo = assinado
-    ? `O faturamento de ${p.ano} da ${empresa} já está assinado digitalmente. Baixe o PDF pelo botão abaixo.`
-    : `O escritório recusou o pedido do faturamento de ${p.ano} da ${empresa}. Motivo: ${p.motivo ?? "não informado"}.`;
+    ? `O faturamento de ${per} da ${empresa} já está assinado digitalmente. Baixe o PDF pelo botão abaixo.`
+    : `O escritório recusou o pedido do faturamento de ${per} da ${empresa}. Motivo: ${p.motivo ?? "não informado"}.`;
   const texto = [`Olá, ${primeiro}!`, "", corpo, "", link, "", "Teu Emissor"].join("\n");
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#F5FAF9;font-family:Arial,Helvetica,sans-serif;color:#13294B">
 <table role="presentation" width="100%" style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:28px"><tr><td>

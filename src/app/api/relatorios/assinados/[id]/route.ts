@@ -13,7 +13,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const { data: u } = await db.auth.getUser();
   if (!u.user) return NextResponse.json({ erro: "faça login" }, { status: 401 });
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ erro: "pedido não existe" }, { status: 404 });
-  const { data: p } = await db.from("pedido_assinatura").select("empresa_id, ano, situacao, storage_path").eq("id", id).maybeSingle();
+  const { data: p } = await db.from("pedido_assinatura").select("empresa_id, competencia_de, competencia_ate, situacao, storage_path").eq("id", id).maybeSingle();
   if (!p || p.situacao !== "assinado" || !p.storage_path) return NextResponse.json({ erro: "PDF assinado não encontrado" }, { status: 404 });
   const arq = await supabaseAdmin().storage.from("documentos").download(String(p.storage_path));
   if (arq.error || !arq.data) return NextResponse.json({ erro: "não baixou o arquivo" }, { status: 500 });
@@ -21,7 +21,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   return new NextResponse(Buffer.from(await arq.data.arrayBuffer()) as unknown as BodyInit, {
     headers: {
       "content-type": "application/pdf",
-      "content-disposition": `attachment; filename="faturamento-${p.ano}-assinado.pdf"`,
+      "content-disposition": `attachment; filename="faturamento-${p.competencia_de}-a-${p.competencia_ate}-assinado.pdf"`,
       "cache-control": "no-store",
     },
   });

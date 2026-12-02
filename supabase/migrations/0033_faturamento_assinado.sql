@@ -66,10 +66,21 @@ create table if not exists public.pedido_assinatura (
   total text,
   assinaturas jsonb
 );
+-- período por competência (AAAA-MM), ex.: 2025-11 a 2026-11; "ano" fica como o ano da competência final
+alter table public.pedido_assinatura add column if not exists competencia_de text;
+alter table public.pedido_assinatura add column if not exists competencia_ate text;
+update public.pedido_assinatura set competencia_de = ano || '-01', competencia_ate = ano || '-12' where competencia_de is null;
+alter table public.pedido_assinatura alter column competencia_de set not null;
+alter table public.pedido_assinatura alter column competencia_ate set not null;
+alter table public.pedido_assinatura drop constraint if exists pedido_assinatura_periodo_valido;
+alter table public.pedido_assinatura add constraint pedido_assinatura_periodo_valido
+  check (competencia_de ~ '^\d{4}-(0[1-9]|1[0-2])$' and competencia_ate ~ '^\d{4}-(0[1-9]|1[0-2])$' and competencia_de <= competencia_ate);
+
 create index if not exists pedido_assinatura_conta on public.pedido_assinatura (conta_id, situacao, pedido_em desc);
 create index if not exists pedido_assinatura_empresa on public.pedido_assinatura (empresa_id, pedido_em desc);
 -- um pedido aberto por empresa e ano (o cliente não enche a fila apertando de novo)
-create unique index if not exists pedido_assinatura_um_pendente on public.pedido_assinatura (empresa_id, ano) where situacao = 'pendente';
+drop index if exists public.pedido_assinatura_um_pendente;
+create unique index if not exists pedido_assinatura_um_pendente_periodo on public.pedido_assinatura (empresa_id, competencia_de, competencia_ate) where situacao = 'pendente';
 
 alter table public.pedido_assinatura enable row level security;
 revoke all on public.pedido_assinatura from anon, authenticated;

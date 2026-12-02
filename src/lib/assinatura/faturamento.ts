@@ -8,7 +8,7 @@ import { abrirPfx, certificadosPem, exigirValido, type CertificadoAberto } from 
 import { abrirCertificadoDaEmpresa } from "@/lib/fila/portas-supabase";
 import { SemCertificado } from "@/lib/fila/worker";
 import { documento } from "@/lib/formato";
-import { dataBR } from "@/lib/relatorios/calculos";
+import { dataBR, rotuloPeriodo } from "@/lib/relatorios/calculos";
 import { relatorioPdf, type QuadroAssinaturas } from "@/lib/relatorios/exportar";
 import { montarRelatorio } from "@/lib/relatorios/montar";
 import type { supabaseServidor } from "@/lib/supabase/server";
@@ -18,7 +18,8 @@ type Db = Awaited<ReturnType<typeof supabaseServidor>>;
 
 export class AssinaturaIndisponivel extends Error {}
 
-export type Pedido = { id: string; empresa_id: string; conta_id: string; ano: number };
+/** Período por competência, AAAA-MM (ex.: de 2025-11 até 2026-11). */
+export type Pedido = { id: string; empresa_id: string; conta_id: string; de: string; ate: string };
 export type ResultadoAssinatura = { storagePath: string; sha256: string; total: string; assinaturas: { papel: string; nome: string; documento: string }[] };
 
 type Aberto = { pfx: Buffer; senha: string; aberto: CertificadoAberto };
@@ -47,7 +48,7 @@ async function certificadoDoContador(admin: SupabaseClient, contaId: string): Pr
 const docTitular = (a: CertificadoAberto) => (a.cnpjTitular ? `CNPJ ${documento(a.cnpjTitular)}` : a.cpfTitular ? `CPF ${documento(a.cpfTitular)}` : "");
 
 /**
- * Gera o PDF do faturamento do ano e assina: 1º a empresa (o certificado próprio que ela usa para emitir,
+ * Gera o PDF do faturamento do período e assina: 1º a empresa (o certificado próprio que ela usa para emitir,
  * e-CNPJ ou e-CPF do responsável), depois o contador. Empresa que emite pelo procurador não tem certificado
  * próprio aqui: sai só a assinatura do contador, e o PDF diz isso.
  * db: sessão de quem está agindo (o relatório respeita o RLS dele); admin: certificados e Storage.
@@ -69,7 +70,7 @@ export async function montarFaturamentoAssinado(db: Db, admin: SupabaseClient, p
     else throw e;
   }
 
-  const { relatorio } = await montarRelatorio("faturamento", db, perfil, null, { empresa: pedido.empresa_id, ano: String(pedido.ano) });
+  const { relatorio } = await montarRelatorio("faturamento", db, perfil, null, { empresa: pedido.empresa_id, de: pedido.de, ate: pedido.ate });
   const agora = new Date();
   const quando = dataBR(agora.toISOString(), true);
   const itens: QuadroAssinaturas["itens"] = [];
@@ -96,7 +97,7 @@ export async function montarFaturamentoAssinado(db: Db, admin: SupabaseClient, p
   });
   let pdf = bytes;
   let k = 0;
-  if (empresa) pdf = assinarCampo(pdf, campos[k++]!, assinante(empresa, empresa.aberto.titular, `Confirmo o faturamento de ${pedido.ano}`));
+  if (empresa) pdf = assinarCampo(pdf, campos[k++]!, assinante(empresa, empresa.aberto.titular, `Confirmo o faturamento de ${rotuloPeriodo(pedido.de, pedido.ate).replace(/^ano /, "")}`));
   pdf = assinarCampo(pdf, campos[k]!, assinante(contador.cert, contador.nome, `Contador responsavel, CRC ${contador.crc}`));
 
   return {
