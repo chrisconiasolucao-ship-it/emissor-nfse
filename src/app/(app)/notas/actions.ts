@@ -490,11 +490,16 @@ export async function apagarRascunhoRepetido(form: FormData): Promise<void> {
   const perfil = await perfilAtual();
   const empresaId = z.uuid().parse(form.get("empresa_id"));
   exigir(podeEmitir(perfil, empresaId));
-  const db = await supabaseServidor();
-  await db.from("nota").delete().eq("empresa_id", empresaId).eq("id", z.uuid().parse(form.get("id"))).eq("situacao", "rascunho");
+  const id = z.uuid().safeParse(form.get("id"));
+  if (id.success) {
+    const db = await supabaseServidor();
+    const { error } = await db.from("nota").delete().eq("empresa_id", empresaId).eq("id", id.data).eq("situacao", "rascunho");
+    if (error) console.error(JSON.stringify({ acao: "apagar_rascunho", nota: id.data, erro: error.message }));
+  }
   revalidatePath("/notas");
   revalidatePath("/notas/repetir");
-  redirect(`/notas/repetir?para=${String(form.get("para") ?? "")}`);
+  const para = String(form.get("para") ?? "");
+  redirect(`/notas/repetir${/^\d{4}-\d{2}$/.test(para) ? `?para=${para}` : ""}`);
 }
 
 /** XML de nota anterior para servir de modelo (AT-019, AT-031). */

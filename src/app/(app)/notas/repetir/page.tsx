@@ -25,7 +25,7 @@ const ROTULO: Record<string, string> = { na_fila: "Na fila", enviando: "Enviando
  * "a conferir" do mês novo, cada um editável numa janela ou apagável, e a emissão (em lote ou uma a uma),
  * sempre com confirmação. Nada é enviado à Receita sem a pessoa mandar.
  */
-export default async function RepetirMes({ searchParams }: { searchParams: Promise<{ para?: string; editar?: string }> }) {
+export default async function RepetirMes({ searchParams }: { searchParams: Promise<{ para?: string; editar?: string; apagar?: string }> }) {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);
   if (!empresa) redirect("/empresas");
@@ -48,6 +48,9 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
   const enviadas = notas.filter((n) => n.situacao !== "rascunho" && n.situacao !== "rejeitada");
   const livres = candidatas.filter((c) => !c.jaRepetida && !c.impedimento);
   const issFixo = emp?.regime_iss === "sociedade_profissionais";
+
+  // confirmação de apagar (?apagar=<id>): janela com formulário próprio, fora do formulário de emitir
+  const apagando = busca.apagar && pode ? aConferir.find((n) => n.id === busca.apagar && n.situacao === "rascunho") ?? null : null;
 
   // janela de edição rápida (?editar=<id>)
   let edicao: null | { nota: Record<string, unknown>; tomadores: { id: string; nome: string; documento: string }[]; servicos: { id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string }[] } = null;
@@ -152,7 +155,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
                       <td className="num nowrap">
                         {pode && <>
                           <Link className="botao mini secundario" href={`${aqui}&editar=${n.id}`} scroll={false}>Editar</Link>{" "}
-                          <button type="submit" className="mini secundario" formAction={apagarRascunhoRepetido} formNoValidate name="id" value={n.id} hidden={n.situacao !== "rascunho"}>Apagar</button>
+                          {n.situacao === "rascunho" && <Link className="botao mini secundario" href={`${aqui}&apagar=${n.id}`} scroll={false}>Apagar</Link>}
                         </>}
                       </td>
                     </tr>
@@ -177,6 +180,19 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
           </p>
         )}
       </section>
+
+      {apagando && (
+        <Janela titulo="Apagar rascunho" fechar={aqui}>
+          <p style={{ margin: 0 }}>Apagar o rascunho de <b>{apagando.tomador?.nome ?? "nota"}</b> de {reais(apagando.valor_servico)}? Ele sai da lista e não vai para a Receita.</p>
+          <form action={apagarRascunhoRepetido} className="acoes">
+            <input type="hidden" name="empresa_id" value={empresa.id} />
+            <input type="hidden" name="id" value={apagando.id} />
+            <input type="hidden" name="para" value={para.slice(0, 7)} />
+            <button type="submit">Sim, apagar</button>
+            <Link className="botao secundario" href={aqui} replace scroll={false}>Cancelar</Link>
+          </form>
+        </Janela>
+      )}
 
       {edicao && (() => {
         const n = edicao.nota;
