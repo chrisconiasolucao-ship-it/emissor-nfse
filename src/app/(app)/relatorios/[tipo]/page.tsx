@@ -8,6 +8,7 @@ import { textoExibido } from "@/lib/relatorios/exportar";
 import { SITUACOES, TIPOS_OCORRENCIA, montarRelatorio } from "@/lib/relatorios/montar";
 import { CAMPOS_FILTRO, RELATORIOS, eChave, type Celula, type Coluna, type Filtros } from "@/lib/relatorios/tipos";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { BotaoBaixar } from "@/components/botao-baixar";
 import { Formulario } from "@/components/formulario";
 import { pedirFaturamentoAssinado } from "../assinados/actions";
 import { rotuloPeriodo } from "@/lib/relatorios/calculos";
@@ -63,8 +64,8 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
           <p>{r.subtitulo}</p>
         </div>
         <div className="acoes">
-          <a className="botao secundario" href={exportar("xlsx")}>Baixar Excel</a>
-          <a className="botao" href={exportar("pdf")}>Baixar PDF</a>
+          <BotaoBaixar className="botao secundario" href={exportar("xlsx")}>Baixar Excel</BotaoBaixar>
+          <BotaoBaixar href={exportar("pdf")}>Baixar PDF</BotaoBaixar>
         </div>
       </div>
 
@@ -137,7 +138,7 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
               {!escritorio && <Link className="botao secundario" href="/relatorios/assinados">Meus pedidos</Link>}
               {m.empresaId && (escritorio ? (
                 temContador
-                  ? <a className="botao" href={`/api/relatorios/faturamento-assinado?empresa=${m.empresaId}&de=${f.de}&ate=${f.ate}`}>Baixar PDF assinado</a>
+                  ? <BotaoBaixar href={`/api/relatorios/faturamento-assinado?empresa=${m.empresaId}&de=${f.de}&ate=${f.ate}`}>Baixar PDF assinado</BotaoBaixar>
                   : <Link className="botao secundario" href="/contador">Fazer o Cadastro do contador</Link>
               ) : (
                 <Formulario acao={pedirFaturamentoAssinado} className="em-linha" botao={<button type="submit">Pedir faturamento assinado</button>}>

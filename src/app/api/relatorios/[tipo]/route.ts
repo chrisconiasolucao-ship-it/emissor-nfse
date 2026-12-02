@@ -40,7 +40,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ tipo: string }>
   return new NextResponse(corpo as BodyInit, {
     headers: {
       "content-type": formato === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf",
-      "content-disposition": `${formato === "pdf" ? "inline" : "attachment"}; filename="${nome}"`,
+      "content-disposition": `attachment; filename="${nome}"`,
       "cache-control": "no-store",
     },
   });
