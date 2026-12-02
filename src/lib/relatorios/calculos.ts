@@ -58,10 +58,12 @@ const soma = (vs: string[]) => (vs.length ? somar(...vs) : "0.00");
 export type LinhaMes = { competencia: string; notas: number; valor: string; issRetido: string; acumuladoAno: string; rbt12: string };
 
 /**
- * Faturamento do ano, mês a mês. `notas` deve trazer as autorizadas do ano e dos 12 meses anteriores, para o
+ * Faturamento mês a mês (do ano ou do período). `notas` deve trazer as autorizadas do período e dos 12 meses anteriores, para o
  * RBT12 de cada mês (receita bruta dos 12 meses anteriores ao período de apuração, como no PGDAS-D).
  */
-export function faturamentoMensal(notas: NotaValor[], ano: string): LinhaMes[] {
+export function faturamentoMensal(notas: NotaValor[], anoOuMeses: string | string[]): LinhaMes[] {
+  // um ano (as 12 competências dele) ou uma lista de competências AAAA-MM (período escolhido, ex.: 2025-11 a 2026-11)
+  const meses = Array.isArray(anoOuMeses) ? anoOuMeses : Array.from({ length: 12 }, (_, i) => `${anoOuMeses}-${String(i + 1).padStart(2, "0")}`);
   const porMes = new Map<string, { valores: string[]; iss: string[] }>();
   for (const n of notas) {
     if (!n.competencia || n.valor_servico == null) continue;
@@ -75,8 +77,7 @@ export function faturamentoMensal(notas: NotaValor[], ano: string): LinhaMes[] {
   const doMes = (c: string) => soma(porMes.get(c)?.valores ?? []);
   const linhas: LinhaMes[] = [];
   let acumulado = "0.00";
-  for (let i = 1; i <= 12; i++) {
-    const c = `${ano}-${String(i).padStart(2, "0")}`;
+  for (const c of meses) {
     const valor = doMes(c);
     acumulado = somar(acumulado, valor);
     const anteriores = Array.from({ length: 12 }, (_, k) => doMes(somarMeses(c, -(k + 1))));
@@ -128,4 +129,11 @@ export function dataBR(iso: string | null | undefined, comHora = false): string 
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", ...(comHora ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(d).replace(",", "");
+}
+
+/** "2025-11","2026-11" → "11/2025 a 11/2026"; ano inteiro → "ano 2026"; um mês só → "11/2026". */
+export function rotuloPeriodo(de: string, ate: string): string {
+  const br = (c: string) => `${c.slice(5, 7)}/${c.slice(0, 4)}`;
+  if (de.slice(0, 4) === ate.slice(0, 4) && de.endsWith("-01") && ate.endsWith("-12")) return `ano ${de.slice(0, 4)}`;
+  return de === ate ? br(de) : `${br(de)} a ${br(ate)}`;
 }

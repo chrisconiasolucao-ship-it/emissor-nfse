@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { faturamentoMensal, intervalo, issPorMunicipio, issRetido, percentualLimite, periodo, somarMeses } from "@/lib/relatorios/calculos";
+import { faturamentoMensal, intervalo, issPorMunicipio, issRetido, percentualLimite, periodo, rotuloPeriodo, somarMeses } from "@/lib/relatorios/calculos";
 import { medirColunas, nomeArquivo, relatorioPdf, semColunasForaDoPdf, relatorioXlsx, valorBR } from "@/lib/relatorios/exportar";
 import type { Relatorio } from "@/lib/relatorios/tipos";
 
@@ -104,6 +104,26 @@ describe("exportação", () => {
   });
   it("nome de arquivo sem acento", () => {
     expect(nomeArquivo(r, "pdf")).toBe("notas-emitidas-seila-peres-de-morais-competencia-11-2026.pdf");
+  });
+});
+
+describe("faturamento por período de competências", () => {
+  const notas = [
+    { competencia: "2024-12-01", valor_servico: "50.00" },
+    { competencia: "2025-11-01", valor_servico: "100.00" },
+    { competencia: "2026-01-01", valor_servico: "200.00" },
+    { competencia: "2026-11-01", valor_servico: "300.00" },
+  ];
+  const meses = faturamentoMensal(notas, intervalo("2025-11", "2026-11"));
+  it("cobre 11/2025 a 11/2026 (13 meses), acumulando no período", () => {
+    expect(meses).toHaveLength(13);
+    expect(meses[0]).toMatchObject({ competencia: "2025-11", valor: "100.00", acumuladoAno: "100.00", rbt12: "50.00" });
+    expect(meses.at(-1)).toMatchObject({ competencia: "2026-11", valor: "300.00", acumuladoAno: "600.00", rbt12: "300.00" });
+  });
+  it("descreve o período", () => {
+    expect(rotuloPeriodo("2025-11", "2026-11")).toBe("11/2025 a 11/2026");
+    expect(rotuloPeriodo("2026-01", "2026-12")).toBe("ano 2026");
+    expect(rotuloPeriodo("2026-03", "2026-03")).toBe("03/2026");
   });
 });
 

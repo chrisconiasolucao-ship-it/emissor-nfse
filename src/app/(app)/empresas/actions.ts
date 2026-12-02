@@ -12,6 +12,7 @@ import { config } from "@/lib/config";
 import { COOKIE_EMPRESA } from "@/lib/empresa-atual";
 import { chaveMestra, cifrarArquivo, cifrarTexto } from "@/lib/crypto/cert-vault";
 import { abrirPfx, CertificadoVencido, exigirValido, SenhaCertificadoInvalida, type CertificadoAberto } from "@/lib/crypto/pfx";
+import { guardarCertificadoConta } from "@/lib/crypto/certificado-conta";
 import { procuradorParaEmitir } from "@/lib/empresa/procuradores";
 import { LOGO_TAMANHO_MAX, tipoDaImagem } from "@/lib/empresa/logo";
 import { consultarCnpj, EmpresaForaDoEscopo, sugerirEmpresa, type EmpresaSugerida } from "@/lib/empresa/consulta-cnpj";
@@ -262,7 +263,7 @@ export async function escolherCertificado(_: Estado, form: FormData): Promise<Es
   } else {
     const id = z.uuid().safeParse(escolha);
     if (!id.success) return { erro: "Escolha um certificado da lista." };
-    const { data: proc } = await admin.from("certificado_conta").select("id, titular, valido_ate").eq("id", id.data).eq("conta_id", perfil.contaId).eq("ativo", true).maybeSingle();
+    const { data: proc } = await admin.from("certificado_conta").select("id, titular, valido_ate").eq("id", id.data).eq("conta_id", perfil.contaId).eq("finalidade", "procurador").eq("ativo", true).maybeSingle();
     if (!proc) return { erro: "Certificado de procurador não encontrado nesta conta." };
     if (new Date(proc.valido_ate).getTime() <= Date.now()) return { erro: "Este certificado de procurador está vencido." };
     campos = { certificado_uso: "procurador", certificado_conta_id: proc.id };
@@ -289,41 +290,8 @@ export async function enviarCertificadoProcurador(_: Estado, form: FormData): Pr
   if ("erro" in aberto) return aberto;
   if (!aberto.cpfTitular && !aberto.cnpjTitular) return { erro: "Não achei CPF nem CNPJ neste certificado. Use um certificado ICP-Brasil (e-CPF ou e-CNPJ)." };
   const apelido = String(form.get("apelido") ?? "").trim().slice(0, 80) || null;
-  const admin = supabaseAdmin();
-  const c = config();
-  const chave = chaveMestra(c.CERT_MASTER_KEY);
-  const { arquivo: cifrado, meta } = cifrarArquivo(lido.pfx, chave, c.CERT_KEY_VERSION);
-  const caminho = `conta/${perfil.contaId}/${aberto.sha256}.pfx.enc`;
-  const up = await admin.storage.from("certificados").upload(caminho, cifrado, { contentType: "application/octet-stream", upsert: true });
-  if (up.error) return { erro: `Storage: ${up.error.message}` };
-  // o mesmo certificado enviado de novo (ex.: senha trocada) substitui o anterior e as empresas passam para o novo
-  const { data: igual } = await admin.from("certificado_conta").select("id").eq("conta_id", perfil.contaId).eq("sha256", aberto.sha256).eq("ativo", true);
-  const { data: novo, error } = await admin
-    .from("certificado_conta")
-    .insert({
-      conta_id: perfil.contaId,
-      apelido,
-      storage_path: caminho,
-      pfx_cripto: meta,
-      senha_cripto: cifrarTexto(lido.senha, chave, c.CERT_KEY_VERSION),
-      sha256: aberto.sha256,
-      titular: aberto.titular,
-      cnpj_titular: aberto.cnpjTitular,
-      cpf_titular: aberto.cpfTitular,
-      valido_de: aberto.validoDe.toISOString(),
-      valido_ate: aberto.validoAte.toISOString(),
-      enviado_por: perfil.usuarioId,
-    })
-    .select("id")
-    .single();
-  if (error) return { erro: error.message };
-  for (const v of igual ?? []) {
-    await admin.from("empresa").update({ certificado_conta_id: novo.id }).eq("certificado_conta_id", v.id);
-    await admin.from("certificado_conta").update({ ativo: false }).eq("id", v.id);
-  }
-  const ip = ipDe(await headers());
-  await logSeguranca(admin, { evento: "envio_certificado", usuarioId: perfil.usuarioId, email: perfil.email, ip, empresaId: null, alvo: `certificado_conta:${novo.id}`, detalhe: { titular: aberto.titular, tipo: "procurador", valido_ate: aberto.validoAte.toISOString() } });
-  await auditar(admin, { empresaId: null, acao: "envio_certificado", entidade: "certificado_conta", entidadeId: String(novo.id), depois: { titular: aberto.titular, tipo: "procurador", sha256: aberto.sha256, valido_ate: aberto.validoAte.toISOString() }, quem: perfil.usuarioId, ip });
+  const salvo = await guardarCertificadoConta(perfil, lido.pfx, lido.senha, aberto, "procurador", apelido, ipDe(await headers()));
+  if ("erro" in salvo) return salvo;
   revalidatePath("/empresas/procuradores");
   const doc = aberto.cnpjTitular ? `CNPJ ${aberto.cnpjTitular}` : `CPF ${aberto.cpfTitular}`;
   return { ok: true, mensagem: `Certificado de ${aberto.titular} (${doc}) guardado, válido até ${aberto.validoAte.toLocaleDateString("pt-BR")}. Agora escolha nas empresas quem emite com ele.` };

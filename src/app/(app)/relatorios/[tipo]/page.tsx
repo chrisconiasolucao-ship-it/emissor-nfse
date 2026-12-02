@@ -8,6 +8,9 @@ import { textoExibido } from "@/lib/relatorios/exportar";
 import { SITUACOES, TIPOS_OCORRENCIA, montarRelatorio } from "@/lib/relatorios/montar";
 import { CAMPOS_FILTRO, RELATORIOS, eChave, type Celula, type Coluna, type Filtros } from "@/lib/relatorios/tipos";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { Formulario } from "@/components/formulario";
+import { pedirFaturamentoAssinado } from "../assinados/actions";
+import { rotuloPeriodo } from "@/lib/relatorios/calculos";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +42,16 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
     if (v) qs.set(k, v);
   }
   const exportar = (formato: string) => `/api/relatorios/${tipo}?${qs.toString()}&formato=${formato}`;
-  const usaPeriodo = tipo === "notas" || tipo === "iss" || tipo === "tomadas" || tipo === "ocorrencias";
+  const usaPeriodo = tipo === "notas" || tipo === "iss" || tipo === "tomadas" || tipo === "ocorrencias" || tipo === "faturamento";
+  // pedidos de clientes aguardando o escritório (só o aviso; a aprovação fica em Faturamento assinado)
+  const pendentes = tipo === "faturamento" && escritorio
+    ? ((await db.from("pedido_assinatura").select("id", { count: "exact", head: true }).eq("situacao", "pendente")).count ?? 0)
+    : 0;
+  // sem o Cadastro do contador não sai PDF assinado: o botão dá lugar ao aviso
+  const temContador = tipo === "faturamento" && escritorio
+    ? Boolean((await db.from("assinatura_contador").select("conta_id").maybeSingle()).data)
+    : true;
+  const periodoTxt = rotuloPeriodo(f.de, f.ate).replace(/^ano /, "");
   const maior = Math.max(0, ...(r.grafico ?? []).map((b) => Number(b.valor) || 0));
 
   return (
@@ -69,7 +81,6 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
           <label>Competência de<input type="month" name="de" defaultValue={f.de} required /></label>
           <label>até<input type="month" name="ate" defaultValue={f.ate} required /></label>
         </>}
-        {tipo === "faturamento" && <label>Ano<input type="number" name="ano" min={2020} max={2100} defaultValue={f.ano} required /></label>}
         {tipo === "carteira" && <>
           <label>Competência<input type="month" name="competencia" defaultValue={f.competencia} required /></label>
           <label>Regime
@@ -98,6 +109,47 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
         )}
         <div className="acoes"><button type="submit" className="secundario">Filtrar</button></div>
       </form>
+
+      {tipo === "faturamento" && (
+        <div className="cartao">
+          <div className="cartao-cab" style={{ marginBottom: 0 }}>
+            <span>
+              <strong>Faturamento assinado digitalmente</strong>
+              <span className="suave" style={{ display: "block" }}>
+                {!m.empresaId
+                  ? "Escolha uma empresa no filtro para gerar o PDF assinado."
+                  : escritorio
+                    ? `Baixa o PDF de ${periodoTxt} já assinado pela empresa e pelo contador (certificado ICP-Brasil).`
+                    : `Peça o PDF de ${periodoTxt} com as assinaturas digitais da empresa e do contador. O escritório confirma e o arquivo aparece em Faturamento assinado.`}
+              </span>
+              {escritorio && m.empresaId && !temContador && (
+                <span className="msg alerta" style={{ display: "block", marginTop: 6 }}>
+                  Para sair assinado, o escritório precisa antes fazer o Cadastro do contador (nome, CRC e certificado). Sem ele, o PDF assinado não é gerado.
+                </span>
+              )}
+              {escritorio && pendentes > 0 && (
+                <Link href="/relatorios/assinados" className="msg alerta" style={{ display: "inline-block", marginTop: 6 }}>
+                  {pendentes} {pendentes === 1 ? "pedido de cliente aguardando" : "pedidos de clientes aguardando"} aprovação
+                </Link>
+              )}
+            </span>
+            <span className="acoes">
+              {!escritorio && <Link className="botao secundario" href="/relatorios/assinados">Meus pedidos</Link>}
+              {m.empresaId && (escritorio ? (
+                temContador
+                  ? <a className="botao" href={`/api/relatorios/faturamento-assinado?empresa=${m.empresaId}&de=${f.de}&ate=${f.ate}`}>Baixar PDF assinado</a>
+                  : <Link className="botao secundario" href="/contador">Fazer o Cadastro do contador</Link>
+              ) : (
+                <Formulario acao={pedirFaturamentoAssinado} className="em-linha" botao={<button type="submit">Pedir faturamento assinado</button>}>
+                  <input type="hidden" name="empresa" value={m.empresaId} />
+                  <input type="hidden" name="de" value={f.de} />
+                  <input type="hidden" name="ate" value={f.ate} />
+                </Formulario>
+              ))}
+            </span>
+          </div>
+        </div>
+      )}
 
       {r.destaques && (
         <div className="indicadores">

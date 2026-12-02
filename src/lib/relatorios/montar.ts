@@ -10,7 +10,7 @@ import { COLUNAS_IMPORTADA_REL, type Importada } from "./importadas-rel";
 import type { supabaseServidor } from "@/lib/supabase/server";
 import {
   AVISO_LIMITE, COMPETENCIA, LIMITE_ANUAL, dataBR, faturamentoMensal, intervalo, issPorMunicipio, issRetido,
-  mesAno, mesCurto, mesLongo, percentualLimite, periodo, somarMeses, total,
+  mesAno, mesCurto, mesLongo, percentualLimite, periodo, rotuloPeriodo, somarMeses, total,
 } from "./calculos";
 import type { Celula, ChaveRelatorio, Filtros, Relatorio, Selo } from "./tipos";
 
@@ -266,43 +266,56 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
 
   /* ---------------------------------------------------------------- 2. Faturamento mensal */
   if (chave === "faturamento") {
+    // Período por competência (ex.: 11/2025 a 11/2026). Sem período na URL: o ano escolhido (até o mês atual, se for o corrente).
+    const temPeriodo = Boolean((busca.de && COMPETENCIA.test(busca.de)) || (busca.ate && COMPETENCIA.test(busca.ate)));
+    if (!temPeriodo) {
+      f.de = `${f.ano}-01`;
+      f.ate = f.ano === hoje.slice(0, 4) ? hoje : `${f.ano}-12`;
+    }
+    f.ano = f.ate.slice(0, 4);
+    const competencias = intervalo(f.de, f.ate);
+    const desde = `${somarMeses(f.de, -12)}-01`;
+    const ateDia = `${f.ate}-01`;
     const notas = await todas((a, b) => {
       let q = db.from("nota").select("competencia, valor_servico, iss_retido, aliquota_iss, chave_acesso")
-        .eq("situacao", "autorizada").gte("competencia", `${Number(f.ano) - 1}-01-01`).lte("competencia", `${f.ano}-12-01`)
+        .eq("situacao", "autorizada").gte("competencia", desde).lte("competencia", ateDia)
         .order("competencia").range(a, b);
       if (empresaId) q = q.eq("empresa_id", empresaId);
       return q;
     });
     const fora = await foraNaReceita();
-    const importadas = (await importadasPrestadas(`${Number(f.ano) - 1}-01-01`, `${f.ano}-12-01`)).filter((d) => (d.situacao ?? "autorizada") === "autorizada");
+    const importadas = (await importadasPrestadas(desde, ateDia)).filter((d) => (d.situacao ?? "autorizada") === "autorizada");
     const validas = notas.filter((n) => situacaoEfetiva({ situacao: "autorizada", chave_acesso: n.chave_acesso }, fora) === "autorizada");
-    const meses = faturamentoMensal([...validas, ...importadas.map((d) => ({ competencia: d.competencia, valor_servico: d.valor, iss_retido: d.iss_retido, aliquota_iss: d.aliquota }))], f.ano);
-    const doAno = meses.at(-1)!.acumuladoAno;
-    const corrente = f.ano === hoje.slice(0, 4);
-    const decorridos = corrente ? Number(hoje.slice(5, 7)) : 12;
-    const media = lerValor(doAno).div(decorridos).toDecimalPlaces(2).toFixed(2);
-    const rbtAtual = meses[(corrente ? Number(hoje.slice(5, 7)) : 12) - 1]!.rbt12;
-    const pct = empresa ? percentualLimite(doAno, empresa.regime) : null;
+    const todasNotas = [...validas, ...importadas.map((d) => ({ competencia: d.competencia, valor_servico: d.valor, iss_retido: d.iss_retido, aliquota_iss: d.aliquota }))];
+    const meses = faturamentoMensal(todasNotas, competencias);
+    const doPeriodo = meses.at(-1)!.acumuladoAno;
+    const media = lerValor(doPeriodo).div(meses.length).toDecimalPlaces(2).toFixed(2);
+    const rbtFinal = meses.at(-1)!.rbt12;
+    // o limite do Simples é por ano civil: usa o acumulado do ano do último mês do período, até ele
+    const anoFim = f.ate.slice(0, 4);
+    const doAnoFim = faturamentoMensal(todasNotas, intervalo(`${anoFim}-01`, f.ate)).at(-1)!.acumuladoAno;
+    const pct = empresa ? percentualLimite(doAnoFim, empresa.regime) : null;
+    const periodoTxt = rotuloPeriodo(f.de, f.ate);
     const destaques = [
-      { rotulo: `Faturado em ${f.ano}`, valor: `R$ ${valorCurto(doAno)}`, sub: pct == null ? undefined : `${pct.toLocaleString("pt-BR")}% do limite ${empresa!.regime} (R$ ${valorCurto(LIMITE_ANUAL[empresa!.regime]!)})` },
-      { rotulo: corrente ? `RBT12 de ${mesLongo(hoje)}` : "RBT12 de dezembro", valor: `R$ ${valorCurto(rbtAtual)}`, sub: "12 meses anteriores" },
-      { rotulo: "Média mensal", valor: `R$ ${valorCurto(media)}`, sub: corrente ? `${decorridos} ${decorridos === 1 ? "mês" : "meses"} do ano` : undefined },
-      { rotulo: "Notas autorizadas", valor: String(meses.reduce((s, m) => s + m.notas, 0)) },
+      { rotulo: `Faturado no período`, valor: `R$ ${valorCurto(doPeriodo)}`, sub: periodoTxt },
+      { rotulo: `RBT12 de ${mesLongo(f.ate)}/${anoFim}`, valor: `R$ ${valorCurto(rbtFinal)}`, sub: "12 meses anteriores" },
+      { rotulo: "Média mensal", valor: `R$ ${valorCurto(media)}`, sub: `${meses.length} ${meses.length === 1 ? "mês" : "meses"}` },
+      { rotulo: `Acumulado de ${anoFim}`, valor: `R$ ${valorCurto(doAnoFim)}`, sub: pct == null ? `até ${mesLongo(f.ate)}` : `${pct.toLocaleString("pt-BR")}% do limite ${empresa!.regime} (R$ ${valorCurto(LIMITE_ANUAL[empresa!.regime]!)})` },
     ];
     const observacoes = ["Soma as notas autorizadas deste sistema e as prestadas importadas do ADN ou de XML (sem repetir), pela competência. Canceladas e substituídas (aqui ou no portal da Receita) não entram.", "RBT12: receita dos 12 meses anteriores ao mês, como no PGDAS-D."];
-    if (pct != null && pct >= AVISO_LIMITE * 100) observacoes.unshift(`Atenção: o faturamento do ano já está em ${pct.toLocaleString("pt-BR")}% do limite do ${empresa!.regime}.`);
+    if (pct != null && pct >= AVISO_LIMITE * 100) observacoes.unshift(`Atenção: o faturamento de ${anoFim} já está em ${pct.toLocaleString("pt-BR")}% do limite do ${empresa!.regime}.`);
     return {
       ...base,
       relatorio: {
         titulo: "Faturamento mensal",
-        subtitulo: `${nomeEscopo} · ano ${f.ano}`,
-        colunas: [{ rotulo: "Mês" }, { rotulo: "Notas", tipo: "inteiro" }, { rotulo: "Faturado", tipo: "valor" }, { rotulo: "ISS retido", tipo: "valor" }, { rotulo: "Acumulado no ano", tipo: "valor" }, { rotulo: "RBT12", tipo: "valor" }],
-        linhas: meses.map((m) => [`${mesLongo(m.competencia)}/${f.ano}`, m.notas, m.valor, m.issRetido, m.acumuladoAno, m.rbt12]),
-        total: [`Total ${f.ano}`, meses.reduce((s, m) => s + m.notas, 0), doAno, total(meses.map((m) => m.issRetido)), null, null],
+        subtitulo: `${nomeEscopo} · ${periodoTxt}`,
+        colunas: [{ rotulo: "Mês" }, { rotulo: "Notas", tipo: "inteiro" }, { rotulo: "Faturado", tipo: "valor" }, { rotulo: "ISS retido", tipo: "valor" }, { rotulo: "Acumulado no período", tipo: "valor" }, { rotulo: "RBT12", tipo: "valor" }],
+        linhas: meses.map((m) => [`${mesLongo(m.competencia)}/${m.competencia.slice(0, 4)}`, m.notas, m.valor, m.issRetido, m.acumuladoAno, m.rbt12]),
+        total: [`Total do período`, meses.reduce((s, m) => s + m.notas, 0), doPeriodo, total(meses.map((m) => m.issRetido)), null, null],
         destaques,
-        grafico: meses.map((m) => ({ rotulo: mesCurto(m.competencia), valor: m.valor })),
+        grafico: meses.map((m) => ({ rotulo: meses.length > 12 ? `${mesCurto(m.competencia)}/${m.competencia.slice(2, 4)}` : mesCurto(m.competencia), valor: m.valor })),
         observacoes,
-        vazio: "Nenhuma nota autorizada neste ano.",
+        vazio: "Nenhuma nota autorizada neste período.",
       },
     };
   }
