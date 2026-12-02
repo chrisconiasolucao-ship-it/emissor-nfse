@@ -68,7 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : [];
   // TEU BUSCA ADN (0034): só buscar no ADN e baixar em lote, com a trilha de primeiros passos.
   const soBusca = !temModulo(perfil, "emissor") && temModulo(perfil, "busca");
-  const daBusca = [{ href: "/importar", rotulo: "Buscar no ADN" }, { href: "/baixar", rotulo: "Baixar em lote" }];
+  const daBusca = [{ href: "/importar", rotulo: "Buscar no ADN" }, { href: "/baixar", rotulo: "Baixar em lote" }, { href: "/relatorios", rotulo: "Relatórios" }];
   const gruposBusca: GrupoMenu[] = !escritorio
     ? [{ itens: [{ href: "/comecar", rotulo: "Primeiros passos" }, ...daBusca] }]
     : empresa
@@ -77,7 +77,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           { titulo: "Escritório", itens: [{ href: "/api/empresa-atual?para=/comecar", rotulo: "Primeiros passos", simples: true }] },
         ]
       : [
-          { titulo: "TEU BUSCA ADN", itens: [{ href: "/comecar", rotulo: "Primeiros passos" }] },
+          { titulo: "TEU BUSCA ADN", itens: [{ href: "/comecar", rotulo: "Primeiros passos" }, { href: "/relatorios", rotulo: "Relatórios" }] },
           ...comuns,
         ];
   const porModulo: Partial<Record<Modulo, GrupoMenu[]>> = {

@@ -12,7 +12,9 @@ describe("acesso só para buscar no ADN e baixar em lote (0034)", () => {
     expect(modulosDoCaminho("/baixar")).toEqual(["emissor", "busca"]);
     expect(modulosDoCaminho("/api/notas/lote")).toEqual(["emissor", "busca"]);
     expect(modulosDoCaminho("/comecar")).toEqual(["emissor", "busca"]);
-    for (const t of ["/painel", "/notas", "/notas/nova", "/notas/repetir", "/tomadores", "/servicos", "/cadastros", "/relatorios"]) {
+    expect(modulosDoCaminho("/relatorios")).toEqual(["emissor", "busca"]);
+    expect(modulosDoCaminho("/relatorios/faturamento")).toEqual(["emissor", "busca"]);
+    for (const t of ["/painel", "/notas", "/notas/nova", "/notas/repetir", "/tomadores", "/servicos", "/cadastros"]) {
       expect(modulosDoCaminho(t)).toEqual(["emissor"]);
     }
     expect(modulosDoCaminho("/empresas/nova")).toBeNull();
