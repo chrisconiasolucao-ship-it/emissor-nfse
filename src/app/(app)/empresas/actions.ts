@@ -12,6 +12,7 @@ import { config } from "@/lib/config";
 import { COOKIE_EMPRESA } from "@/lib/empresa-atual";
 import { chaveMestra, cifrarArquivo, cifrarTexto } from "@/lib/crypto/cert-vault";
 import { abrirPfx, CertificadoVencido, exigirValido, SenhaCertificadoInvalida, type CertificadoAberto } from "@/lib/crypto/pfx";
+import { procuradorParaEmitir } from "@/lib/empresa/procuradores";
 import { LOGO_TAMANHO_MAX, tipoDaImagem } from "@/lib/empresa/logo";
 import { consultarCnpj, EmpresaForaDoEscopo, sugerirEmpresa, type EmpresaSugerida } from "@/lib/empresa/consulta-cnpj";
 import { cnpjValido } from "@/lib/importacao/planilha";
@@ -59,9 +60,62 @@ export async function salvarEmpresa(_: Estado, form: FormData): Promise<Estado> 
     revalidatePath(`/empresas/${id}`);
     return { ok: true, mensagem: "Empresa atualizada." };
   }
+  // cadastro à mão: o certificado de emitir e buscar no ADN já vem escolhido na mesma tela
+  const cert = await certificadoDoCadastro(form, perfil, campos.cnpj);
+  if ("erro" in cert) return cert;
   const { data, error } = await db.from("empresa").insert(campos).select("id").single();
   if (error) return { erro: error.code === "23505" ? "Já existe empresa com este CNPJ." : error.message };
+  const vinculo = await vincularCertificadoDoCadastro(data.id, cert, perfil);
+  if (vinculo.erro) return { erro: `Empresa cadastrada, mas o certificado não ficou vinculado: ${vinculo.erro}. Abra a empresa em Empresas e escolha o certificado lá.` };
   redirect(`/empresas/${data.id}`);
+}
+
+type CertificadoCadastro =
+  | { tipo: "nenhum" }
+  | { tipo: "procurador"; id: string }
+  | { tipo: "empresa" | "responsavel"; pfx: Buffer; senha: string; aberto: CertificadoAberto };
+
+/** Lê e confere a escolha de certificado do cadastro à mão antes de gravar a empresa (nada fica pela metade). */
+async function certificadoDoCadastro(form: FormData, perfil: Perfil, cnpj: string): Promise<CertificadoCadastro | { erro: string }> {
+  const escolha = String(form.get("cert_escolha") ?? "");
+  if (!escolha || escolha === "depois") return { tipo: "nenhum" };
+  if (!podeGerirCertificado(perfil)) return { erro: "Só o escritório vincula certificado. Escolha \"Vincular depois\"." };
+  if (escolha === "empresa" || escolha === "responsavel") {
+    const senha = String(form.get("cert_senha") ?? "");
+    const arquivo = form.get("cert_arquivo");
+    if (!(arquivo instanceof File) || arquivo.size === 0 || arquivo.size > 64 * 1024) return { erro: "Escolha o arquivo .pfx (A1) do certificado." };
+    const pfx = Buffer.from(await arquivo.arrayBuffer());
+    const aberto = abrirValido(pfx, senha);
+    if ("erro" in aberto) return aberto;
+    if (escolha === "empresa") {
+      if (!aberto.cnpjTitular) return { erro: "Este certificado é de pessoa física (e-CPF). Escolha \"Certificado do responsável legal ou sócio\"." };
+      if (aberto.cnpjTitular.slice(0, 8) !== cnpj.slice(0, 8)) return { erro: `O certificado é do CNPJ ${aberto.cnpjTitular}, não desta empresa. Se for do responsável legal, escolha "Certificado do responsável legal ou sócio".` };
+    } else if (!aberto.cpfTitular && !aberto.cnpjTitular) {
+      return { erro: "Não achei CPF nem CNPJ neste certificado. Use um certificado ICP-Brasil (e-CPF ou e-CNPJ)." };
+    }
+    return { tipo: escolha, pfx, senha, aberto };
+  }
+  const id = z.uuid().safeParse(escolha);
+  if (!id.success) return { erro: "Escolha o certificado na lista." };
+  const proc = await procuradorParaEmitir(supabaseAdmin(), id.data, perfil.contaId);
+  if ("erro" in proc) return proc;
+  return { tipo: "procurador", id: proc.id };
+}
+
+async function vincularCertificadoDoCadastro(empresaId: string, cert: CertificadoCadastro, perfil: Perfil): Promise<{ erro?: string }> {
+  if (cert.tipo === "nenhum") return {};
+  const admin = supabaseAdmin();
+  if (cert.tipo === "procurador") {
+    const campos = { certificado_uso: "procurador" as const, certificado_conta_id: cert.id };
+    const { error } = await admin.from("empresa").update(campos).eq("id", empresaId);
+    if (error) return { erro: error.message };
+    await auditar(admin, { empresaId, acao: "escolher_certificado", entidade: "empresa", entidadeId: empresaId, depois: campos, quem: perfil.usuarioId, ip: ipDe(await headers()) });
+    return {};
+  }
+  const g = await guardarCertificado(empresaId, cert.pfx, cert.senha, cert.aberto, perfil, cert.tipo);
+  if (g.erro) return g;
+  const { error } = await admin.from("empresa").update({ certificado_uso: "proprio" }).eq("id", empresaId);
+  return error ? { erro: error.message } : {};
 }
 
 type Perfil = Awaited<ReturnType<typeof perfilAtual>>;

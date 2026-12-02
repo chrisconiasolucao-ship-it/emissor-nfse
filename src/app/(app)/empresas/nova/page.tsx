@@ -6,13 +6,22 @@ import { CamposIbsCbsEmpresa } from "@/components/campos-ibscbs-empresa";
 import { Formulario } from "@/components/formulario";
 import { podeGerirEmpresas } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
+import { procuradoresAtivos } from "@/lib/empresa/procuradores";
+import { documento } from "@/lib/formato";
+import { supabaseServidor } from "@/lib/supabase/server";
 import { salvarEmpresa } from "../actions";
 import { CadastroPeloCertificado } from "../cadastro-certificado";
+import { CertificadoNoCadastro } from "../certificado-no-cadastro";
 
 /** Cadastro de empresa nova (só escritório): pelo certificado A1 ou à mão. */
 export default async function NovaEmpresa() {
   const perfil = await perfilAtual();
   if (!podeGerirEmpresas(perfil)) redirect("/empresas");
+  // certificados de procurador da conta (0027), só os de emitir nota (sem o do contador do 0033)
+  const procuradores = (await procuradoresAtivos(await supabaseServidor())).map((p) => ({
+    id: p.id,
+    rotulo: `Procurador: ${p.apelido ? `${p.apelido} · ` : ""}${p.titular} (${documento(p.cnpj_titular ?? p.cpf_titular)}) · válido até ${new Date(p.valido_ate).toLocaleDateString("pt-BR")}`,
+  }));
   return (
     <>
       <div className="cab">
@@ -26,7 +35,7 @@ export default async function NovaEmpresa() {
         <CadastroPeloCertificado />
       </div>
       <h2>Cadastrar à mão</h2>
-      <p className="suave">Use também quando a empresa vai emitir com o certificado do escritório (procurador) ou do responsável legal: depois de cadastrar, escolha o certificado na página dela.</p>
+      <p className="suave">Use quando a empresa vai emitir com o certificado do escritório (procurador) ou do responsável legal. No fim do formulário, escolha o certificado que vai emitir e buscar as notas no ADN.</p>
       <div className="cartao">
         <Formulario acao={salvarEmpresa} className="grade" botao={<button type="submit">Cadastrar</button>}>
           <label>CNPJ<CampoCnpj name="cnpj" required municipio="cod_municipio"
@@ -48,6 +57,7 @@ export default async function NovaEmpresa() {
           <label>Alíquota do Simples (%)<input name="aliquota_simples" inputMode="decimal" placeholder="ex.: 6,00" defaultValue="" /><span className="suave">ME/EPP: vai na nota como percentual aproximado de tributos.</span></label>
             <label>Regime do ISS<select name="regime_iss" defaultValue="normal"><option value="normal">Normal (ISS pela alíquota, no DAS ou retido)</option><option value="sociedade_profissionais">ISS fixo · sociedade de profissionais</option></select><span className="suave">ISS fixo: a nota sai sem alíquota e sem ISS retido.</span></label>
             <CamposIbsCbsEmpresa />
+            <CertificadoNoCadastro procuradores={procuradores} />
         </Formulario>
       </div>
             </>
