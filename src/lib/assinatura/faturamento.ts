@@ -72,9 +72,10 @@ export async function gerarFaturamentoAssinado(db: Db, admin: SupabaseClient, pe
   const quando = dataBR(agora.toISOString(), true);
   const itens: QuadroAssinaturas["itens"] = [];
   if (empresa) itens.push({ papel: empresa.aberto.cnpjTitular ? "Pela empresa (certificado e-CNPJ)" : "Pela empresa (responsável legal, certificado e-CPF)", nome: empresa.aberto.titular, detalhe: `${docTitular(empresa.aberto)} · assinado em ${quando}` });
-  itens.push({ papel: "Contador responsável", nome: contador.nome, detalhe: `CRC ${contador.crc} · certificado de ${contador.cert.aberto.titular}${docTitular(contador.cert.aberto) ? ` (${docTitular(contador.cert.aberto)})` : ""} · assinado em ${quando}` });
+  itens.push({ papel: "Contador responsável", nome: contador.nome, detalhe: [`CRC ${contador.crc}`, `certificado de ${contador.cert.aberto.titular}`, docTitular(contador.cert.aberto), `assinado em ${quando}`].filter(Boolean).join(" · ") });
   const avisos = [
-    "Documento assinado digitalmente com certificado ICP-Brasil (MP 2.200-2/2001). Confira as assinaturas no Adobe Reader ou em validar.iti.gov.br.",
+    "Documento assinado digitalmente com certificado ICP-Brasil (MP 2.200-2/2001).",
+    "Para conferir: abra este PDF no Adobe Reader (painel Assinaturas) ou envie o arquivo em validar.iti.gov.br.",
     `Posição do faturamento em ${quando}.`,
     ...(semEmpresa ? [semEmpresa] : []),
   ];

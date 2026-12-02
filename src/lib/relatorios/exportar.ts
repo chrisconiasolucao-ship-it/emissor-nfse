@@ -183,26 +183,8 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape, quadro?: Quadro
         });
         y -= 48;
       }
-      if (r.grafico?.length) y = grafico(page, r.grafico, M, y, util) - 12;
     }
     cabecalhoTabela();
-  };
-
-  const grafico = (p: PDFPage, barras: NonNullable<Relatorio["grafico"]>, x0: number, topo: number, largura: number): number => {
-    const alt = 90;
-    const valores = barras.map((b) => Number(b.valor) || 0);
-    const maior = Math.max(...valores, 0);
-    const passo = largura / barras.length;
-    const base = topo - alt;
-    p.drawLine({ start: { x: x0, y: base }, end: { x: x0 + largura, y: base }, thickness: 0.6, color: BORDA });
-    barras.forEach((b, k) => {
-      const h = maior ? (valores[k]! / maior) * (alt - 14) : 0;
-      const x = x0 + k * passo + passo * 0.18;
-      if (h > 0) p.drawRectangle({ x, y: base, width: passo * 0.64, height: h, color: AZUL });
-      escrever(p, b.rotulo, x0 + k * passo, base - 10, { size: 7, color: SUAVE, largura: passo, direita: false });
-      if (valores[k]) escrever(p, valorBR(b.valor).replace(/,\d\d$/, ""), x0 + k * passo, base + h + 3, { size: 6.5, color: SUAVE, largura: passo });
-    });
-    return base - 14;
   };
 
   const linha = (cells: Celula[], o: { negrito?: boolean; fundo?: boolean } = {}) => {
@@ -234,24 +216,44 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape, quadro?: Quadro
   }
 
   if (quadro) {
-    const altura = 30 + quadro.itens.length * 34 + quadro.avisos.length * 11;
+    // Bloco próprio, bem separado da tabela: título, um cartão por assinante (lado a lado) e, à parte, como conferir.
+    const lg = (util - 14) / 2;
+    const linhasDe = (d: string) => d.split(" · ").filter(Boolean);
+    const altCartao = 44 + Math.max(...quadro.itens.map((a) => linhasDe(a.detalhe).length)) * 10;
+    const linhasCartoes = Math.ceil(quadro.itens.length / 2);
+    const altConferir = 26 + quadro.avisos.length * 11;
+    const altura = 40 + 22 + linhasCartoes * (altCartao + 12) + 16 + altConferir;
     if (y - altura < M + 20) {
       page = pdf.addPage([W, H]);
       paginas.push(page);
-      y = H - M;
+      y = H - M - 10;
+    } else {
+      y -= 26;
+      page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: BORDA });
+      y -= 26;
     }
-    y -= 14;
-    page.drawRectangle({ x: M, y: y - altura + 14, width: util, height: altura, color: FUNDO, borderColor: AZUL, borderWidth: 0.8 });
-    escrever(page, "Assinaturas digitais (ICP-Brasil)", M + 10, y, { font: negrito, size: 10, color: GRAFITE });
+    escrever(page, "Assinaturas digitais", M, y, { font: negrito, size: 12, color: GRAFITE });
+    escrever(page, "certificado ICP-Brasil", M + negrito.widthOfTextAtSize("Assinaturas digitais", 12) + 8, y, { size: 8.5, color: SUAVE });
+    y -= 16;
+    quadro.itens.forEach((a, k) => {
+      const col = k % 2;
+      if (k > 0 && col === 0) y -= altCartao + 12;
+      const x = M + col * (lg + 14);
+      const topo = y;
+      page.drawRectangle({ x, y: topo - altCartao, width: lg, height: altCartao, color: FUNDO, borderColor: AZUL, borderWidth: 0.8 });
+      page.drawRectangle({ x, y: topo - altCartao, width: 3, height: altCartao, color: AZUL });
+      escrever(page, a.papel.toUpperCase(), x + 12, topo - 14, { font: negrito, size: 7, color: AZUL, largura: lg - 24 });
+      escrever(page, a.nome, x + 12, topo - 28, { font: negrito, size: 10, largura: lg - 24 });
+      linhasDe(a.detalhe).forEach((l, i) => escrever(page, l, x + 12, topo - 41 - i * 10, { size: 7.5, color: SUAVE, largura: lg - 24 }));
+    });
+    y -= altCartao + 16;
+    // conferência, em quadro separado
+    y -= 10;
+    page.drawRectangle({ x: M, y: y - altConferir + 10, width: util, height: altConferir, borderColor: BORDA, borderWidth: 0.6 });
+    escrever(page, "Como conferir as assinaturas", M + 12, y - 4, { font: negrito, size: 8.5, color: GRAFITE });
     y -= 18;
-    for (const a of quadro.itens) {
-      escrever(page, a.papel, M + 10, y, { size: 7.5, color: SUAVE, largura: util - 20 });
-      escrever(page, a.nome, M + 10, y - 11, { font: negrito, size: 9.5, largura: util - 20 });
-      escrever(page, a.detalhe, M + 10, y - 22, { size: 7.5, color: SUAVE, largura: util - 20 });
-      y -= 34;
-    }
     for (const o of quadro.avisos) {
-      escrever(page, o, M + 10, y, { size: 7, color: SUAVE, largura: util - 20 });
+      escrever(page, o, M + 12, y, { size: 7.5, color: SUAVE, largura: util - 24 });
       y -= 11;
     }
   }
