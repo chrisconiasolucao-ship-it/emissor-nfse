@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
 import { redirect } from "next/navigation";
-import { eEscritorio } from "@/lib/auth/permissoes";
+import { eEscritorio, temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { reais, somar } from "@/lib/money";
@@ -30,6 +30,8 @@ type Conta = { autorizada: number; fila: number; rejeitada: number; valorMes: st
 export default async function Empresas() {
   const perfil = await perfilAtual();
   if (!eEscritorio(perfil)) redirect(perfil.empresaId ? `/empresas/${perfil.empresaId}` : "/painel");
+  // só busca no ADN e baixar em lote (0034): o painel inicial é a trilha de primeiros passos
+  if (!temModulo(perfil, "emissor")) redirect("/comecar");
   const atual = competenciaAtual();
   const meses = seisMeses(atual);
   const db = await supabaseServidor();

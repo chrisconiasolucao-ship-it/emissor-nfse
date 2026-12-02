@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { MODULOS, infoModulo, type Modulo } from "@/lib/modulos";
 
@@ -9,6 +10,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const perfil = await perfilAtual();
   const { sem } = await searchParams;
   const tem = new Set<Modulo>(perfil.modulos ?? ["emissor"]);
+  // só o TEU BUSCA ADN: a entrada é a trilha de primeiros passos (ela mesma explica o que não está liberado)
+  if (tem.size === 1 && tem.has("busca")) redirect(sem ? `/comecar?sem=${encodeURIComponent(sem)}` : "/comecar");
   const negado = MODULOS.find((m) => m.id === sem && !tem.has(m.id));
   return (
     <>

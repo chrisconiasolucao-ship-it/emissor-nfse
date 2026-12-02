@@ -3,7 +3,7 @@ import { Marca } from "@/components/marca";
 import { ItensMenu, type GrupoMenu } from "@/components/menu-lateral";
 import { TrocarEmpresa } from "@/components/trocar-empresa";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { contaEmite, eDono, eEscritorio } from "@/lib/auth/permissoes";
+import { contaEmite, eDono, eEscritorio, temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { documento } from "@/lib/formato";
@@ -66,8 +66,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }] }] : []),
       ]
     : [];
+  // TEU BUSCA ADN (0034): só buscar no ADN e baixar em lote, com a trilha de primeiros passos.
+  const soBusca = !temModulo(perfil, "emissor") && temModulo(perfil, "busca");
+  const daBusca = [{ href: "/importar", rotulo: "Buscar no ADN" }, { href: "/baixar", rotulo: "Baixar em lote" }];
+  const gruposBusca: GrupoMenu[] = !escritorio
+    ? [{ itens: [{ href: "/comecar", rotulo: "Primeiros passos" }, ...daBusca] }]
+    : empresa
+      ? [
+          { titulo: "Empresa aberta", itens: [...daBusca, { href: `/empresas/${empresa.id}`, rotulo: "Cadastro da empresa" }] },
+          { titulo: "Escritório", itens: [{ href: "/api/empresa-atual?para=/comecar", rotulo: "Primeiros passos", simples: true }] },
+        ]
+      : [
+          { titulo: "TEU BUSCA ADN", itens: [{ href: "/comecar", rotulo: "Primeiros passos" }] },
+          ...comuns,
+        ];
   const porModulo: Partial<Record<Modulo, GrupoMenu[]>> = {
     emissor: grupos,
+    busca: gruposBusca,
     rad: [{ titulo: "TEU RAD", itens: MENU_MODULO.rad }, ...comuns],
     das: [{ titulo: "TEU DAS", itens: MENU_MODULO.das }, ...comuns],
   };
@@ -78,7 +93,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
   const fimCortesia = perfil.conta?.situacao === "teste" && perfil.conta.cortesiaAte ? perfil.conta.cortesiaAte : null;
   const diasCortesia = fimCortesia ? Math.round((Date.parse(`${fimCortesia}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86_400_000) : null;
-  const avisoConta = !contaEmite(perfil, hoje)
+  const avisoConta = !soBusca && !contaEmite(perfil, hoje)
     ? "O seu acesso está sem emissão: você pode ver e baixar as notas, mas não emitir novas. Fale com o suporte do emissor."
     : diasCortesia !== null && diasCortesia <= 10
       ? `O seu período de cortesia termina em ${new Date(`${fimCortesia}T12:00:00`).toLocaleDateString("pt-BR")}.`
@@ -89,7 +104,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {!producao && <div className="faixa restrita">PRODUÇÃO RESTRITA · teste, sem valor fiscal</div>}
       <div className={`casca${producao ? " sem-faixa" : ""}`}>
         <aside className="menu">
-          <Link href={modulos.length > 1 ? "/inicio" : escritorio ? "/empresas" : "/painel"} className="marca">
+          <Link href={modulos.length > 1 ? "/inicio" : soBusca ? "/comecar" : escritorio ? "/empresas" : "/painel"} className="marca">
             <Marca tamanho={36} escuro />
           </Link>
           {escritorio && (empresa ? (
@@ -97,12 +112,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <span className="suave">Trabalhando em</span>
               <strong title={empresa.razao_social}>{empresa.razao_social}</strong>
               <span className="suave">{documento(empresa.cnpj)}{empresa.pausada ? " · pausada" : ""}</span>
-              <TrocarEmpresa atual={empresa.id} empresas={lista.map((x) => ({ id: x.id, nome: x.razao_social, cnpj: x.cnpj, detalhe: `${documento(x.cnpj)} · ${x.regime}` }))} />
+              <TrocarEmpresa atual={empresa.id} para={soBusca ? "/importar" : "/painel"} empresas={lista.map((x) => ({ id: x.id, nome: x.razao_social, cnpj: x.cnpj, detalhe: `${documento(x.cnpj)} · ${x.regime}` }))} />
             </div>
           ) : (
-            <div className="aberta vazia"><span>Nenhuma empresa aberta.</span><span className="suave">Abra uma no Painel inicial para ver painel, notas, tomadores e serviços dela.</span></div>
+            <div className="aberta vazia"><span>Nenhuma empresa aberta.</span><span className="suave">{soBusca ? "Abra uma em Primeiros passos para buscar no ADN e baixar em lote." : "Abra uma no Painel inicial para ver painel, notas, tomadores e serviços dela."}</span></div>
           ))}
-          <ItensMenu grupos={grupos} modulos={modulos} porModulo={porModulo} ultimo={((await cookies()).get(COOKIE_MODULO)?.value as Modulo | undefined) ?? null} />
+          <ItensMenu grupos={soBusca ? gruposBusca : grupos} modulos={modulos} porModulo={porModulo} ultimo={((await cookies()).get(COOKIE_MODULO)?.value as Modulo | undefined) ?? null} />
           <Link href="/ajuda" className="ajuda-link">Ajuda: manual e vídeo</Link>
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
           <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>

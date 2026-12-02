@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ipDe, logSeguranca } from "@/lib/auditoria/audit";
+import { podeBuscarEBaixar } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { logoDaEmpresa } from "@/lib/empresa/logo";
@@ -28,6 +29,7 @@ export async function GET(req: Request) {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);
   if (!empresa) return NextResponse.redirect(new URL("/baixar", req.url), 303);
+  if (!podeBuscarEBaixar(perfil, empresa.id)) return NextResponse.json({ erro: "baixar em lote não está liberado para a sua conta" }, { status: 403 });
 
   const u = new URL(req.url);
   let de = mes(u.searchParams.get("de"));

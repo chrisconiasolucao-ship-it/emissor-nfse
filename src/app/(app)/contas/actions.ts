@@ -73,9 +73,12 @@ const contaSchema = z.object({
   email: z.email("e-mail inválido").transform((v) => v.trim().toLowerCase()),
   telefone: z.string().trim().max(30).optional().transform((v) => v || null),
   dias: z.coerce.number().int().min(0).max(365).default(DIAS_CORTESIA),
+  acesso: z.enum(["completo", "busca"]).catch("completo"),
 });
 
-type DadosConta = { nome: string; tipo: "escritorio" | "empresario"; documento: string | null; responsavel: string; email: string; telefone: string | null; dias: number };
+/** completo = TEU EMISSOR NFSE; busca = só buscar no ADN e baixar em lote (TEU BUSCA ADN, 0034). */
+type Acesso = "completo" | "busca";
+type DadosConta = { nome: string; tipo: "escritorio" | "empresario"; documento: string | null; responsavel: string; email: string; telefone: string | null; dias: number; acesso: Acesso };
 
 /** Cria a conta em cortesia, o 1º usuário como administrador e o link para criar a senha. Desfaz tudo se falhar. */
 async function abrirConta(d: DadosConta, quem: string, usuarioExistente?: string): Promise<{ contaId: string; link: string } | { erro: string }> {
@@ -85,6 +88,18 @@ async function abrirConta(d: DadosConta, quem: string, usuarioExistente?: string
     .insert({ nome: d.nome, tipo: d.tipo, documento: d.documento, email: d.email, telefone: d.telefone, situacao: "teste", cortesia_ate: cortesia })
     .select("id").single();
   if (error || !conta) return { erro: error?.message ?? "não criou a conta" };
+  // só buscar e baixar: tira o emissor que a conta ganha ao nascer (0029) e liga a busca
+  if (d.acesso === "busca") {
+    const agora = new Date().toISOString();
+    const m = await admin.from("conta_modulo").upsert([
+      { conta_id: conta.id, modulo: "emissor", liberado: false, ate: null, atualizado_em: agora },
+      { conta_id: conta.id, modulo: "busca", liberado: true, ate: null, atualizado_em: agora },
+    ], { onConflict: "conta_id,modulo" });
+    if (m.error) {
+      await admin.from("conta").delete().eq("id", conta.id);
+      return { erro: /busca|enum/.test(m.error.message) ? "Rode antes o SQL 0034_acesso_busca.sql no banco." : m.error.message };
+    }
+  }
   // pedido com senha já criada: o login já existe, só liga à conta; senão, convite com link para criar a senha
   const l = usuarioExistente ? { usuarioId: usuarioExistente, link: `${await origem()}/login` } : await linkDeAcesso(d.email, d.responsavel, true);
   if ("erro" in l) {
@@ -98,7 +113,7 @@ async function abrirConta(d: DadosConta, quem: string, usuarioExistente?: string
     await admin.from("conta").delete().eq("id", conta.id);
     return { erro: p.error.message };
   }
-  await auditar(admin, { empresaId: null, acao: "criar_conta", entidade: "conta", entidadeId: conta.id, depois: { nome: d.nome, tipo: d.tipo, email: d.email, cortesia_ate: cortesia }, quem });
+  await auditar(admin, { empresaId: null, acao: "criar_conta", entidade: "conta", entidadeId: conta.id, depois: { nome: d.nome, tipo: d.tipo, email: d.email, cortesia_ate: cortesia, acesso: d.acesso }, quem });
   return { contaId: conta.id, link: l.link };
 }
 
@@ -129,7 +144,8 @@ export async function decidirPedido(_: Estado, form: FormData): Promise<Estado> 
   let link = "";
   if (aprovar) {
     const tipo = form.get("tipo") === "empresario" ? "empresario" : "escritorio";
-    const c = await abrirConta({ nome: p.nome_conta, tipo, documento: p.documento, responsavel: p.responsavel, email: p.email, telefone: p.telefone, dias }, perfil.usuarioId, p.usuario_id ?? undefined);
+    const acesso: Acesso = form.get("acesso") === "busca" ? "busca" : "completo";
+    const c = await abrirConta({ nome: p.nome_conta, tipo, documento: p.documento, responsavel: p.responsavel, email: p.email, telefone: p.telefone, dias, acesso }, perfil.usuarioId, p.usuario_id ?? undefined);
     if ("erro" in c) return c;
     contaId = c.contaId;
     link = c.link;
@@ -190,7 +206,7 @@ export async function alterarSituacao(_: Estado, form: FormData): Promise<Estado
   return { ok: true, mensagem: "Situação da conta atualizada." };
 }
 
-const MODULOS_IDS = ["emissor", "rad", "das"] as const;
+const MODULOS_IDS = ["emissor", "busca", "rad", "das"] as const;
 const dataOpcional = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(() => undefined));
 
 /** Módulos da conta (0029): marcar libera, desmarcar tira (nada é apagado); data de fim opcional por módulo. */
@@ -208,7 +224,7 @@ export async function alterarModulos(_: Estado, form: FormData): Promise<Estado>
   const admin = supabaseAdmin();
   const { data: antes } = await admin.from("conta_modulo").select("modulo, liberado, ate").eq("conta_id", contaId);
   const { error } = await admin.from("conta_modulo").upsert(linhas, { onConflict: "conta_id,modulo" });
-  if (error) return { erro: /conta_modulo/.test(error.message) ? "Rode antes o SQL 0029_modulos.sql no banco." : error.message };
+  if (error) return { erro: /conta_modulo/.test(error.message) ? "Rode antes o SQL 0029_modulos.sql no banco." : /busca/.test(error.message) ? "Rode antes o SQL 0034_acesso_busca.sql no banco." : error.message };
   await auditar(admin, { empresaId: null, acao: "modulos_conta", entidade: "conta", entidadeId: contaId, antes, depois: linhas.map(({ modulo, liberado, ate }) => ({ modulo, liberado, ate })), quem: perfil.usuarioId });
   revalidatePath("/contas");
   return { ok: true, mensagem: "Módulos da conta atualizados." };

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auditar, ipDe, logSeguranca } from "@/lib/auditoria/audit";
-import { eEscritorio, exigir, podeCancelarOuSubstituir, podeEmitir } from "@/lib/auth/permissoes";
+import { eEscritorio, exigir, podeBuscarEBaixar, podeCancelarOuSubstituir, podeEmitir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { config } from "@/lib/config";
 import { abrirCertificadoDaEmpresa } from "@/lib/fila/portas-supabase";
@@ -557,7 +557,7 @@ export type RodadaAdnTela = {
  */
 export async function rodadaBuscaAdn(empresaId: string): Promise<RodadaAdnTela> {
   const perfil = await perfilAtual();
-  exigir(podeEmitir(perfil, empresaId));
+  exigir(podeBuscarEBaixar(perfil, empresaId));
   const h = await headers();
   const base = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   let j: { ocupado?: boolean; empresas?: { novos?: number; repetidos?: number; cadastros?: { tomadores?: number; servicos?: number }; competencia?: string | null; fim?: boolean; erro?: string; eventos?: number; etapa?: string | null }[] };
