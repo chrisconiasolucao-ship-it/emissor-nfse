@@ -33,11 +33,16 @@ export const eEscritorio = (p: Perfil) => p.ativo && (p.papel === "escritorio_ad
 export const podeVer = (p: Perfil, empresaId: string) =>
   p.ativo && (eEscritorio(p) ? p.empresasDaConta.includes(empresaId) : p.empresaId === empresaId);
 
-export const podeEmitir = podeVer;
+/** Emitir (e tudo que prepara nota: rascunho, planilha, repetir mês, tomadores, serviços): só com o emissor. */
+export const podeEmitir = (p: Perfil, empresaId: string) => podeVer(p, empresaId) && temModulo(p, "emissor");
 
-/** Cancelar e substituir: escritório ou admin do cliente, nunca o usuário comum (AT-014). */
+/** Buscar no ADN e baixar em lote: o emissor completo ou o acesso só de busca (TEU BUSCA ADN, 0034). */
+export const podeBuscarEBaixar = (p: Perfil, empresaId: string) =>
+  podeVer(p, empresaId) && (temModulo(p, "emissor") || temModulo(p, "busca"));
+
+/** Cancelar e substituir: escritório ou admin do cliente, nunca o usuário comum (AT-014). Só com o emissor. */
 export const podeCancelarOuSubstituir = (p: Perfil, empresaId: string) =>
-  p.ativo && (eEscritorio(p) ? p.empresasDaConta.includes(empresaId) : p.papel === "cliente_admin" && p.empresaId === empresaId);
+  p.ativo && temModulo(p, "emissor") && (eEscritorio(p) ? p.empresasDaConta.includes(empresaId) : p.papel === "cliente_admin" && p.empresaId === empresaId);
 
 /** Certificado, empresa, município: só o escritório. */
 export const podeGerirCertificado = (p: Perfil) => eEscritorio(p);

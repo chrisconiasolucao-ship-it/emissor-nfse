@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BuscaAdn } from "@/components/busca-adn";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
 import { Formulario } from "@/components/formulario";
+import { temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { diasParaVencer } from "@/lib/crypto/pfx";
 import { empresaAtual } from "@/lib/empresa-atual";
@@ -28,6 +29,17 @@ const quando = (iso: string) => {
  * topo busca pelo certificado A1 as NFS-e prestadas e tomadas da empresa aberta; planilha, XML avulso e repetir
  * o mês ficam em cartões menores embaixo.
  */
+/** Certificado que a busca no ADN usa: o da empresa ou, se ela usa procurador (0027), o do procurador escolhido. */
+async function lerCertificadoDaBusca(db: Awaited<ReturnType<typeof supabaseServidor>>, empresaId: string): Promise<{ data: { valido_ate: string } | null }> {
+  const { data: emp } = await db.from("empresa").select("certificado_uso, certificado_conta_id").eq("id", empresaId).maybeSingle();
+  if (emp?.certificado_uso === "procurador" && emp.certificado_conta_id) {
+    const { data } = await db.from("certificado_conta").select("valido_ate").eq("id", String(emp.certificado_conta_id)).eq("ativo", true).maybeSingle();
+    return { data: data ? { valido_ate: String(data.valido_ate) } : null };
+  }
+  const { data } = await db.from("certificado").select("valido_ate").eq("empresa_id", empresaId).eq("ativo", true).maybeSingle();
+  return { data: data ? { valido_ate: String(data.valido_ate) } : null };
+}
+
 /** A busca no ADN roda em rodadas de ~45 s chamadas pela tela; folga para a ação do servidor responder. */
 export const maxDuration = 120;
 
@@ -45,10 +57,12 @@ export default async function Importar() {
     );
   }
   const id = empresa.id;
+  // TEU BUSCA ADN (0034): sem o emissor, a tela é só a busca no ADN, sem planilha, modelo e repetir o mês
+  const emissor = temModulo(perfil, "emissor");
   const atual = competenciaAtual();
   const inicioMes = `${atual}T00:00:00-03:00`;
   const [{ data: cert }, { data: cursor }, recentes] = await Promise.all([
-    db.from("certificado").select("valido_ate").eq("empresa_id", id).eq("ativo", true).maybeSingle(),
+    lerCertificadoDaBusca(db, id),
     // adn_cursor não é legível pela tela (0006); a empresa já foi conferida pelo RLS em empresaAtual
     supabaseAdmin().from("adn_cursor").select("ultimo_nsu, atualizado_em").eq("empresa_id", id).maybeSingle(),
     db.from("documento").select("id, criado_em, nome_original, papel, outra_parte, outra_parte_documento, numero_nfse, competencia, valor").eq("empresa_id", id).eq("tipo", "xml_origem").order("criado_em", { ascending: false }).limit(8),
@@ -72,7 +86,7 @@ export default async function Importar() {
         <div className="adn-texto">
           <span className="adn-rot">Ambiente Nacional · certificado A1</span>
           <h2 id="t-adn">Buscar notas no ADN da Receita</h2>
-          <p>Traz as NFS-e em que a empresa aparece, prestadas e tomadas, direto do Ambiente de Dados Nacional, usando o certificado guardado. As prestadas viram modelo e preenchem tomadores e serviços.</p>
+          <p>Traz as NFS-e em que a empresa aparece, prestadas e tomadas, direto do Ambiente de Dados Nacional, usando o certificado guardado.{emissor ? " As prestadas viram modelo e preenchem tomadores e serviços." : " Depois, baixe os XMLs em lote para o seu sistema."}</p>
           {cert
             ? (
               <BuscaAdn empresaId={id} />
@@ -90,7 +104,7 @@ export default async function Importar() {
       </section>
 
       <section className="cartao lista-cadastro" aria-labelledby="t-recentes">
-        <div className="cartao-cab busca-linha" style={{ margin: 0 }}><h3 id="t-recentes" style={{ margin: 0 }}>Últimas notas guardadas</h3><span className="suave dir">do ADN e de XML enviado · <Link href="/notas?situacao=importada&tipo=todas&de=&ate=">Ver todas em Notas</Link></span></div>
+        <div className="cartao-cab busca-linha" style={{ margin: 0 }}><h3 id="t-recentes" style={{ margin: 0 }}>Últimas notas guardadas</h3><span className="suave dir">{emissor ? <>do ADN e de XML enviado · <Link href="/notas?situacao=importada&tipo=todas&de=&ate=">Ver todas em Notas</Link></> : <>do ADN · <Link href="/baixar">Baixar em lote</Link></>}</span></div>
         {docs.length === 0 ? <p className="suave" style={{ padding: 16, margin: 0 }}>Nenhuma nota guardada ainda. Use “Buscar agora”.</p> : (
           <div className="tabela sem-borda">
             <table>
@@ -106,7 +120,7 @@ export default async function Importar() {
                     <td className="nowrap">{d.competencia ? `${d.competencia.slice(5, 7)}/${d.competencia.slice(0, 4)}` : "—"}</td>
                     <td className="num">{d.valor != null ? reais(d.valor) : "—"}</td>
                     <td className="num">
-                      {d.papel === "tomada"
+                      {d.papel === "tomada" || !emissor
                         ? <a className="botao mini secundario" href={`/api/documentos/${d.id}`}>Baixar XML</a>
                         : <Link className="botao mini secundario" href={`/notas/nova?documento=${d.id}`}>Usar como modelo</Link>}
                     </td>
@@ -118,7 +132,7 @@ export default async function Importar() {
         )}
       </section>
 
-      <div className="outras-importacoes">
+      {emissor && <div className="outras-importacoes">
         <section className="cartao" aria-labelledby="t-planilha">
           <h3 id="t-planilha">Planilha</h3>
           <p className="suave">Até 30 notas por arquivo, no <a href="/api/modelo-planilha">modelo padrão</a>. Cada linha vira uma nota na fila.</p>
@@ -140,7 +154,7 @@ export default async function Importar() {
           <p className="suave">Escolha as notas do mês anterior (emitidas aqui ou importadas do ADN) e crie rascunhos para conferir, editar e emitir.</p>
           <div className="acoes"><Link className="botao secundario" href="/notas/repetir">Abrir Repetir mês anterior</Link></div>
         </section>
-      </div>
+      </div>}
     </>
   );
 }

@@ -8,9 +8,9 @@ const semAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-�
 
 /**
  * Troca rápida da empresa aberta: caixa com busca por nome ou CNPJ e a lista de todas as empresas ativas.
- * Escolher (clique ou ↑ ↓ Enter) já abre o painel da empresa.
+ * Escolher (clique ou ↑ ↓ Enter) já abre a empresa na tela `para` (o painel, no emissor).
  */
-export function TrocarEmpresa({ empresas, atual }: { empresas: Empresa[]; atual: string }) {
+export function TrocarEmpresa({ empresas, atual, para = "/painel" }: { empresas: Empresa[]; atual: string; para?: string }) {
   const id = useId();
   const [aberta, setAberta] = useState(false);
   const [termo, setTermo] = useState("");
@@ -37,7 +37,7 @@ export function TrocarEmpresa({ empresas, atual }: { empresas: Empresa[]; atual:
     if (e.id === atual) { setAberta(false); return; }
     // navegação completa: a rota grava o cookie da empresa e redireciona
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `/api/empresa-atual?id=${e.id}&para=%2Fpainel`;
+    window.location.href = `/api/empresa-atual?id=${e.id}&para=${encodeURIComponent(para)}`;
   }
   function tecla(ev: React.KeyboardEvent<HTMLInputElement>) {
     if (ev.key === "ArrowDown") { ev.preventDefault(); setAberta(true); setAtivo((i) => Math.min(i + 1, achadas.length - 1)); }

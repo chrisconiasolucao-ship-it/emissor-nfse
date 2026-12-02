@@ -48,7 +48,12 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
           <h1>{e.razao_social}</h1>
           <p>CNPJ {documento(e.cnpj)} · {e.regime}{e.ativa ? "" : " · desativada"}</p>
         </div>
-        {e.ativa && <div className="acoes">{escritorio ? <a className="botao" href={`/api/empresa-atual?id=${id}&para=/painel`}>Abrir painel da empresa</a> : <Link className="botao" href="/painel">Painel</Link>}</div>}
+        {e.ativa && (temModulo(perfil, "emissor")
+          ? <div className="acoes">{escritorio ? <a className="botao" href={`/api/empresa-atual?id=${id}&para=/painel`}>Abrir painel da empresa</a> : <Link className="botao" href="/painel">Painel</Link>}</div>
+          : <div className="acoes">
+              <a className="botao" href={escritorio ? `/api/empresa-atual?id=${id}&para=/importar` : "/importar"}>Buscar no ADN</a>
+              <a className="botao secundario" href={escritorio ? `/api/empresa-atual?id=${id}&para=/baixar` : "/baixar"}>Baixar em lote</a>
+            </div>)}
       </div>
       {!e.ativa && <div className="msg alerta">Esta empresa está desativada: não aparece nas listas nem no menu, e a busca no ADN não roda para ela.</div>}
       {e.pausada && (

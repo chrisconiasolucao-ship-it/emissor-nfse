@@ -50,7 +50,7 @@ export default async function Contas() {
       <div className="cab">
         <div>
           <h1>Contas e acessos</h1>
-          <p>Cada conta é um escritório ou um empresário, e só enxerga as próprias empresas. Conta em cortesia emite até a data de fim. Suspensa entra, vê e baixa as notas, mas não emite. Encerrada não entra. Cada conta só vê os módulos marcados; RAD e DAS ainda são ligados empresa por empresa no cadastro da empresa.</p>
+          <p>Cada conta é um escritório ou um empresário, e só enxerga as próprias empresas. Conta em cortesia emite até a data de fim. Suspensa entra, vê e baixa as notas, mas não emite. Encerrada não entra. Cada conta só vê os módulos marcados; RAD e DAS ainda são ligados empresa por empresa no cadastro da empresa. TEU BUSCA ADN é o acesso só para buscar no ADN e baixar em lote: marque ele e desmarque o Emissor (com o Emissor marcado, a busca já vem junto).</p>
         </div>
       </div>
 
@@ -69,6 +69,7 @@ export default async function Contas() {
                 <input type="hidden" name="pedido_id" value={p.id} />
                 <input type="hidden" name="decisao" value="aprovar" />
                 <label>Tipo <select name="tipo" defaultValue={p.tipo}><option value="escritorio">Escritório</option><option value="empresario">Empresário</option></select></label>
+                <label>Acesso <select name="acesso" defaultValue="completo"><option value="completo">Completo (emite)</option><option value="busca">Só buscar no ADN e baixar em lote</option></select></label>
                 <label>Dias de cortesia <input name="dias" type="number" min={0} max={365} defaultValue={60} style={{ width: 80 }} /></label>
               </Formulario>
               <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit" className="secundario">Recusar</button>}>
@@ -95,6 +96,12 @@ export default async function Contas() {
           <label>Quem vai entrar<input name="responsavel" required placeholder="Nome da pessoa" /></label>
           <label>E-mail de acesso<input name="email" type="email" required /></label>
           <label>Telefone (opcional)<input name="telefone" /></label>
+          <label>Acesso
+            <select name="acesso" defaultValue="completo">
+              <option value="completo">Completo: TEU EMISSOR NFSE (emite, cancela, busca e baixa)</option>
+              <option value="busca">Só buscar no ADN e baixar em lote (TEU BUSCA ADN, sem emitir)</option>
+            </select>
+          </label>
           <label>Dias de cortesia<input name="dias" type="number" min={0} max={365} defaultValue={60} /></label>
         </Formulario>
       </section>
@@ -115,7 +122,7 @@ export default async function Contas() {
               <div>
                 <h2 style={{ margin: 0 }}>{c.nome}{propria ? " (sua conta)" : ""}</h2>
                 <span className="suave">
-                  {c.tipo === "empresario" ? "Empresário" : "Escritório"}{c.documento ? ` · ${documento(c.documento)}` : ""} · {qtdEmpresas(c.id)} {qtdEmpresas(c.id) === 1 ? "empresa ativa" : "empresas ativas"} · desde {new Date(c.criado_em).toLocaleDateString("pt-BR")}{foneNoCabecalho && <> · <Fone numero={c.telefone} /></>}
+                  {c.tipo === "empresario" ? "Empresário" : "Escritório"}{modulo(c.id, "busca")?.liberado && !modulo(c.id, "emissor")?.liberado ? " · só busca no ADN e lote" : ""}{c.documento ? ` · ${documento(c.documento)}` : ""} · {qtdEmpresas(c.id)} {qtdEmpresas(c.id) === 1 ? "empresa ativa" : "empresas ativas"} · desde {new Date(c.criado_em).toLocaleDateString("pt-BR")}{foneNoCabecalho && <> · <Fone numero={c.telefone} /></>}
                 </span>
               </div>
               <span className={`selo ${vencida(c) ? "rejeitada" : s.selo}`}>
