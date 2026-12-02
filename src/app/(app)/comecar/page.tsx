@@ -67,7 +67,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
       <div className="cab">
         <div>
           <h1>Primeiros passos</h1>
-          <p>O seu acesso é para buscar no ADN da Receita as notas de serviço das suas empresas (prestadas e tomadas) e baixar os XMLs em lote para o seu sistema. Emitir e cancelar notas não fazem parte dele.</p>
+          <p>O seu acesso é para buscar no ADN da Receita as notas de serviço das suas empresas (prestadas e tomadas), conferir nos relatórios e baixar os XMLs em lote para o seu sistema. Emitir e cancelar notas não fazem parte dele.</p>
         </div>
       </div>
       {sem === "emissor" && <div className="msg alerta" role="status">Emitir, cancelar e cadastrar tomadores e serviços não estão liberados para a sua conta. Para liberar, fale com o suporte do Teu Emissor.</div>}
@@ -91,7 +91,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
             </li>
           ))}
         </ol>
-        {t.pronto && <p className="msg ok">Pronto. Todo dia de manhã o sistema busca sozinho as notas novas das suas empresas no ADN. No fim do mês, é só abrir a empresa e baixar o lote da competência.</p>}
+        {t.pronto && <p className="msg ok">Pronto. Todo dia de manhã o sistema busca sozinho as notas novas das suas empresas no ADN. No fim do mês, confira as notas em <Link href="/relatorios">Relatórios</Link> e baixe o lote da competência.</p>}
       </section>
 
       <section className="cartao lista-cadastro" aria-labelledby="t-empresas">

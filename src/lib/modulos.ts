@@ -9,7 +9,7 @@ export type InfoModulo = { id: Modulo; nome: string; resumo: string; inicio: str
 
 export const MODULOS: readonly InfoModulo[] = [
   { id: "emissor", nome: "TEU EMISSOR NFSE", resumo: "Emitir, cancelar e baixar as notas de serviço, e buscar as notas recebidas no ADN.", inicio: "/painel" },
-  { id: "busca", nome: "TEU BUSCA ADN", resumo: "Buscar no ADN as notas prestadas e tomadas e baixar os XMLs em lote. Não emite nem cancela notas.", inicio: "/comecar" },
+  { id: "busca", nome: "TEU BUSCA ADN", resumo: "Buscar no ADN as notas prestadas e tomadas, conferir nos relatórios e baixar os XMLs em lote. Não emite nem cancela notas.", inicio: "/comecar" },
   { id: "rad", nome: "TEU RAD", resumo: "CBS da Receita: créditos e débitos de cada empresa, conferência com as notas e DARF.", inicio: "/rad" },
   { id: "das", nome: "TEU DAS", resumo: "Apuração do Simples Nacional a partir das notas emitidas, com memória de cálculo.", inicio: "/das" },
 ];
@@ -29,12 +29,12 @@ export const COOKIE_MODULO = "teu-modulo";
 export const infoModulo = (m: Modulo): InfoModulo => MODULOS.find((x) => x.id === m)!;
 
 /** Telas que são só de um módulo. O resto (empresas, contas, avisos, municípios, início) é de todos. */
-const DO_EMISSOR = ["/painel", "/notas", "/tomadores", "/servicos", "/cadastros", "/relatorios"];
+const DO_EMISSOR = ["/painel", "/notas", "/tomadores", "/servicos", "/cadastros"];
 /**
- * Telas do TEU BUSCA ADN (só buscar no ADN e baixar em lote). O emissor completo também as tem.
+ * Telas do TEU BUSCA ADN (buscar no ADN, baixar em lote e conferir nos relatórios). O emissor completo também as tem.
  * /comecar é a trilha de primeiros passos de quem só busca e baixa.
  */
-const DA_BUSCA = ["/importar", "/baixar", "/api/notas/lote", "/comecar"];
+const DA_BUSCA = ["/importar", "/baixar", "/api/notas/lote", "/relatorios", "/comecar"];
 
 const dentro = (caminho: string, base: string) => caminho === base || caminho.startsWith(`${base}/`);
 
