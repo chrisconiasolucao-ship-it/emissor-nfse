@@ -1,7 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { logoDaEmpresa } from "@/lib/empresa/logo";
 import { reais } from "@/lib/money";
+import { gerarDanfse } from "@/lib/nfse/danfse";
 import type { DadosNota } from "./mensagens";
 
 export type NotaParaEnvio = {
@@ -73,6 +75,32 @@ export async function baixarConferido(admin: SupabaseClient, a: ArquivoNota): Pr
   const hash = createHash("sha256").update(buf).digest("hex");
   if (hash !== a.sha256) throw new ArquivoAlterado(`O arquivo ${a.nome} não confere com o original e não foi enviado.`);
   return buf;
+}
+
+/**
+ * DANFSe gerado na hora a partir do XML autorizado (com o SHA-256 conferido): sai sempre no leiaute atual,
+ * com a logo da empresa e a tarja de cancelada/substituída. O PDF guardado na emissão fica só como registro.
+ */
+export async function danfseAtual(admin: SupabaseClient, n: { id: string; empresa_id: string; documento_id: string | null; situacao: string }): Promise<Buffer> {
+  if (!n.documento_id) throw new Error("XML autorizado da nota não encontrado");
+  const { data: x } = await admin.from("documento").select("id, storage_path, sha256").eq("empresa_id", n.empresa_id).eq("id", n.documento_id).maybeSingle();
+  if (!x) throw new Error("XML autorizado da nota não encontrado");
+  const xml = await baixarConferido(admin, { id: x.id, tipo: "xml_autorizado", storage_path: x.storage_path, sha256: String(x.sha256).trim(), nome: "XML autorizado" });
+  const municipios = new Map<string, Promise<string | null>>();
+  const nomeMunicipio = (cod: string) => {
+    if (!municipios.has(cod)) {
+      municipios.set(cod, Promise.resolve(admin.from("municipio_situacao").select("nome, uf").eq("cod_ibge", cod).maybeSingle())
+        .then(({ data }) => (data ? `${String(data.nome)} / ${String(data.uf)}` : null)));
+    }
+    return municipios.get(cod)!;
+  };
+  const situacao = n.situacao === "cancelada" || n.situacao === "substituida" ? n.situacao : "autorizada";
+  return gerarDanfse(xml.toString("utf8"), { nomeMunicipio, situacao, logoEmpresa: await logoDaEmpresa(admin, n.empresa_id) });
+}
+
+/** Conteúdo de um arquivo da nota: o DANFSe sai gerado na hora (leiaute atual); o XML, conferido pelo SHA-256. */
+export async function conteudoDoArquivo(admin: SupabaseClient, n: { id: string; empresa_id: string; documento_id: string | null; situacao: string }, a: ArquivoNota): Promise<Buffer> {
+  return a.tipo === "danfse" && n.documento_id ? danfseAtual(admin, n) : baixarConferido(admin, a);
 }
 
 /** Segredo do link temporário do WhatsApp. */

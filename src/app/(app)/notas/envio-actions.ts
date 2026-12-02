@@ -7,7 +7,7 @@ import { z } from "zod";
 import { exigir, podeVer } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { config } from "@/lib/config";
-import { arquivosDaNota, baixarConferido, baseUrl, dadosDaNota, lerNotaParaEnvio, segredoDoLink } from "@/lib/envio/arquivos";
+import { arquivosDaNota, baseUrl, conteudoDoArquivo, dadosDaNota, lerNotaParaEnvio, segredoDoLink } from "@/lib/envio/arquivos";
 import { criarToken } from "@/lib/envio/link";
 import { lerEmails, montarEmail, remetente, telefoneWhatsApp } from "@/lib/envio/mensagens";
 import { enviarPeloResend } from "@/lib/envio/resend";
@@ -63,7 +63,7 @@ export async function enviarNotaPorEmail(_: Estado, form: FormData): Promise<Est
     const arquivos = await arquivosDaNota(admin, nota);
     if (!arquivos.some((a) => a.tipo === "danfse")) return { erro: "O DANFSe desta nota ainda não foi gerado. Aguarde alguns instantes e tente de novo." };
     const anexos = await Promise.all(
-      arquivos.map(async (a) => ({ nome: a.nome, conteudo: await baixarConferido(admin, a), tipo: a.tipo === "danfse" ? "application/pdf" : "application/xml" })),
+      arquivos.map(async (a) => ({ nome: a.nome, conteudo: await conteudoDoArquivo(admin, nota, a), tipo: a.tipo === "danfse" ? "application/pdf" : "application/xml" })),
     );
     const { assunto, html, texto } = montarEmail(dadosDaNota(nota), p.data.mensagem, links);
     const pedido = { para: lidos.emails, responderPara: nota.empresa.email || c.EMAIL_ESCRITORIO || smtp?.usuario || null, assunto, html, texto, anexos };

@@ -84,11 +84,11 @@ describe("montarLote", () => {
     expect(montarLote({ tipo: "prestadas", pdf: false, ...base }).resumo.every((r) => r.tipo === "Prestada")).toBe(true);
   });
 
-  it("com PDF: usa o DANFSe guardado da autorizada e gera o da importada", () => {
+  it("com PDF: gera o DANFSe da emitida (leiaute atual) e o da importada", () => {
     const { arquivos } = montarLote({ tipo: "ambas", pdf: true, ...base });
     const pdfs = arquivos.filter((a) => a.caminho.endsWith(".pdf"));
     expect(pdfs.map((a) => [a.caminho, a.doc.id, Boolean(a.gerarPdf), a.situacao ?? ""])).toEqual([
-      ["prestadas/PDF/NFSe-10-12345678000199.pdf", "p1", false, ""],
+      ["prestadas/PDF/NFSe-10-12345678000199.pdf", "x1", true, "autorizada"],
       ["prestadas/PDF/NFSe-77-11222333000144.pdf", "d3", true, ""],
       ["tomadas/PDF/NFSe-10-11222333000144.pdf", "d1", true, ""],
     ]);
