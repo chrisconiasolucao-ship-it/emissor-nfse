@@ -92,7 +92,7 @@ export type Resultado =
 export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado> {
   const ctx = await p.carregarContexto(n);
 
-  // 1. regra de município: bloqueia sem enviar (AT-002, AT-003)
+  // 1. regra de município: bloqueia sem enviar (AT-002); competência anterior só avisa na tela (AT-003)
   const regra = avaliarRegraMunicipio({ opSimpNac: ctx.empresa.opSimpNac, competencia: ctx.competencia, municipio: ctx.municipio });
   if (!regra.permitido) {
     await p.marcarRejeitada(n, regra.codigo, regra.motivo);
