@@ -12,6 +12,7 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
+import { avisoCompetenciaAnterior } from "@/lib/nfse/regra-municipio";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { reais } from "@/lib/money";
 import { codigoServico, documento } from "@/lib/formato";
@@ -188,6 +189,11 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
   const munPadrao = emp?.cod_municipio ?? "";
   // ISS fixo (sociedade de profissionais): o ISS não é calculado nem retido na nota
   const issFixo = emp?.regime_iss === "sociedade_profissionais";
+  // município que tinha emissor próprio: avisa sobre competência anterior a 11/2026 (não bloqueia)
+  const { data: munSit } = munPadrao ? await db.from("municipio_situacao").select("nome, uf, emissor_nacional").eq("cod_ibge", munPadrao).maybeSingle() : { data: null };
+  const avisoCompetencia = munSit
+    ? avisoCompetenciaAnterior("2026-10", { codIbge: munPadrao, nome: String(munSit.nome), uf: String(munSit.uf), ativoOperacional: true, emissorNacional: Boolean(munSit.emissor_nacional) })
+    : null;
   if (issFixo) retido = false;
   const liquido = liquidoResumo(v, retido);
   const travado = Boolean(deNota || p.documento);
@@ -262,6 +268,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={v.descricao} required maxLength={2000} /></label>
           <label>Valor (R$)<input name="valor" defaultValue={v.valor?.replace(".", ",")} required inputMode="decimal" /></label>
           <label>Competência<input name="competencia" type="month" defaultValue={v.competencia} required /></label>
+          {avisoCompetencia && <p className="suave largo" style={{ margin: 0 }}>Competência antes de 11/2026: {avisoCompetencia}</p>}
           {issFixo ? (
             <p className="msg alerta largo" style={{ margin: 0 }}>ISS fixo (sociedade de profissionais): o ISS não é calculado nesta nota e o tomador não retém ISS.</p>
           ) : (
