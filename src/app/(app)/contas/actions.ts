@@ -229,3 +229,16 @@ export async function alterarModulos(_: Estado, form: FormData): Promise<Estado>
   revalidatePath("/contas");
   return { ok: true, mensagem: "Módulos da conta atualizados." };
 }
+
+/**
+ * Módulos e situação da conta num botão só (pedido do José, 02/12/2026): grava os módulos e, se a tela
+ * mandou a situação (contas que não são a do dono), grava a situação também.
+ */
+export async function salvarConta(anterior: Estado, form: FormData): Promise<Estado> {
+  const m = await alterarModulos(anterior, form);
+  if (!m.ok) return m;
+  if (!form.has("situacao")) return m;
+  const s = await alterarSituacao(anterior, form);
+  if (!s.ok) return { erro: `Módulos gravados, mas a situação não: ${s.erro ?? "erro"}` };
+  return { ok: true, mensagem: "Módulos e situação da conta gravados." };
+}

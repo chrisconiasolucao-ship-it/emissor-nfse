@@ -6,7 +6,7 @@ import { documento } from "@/lib/formato";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { MODULOS } from "@/lib/modulos";
 import { telefoneWhatsApp } from "@/lib/envio/mensagens";
-import { alterarModulos, alterarSituacao, criarConta, decidirPedido, novoLink } from "./actions";
+import { criarConta, decidirPedido, novoLink, salvarConta } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -148,8 +148,11 @@ export default async function Contas() {
                 </tbody>
               </table>
             </div>
-            <Formulario acao={alterarModulos} className="grade" botao={<button type="submit" className="secundario">Salvar módulos</button>}>
+            {/* Um formulário só para módulos e situação: com dois botões, marcar os módulos e clicar em
+                "Salvar situação" perdia as caixas (pedido do José, 02/12/2026). */}
+            <Formulario acao={salvarConta} className="grade" botao={<button type="submit">{propria ? "Salvar módulos" : "Salvar módulos e situação"}</button>}>
               <input type="hidden" name="conta_id" value={c.id} />
+              <strong className="largo" style={{ margin: 0 }}>Módulos liberados</strong>
               {propria && <p className="suave largo" style={{ margin: 0 }}>A sua própria conta fica sempre com o Emissor. Para testar o acesso só de busca, crie uma conta de teste acima com outro e-mail e Acesso “Só buscar no ADN e baixar em lote”.</p>}
               {MODULOS.map((m) => {
                 const x = modulo(c.id, m.id);
@@ -163,22 +166,22 @@ export default async function Contas() {
                   </fieldset>
                 );
               })}
+              {!propria && (
+                <>
+                  <strong className="largo" style={{ margin: "8px 0 0" }}>Situação da conta</strong>
+                  <label>Situação
+                    <select name="situacao" defaultValue={c.situacao}>
+                      <option value="teste">Cortesia (emite até a data de fim)</option>
+                      <option value="ativa">Ativa</option>
+                      <option value="suspensa">Suspensa (não emite)</option>
+                      <option value="encerrada">Encerrada (não entra)</option>
+                    </select>
+                  </label>
+                  <label>Fim da cortesia<input name="cortesia_ate" type="date" defaultValue={c.cortesia_ate ?? ""} /></label>
+                  <label>Motivo (opcional)<input name="motivo" maxLength={300} /></label>
+                </>
+              )}
             </Formulario>
-            {!propria && (
-              <Formulario acao={alterarSituacao} className="grade" botao={<button type="submit" className="secundario">Salvar situação</button>}>
-                <input type="hidden" name="conta_id" value={c.id} />
-                <label>Situação
-                  <select name="situacao" defaultValue={c.situacao}>
-                    <option value="teste">Cortesia (emite até a data de fim)</option>
-                    <option value="ativa">Ativa</option>
-                    <option value="suspensa">Suspensa (não emite)</option>
-                    <option value="encerrada">Encerrada (não entra)</option>
-                  </select>
-                </label>
-                <label>Fim da cortesia<input name="cortesia_ate" type="date" defaultValue={c.cortesia_ate ?? ""} /></label>
-                <label>Motivo (opcional)<input name="motivo" maxLength={300} /></label>
-              </Formulario>
-            )}
           </section>
         );
       })}
