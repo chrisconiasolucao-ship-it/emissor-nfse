@@ -5,6 +5,7 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { documento } from "@/lib/formato";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { MODULOS } from "@/lib/modulos";
+import { telefoneWhatsApp } from "@/lib/envio/mensagens";
 import { alterarModulos, alterarSituacao, criarConta, decidirPedido, novoLink } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +17,15 @@ const SITUACAO: Record<string, { rotulo: string; selo: string }> = {
   encerrada: { rotulo: "Encerrada", selo: "cancelada" },
 };
 const data = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR") : "sem data de fim");
+/** Telefone com link para abrir a conversa no WhatsApp (quando o número é válido). */
+function Fone({ numero }: { numero: string | null }) {
+  if (!numero) return null;
+  const wa = telefoneWhatsApp(numero);
+  return wa ? <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="Abrir no WhatsApp">{numero}</a> : <>{numero}</>;
+}
 const hoje = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
-type Conta = { id: string; nome: string; tipo: string; documento: string | null; email: string | null; situacao: string; cortesia_ate: string | null; criado_em: string };
+type Conta = { id: string; nome: string; tipo: string; documento: string | null; email: string | null; telefone: string | null; situacao: string; cortesia_ate: string | null; criado_em: string };
 type Usuario = { usuario_id: string; conta_id: string; nome: string | null; email: string | null; papel: string; ativo: boolean };
 
 /** Dono do produto: quem tem acesso ao emissor, em que situação, e convite para o grupo fechado. */
@@ -27,7 +34,7 @@ export default async function Contas() {
   if (!eDono(perfil)) redirect("/painel");
   const admin = supabaseAdmin();
   const [{ data: contas }, { data: empresas }, { data: usuarios }, { data: pedidos }, { data: mods }] = await Promise.all([
-    admin.from("conta").select("id, nome, tipo, documento, email, situacao, cortesia_ate, criado_em").order("criado_em"),
+    admin.from("conta").select("id, nome, tipo, documento, email, telefone, situacao, cortesia_ate, criado_em").order("criado_em"),
     admin.from("empresa").select("conta_id, ativa"),
     admin.from("perfil_usuario").select("usuario_id, conta_id, nome, email, papel, ativo").order("nome"),
     admin.from("pedido_acesso").select("id, tipo, nome_conta, documento, responsavel, email, telefone, mensagem, criado_em").eq("situacao", "pendente").order("criado_em"),
@@ -55,7 +62,7 @@ export default async function Contas() {
           <div key={p.id} className="cartao" style={{ marginTop: 8 }}>
             <strong>{p.nome_conta}</strong>
             <span className="suave">{p.documento ? ` · ${documento(p.documento)}` : ""} · pedido em {new Date(p.criado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
-            <p style={{ margin: "4px 0" }}>{p.responsavel} · {p.email} · {p.telefone}</p>
+            <p style={{ margin: "4px 0" }}>{p.responsavel} · {p.email} · <Fone numero={p.telefone} /></p>
             {p.mensagem && <p className="suave" style={{ margin: "4px 0" }}>“{p.mensagem}”</p>}
             <div className="acoes">
               <Formulario acao={decidirPedido} className="em-linha" botao={<button type="submit">Liberar acesso</button>}>
@@ -96,13 +103,19 @@ export default async function Contas() {
         const s = SITUACAO[c.situacao] ?? { rotulo: c.situacao, selo: "" };
         const pessoas = doConta(c.id);
         const propria = c.id === perfil.contaId;
+        // O telefone fica na conta (veio do pedido de acesso ou do cadastro manual): aparece ao lado
+        // do e-mail de quem pediu; se ninguém tiver esse e-mail, aparece no cabeçalho da conta.
+        const mesmoEmail = (u: Usuario) => Boolean(c.email && u.email && u.email.toLowerCase() === c.email.toLowerCase());
+        const temDono = pessoas.some(mesmoEmail);
+        const telefoneDe = (u: Usuario) => (c.telefone && (mesmoEmail(u) || (!temDono && pessoas.length === 1)) ? c.telefone : null);
+        const foneNoCabecalho = c.telefone && !pessoas.some((u) => telefoneDe(u));
         return (
           <section className="cartao" key={c.id}>
             <div className="cab" style={{ marginBottom: 8 }}>
               <div>
                 <h2 style={{ margin: 0 }}>{c.nome}{propria ? " (sua conta)" : ""}</h2>
                 <span className="suave">
-                  {c.tipo === "empresario" ? "Empresário" : "Escritório"}{c.documento ? ` · ${documento(c.documento)}` : ""} · {qtdEmpresas(c.id)} {qtdEmpresas(c.id) === 1 ? "empresa ativa" : "empresas ativas"} · desde {new Date(c.criado_em).toLocaleDateString("pt-BR")}
+                  {c.tipo === "empresario" ? "Empresário" : "Escritório"}{c.documento ? ` · ${documento(c.documento)}` : ""} · {qtdEmpresas(c.id)} {qtdEmpresas(c.id) === 1 ? "empresa ativa" : "empresas ativas"} · desde {new Date(c.criado_em).toLocaleDateString("pt-BR")}{foneNoCabecalho && <> · <Fone numero={c.telefone} /></>}
                 </span>
               </div>
               <span className={`selo ${vencida(c) ? "rejeitada" : s.selo}`}>
@@ -116,7 +129,7 @@ export default async function Contas() {
                   {pessoas.length === 0 && <tr><td colSpan={3} className="suave">Ninguém com acesso.</td></tr>}
                   {pessoas.map((u) => (
                     <tr key={u.usuario_id}>
-                      <td>{u.nome ?? "—"}<span className="suave">{u.email}{u.ativo ? "" : " · inativo"}</span></td>
+                      <td>{u.nome ?? "—"}<span className="suave">{u.email}{telefoneDe(u) && <> · <Fone numero={telefoneDe(u)} /></>}{u.ativo ? "" : " · inativo"}</span></td>
                       <td>{u.papel.startsWith("escritorio") ? "administra a conta" : "usuário de empresa"}</td>
                       <td className="num">
                         <Formulario acao={novoLink} className="em-linha" botao={<button type="submit" className="mini secundario">Gerar link de senha</button>}>
