@@ -220,7 +220,7 @@ export async function alterarModulos(_: Estado, form: FormData): Promise<Estado>
     if (!ate.success) return { erro: "Data de fim inválida." };
     linhas.push({ conta_id: contaId, modulo: m, liberado: form.get(`m_${m}`) === "on", ate: ate.data ?? null, atualizado_em: new Date().toISOString() });
   }
-  if (contaId === perfil.contaId && !linhas.find((l) => l.modulo === "emissor")!.liberado) return { erro: "A sua própria conta fica sempre com o Emissor." };
+  if (contaId === perfil.contaId && !linhas.find((l) => l.modulo === "emissor")!.liberado) return { erro: "A sua própria conta fica sempre com o Emissor, então nada foi gravado. Para testar o acesso só de busca, crie uma conta de teste em “Liberar acesso para uma conta nova” com outro e-mail e Acesso “Só buscar no ADN e baixar em lote”." };
   const admin = supabaseAdmin();
   const { data: antes } = await admin.from("conta_modulo").select("modulo, liberado, ate").eq("conta_id", contaId);
   const { error } = await admin.from("conta_modulo").upsert(linhas, { onConflict: "conta_id,modulo" });

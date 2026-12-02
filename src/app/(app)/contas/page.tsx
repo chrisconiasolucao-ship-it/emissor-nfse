@@ -150,11 +150,15 @@ export default async function Contas() {
             </div>
             <Formulario acao={alterarModulos} className="grade" botao={<button type="submit" className="secundario">Salvar módulos</button>}>
               <input type="hidden" name="conta_id" value={c.id} />
+              {propria && <p className="suave largo" style={{ margin: 0 }}>A sua própria conta fica sempre com o Emissor. Para testar o acesso só de busca, crie uma conta de teste acima com outro e-mail e Acesso “Só buscar no ADN e baixar em lote”.</p>}
               {MODULOS.map((m) => {
                 const x = modulo(c.id, m.id);
+                // na própria conta o Emissor não sai (a ação recusa): fica marcado e travado
+                const travado = propria && m.id === "emissor";
                 return (
                   <fieldset key={m.id} className="modulo-conta">
-                    <label><input type="checkbox" name={`m_${m.id}`} defaultChecked={Boolean(x?.liberado)} /> {m.nome}</label>
+                    {travado && <input type="hidden" name="m_emissor" value="on" />}
+                    <label><input type="checkbox" name={travado ? undefined : `m_${m.id}`} defaultChecked={travado || Boolean(x?.liberado)} disabled={travado} /> {m.nome}</label>
                     <label>Liberado até (opcional)<input name={`ate_${m.id}`} type="date" defaultValue={x?.ate ?? ""} /></label>
                   </fieldset>
                 );
