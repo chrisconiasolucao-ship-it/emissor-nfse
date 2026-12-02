@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ipDe, logSeguranca } from "@/lib/auditoria/audit";
+import { danfseAtual } from "@/lib/envio/arquivos";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 
@@ -21,7 +22,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const admin = supabaseAdmin();
   const ip = ipDe(req.headers);
 
-  const { data: doc } = await db.from("documento").select("empresa_id, id, tipo, storage_path, sha256, nome_original").eq("id", id).maybeSingle();
+  const { data: doc } = await db.from("documento").select("empresa_id, id, tipo, storage_path, sha256, nome_original, nota_id").eq("id", id).maybeSingle();
   if (!doc) {
     await logSeguranca(admin, { evento: "acesso_negado", usuarioId: u.user.id, email: u.user.email, ip, alvo: `documento:${id}` });
     return NextResponse.json({ erro: "documento não encontrado" }, { status: 404 });
@@ -36,6 +37,22 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
   await logSeguranca(admin, { evento: "download_documento", usuarioId: u.user.id, email: u.user.email, ip, empresaId: doc.empresa_id, alvo: `documento:${doc.id}`, detalhe: { tipo: doc.tipo } });
   const nome = doc.nome_original ?? `${doc.tipo}-${doc.id}.${doc.tipo === "danfse" ? "pdf" : "xml"}`;
+  // DANFSe de nota emitida aqui: gerado na hora a partir do XML autorizado, para sair sempre no leiaute atual
+  if (doc.tipo === "danfse" && doc.nota_id) {
+    const { data: nota } = await admin.from("nota").select("id, empresa_id, documento_id, situacao, numero_nfse").eq("empresa_id", doc.empresa_id).eq("id", doc.nota_id).maybeSingle();
+    if (nota?.documento_id) {
+      try {
+        const pdf = await danfseAtual(admin, nota);
+        const arquivo = `NFSe-${nota.numero_nfse ?? String(nota.id).slice(0, 8)}-DANFSe.pdf`;
+        return new NextResponse(new Uint8Array(pdf), {
+          headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="${arquivo.replace(/[^\w.-]/g, "_")}"`, "cache-control": "no-store" },
+        });
+      } catch (e) {
+        console.error("danfseAtual", doc.nota_id, e);
+        // sem XML legível, entrega o PDF guardado na emissão
+      }
+    }
+  }
   const { data: url, error } = await admin.storage.from("documentos").createSignedUrl(doc.storage_path, 60, { download: nome });
   if (error || !url) return NextResponse.json({ erro: "não gerou o link" }, { status: 500 });
   return NextResponse.redirect(url.signedUrl, 302);

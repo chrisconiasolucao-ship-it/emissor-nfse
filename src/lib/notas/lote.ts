@@ -108,11 +108,8 @@ export function montarLote(e: {
       const base = livre("prestadas", nomeBase(n.numero_nfse, n.tomador?.documento, n.id));
       arquivos.push({ caminho: `prestadas/${base}.xml`, doc: xml });
       if (e.pdf) {
-        const danfse = n.danfse_documento_id ? porId.get(n.danfse_documento_id) : undefined;
-        // o DANFSe guardado é o da autorização; cancelada/substituída sai gerada de novo com a tarja
-        arquivos.push(danfse && sit === "autorizada"
-          ? { caminho: `prestadas/PDF/${base}.pdf`, doc: danfse }
-          : { caminho: `prestadas/PDF/${base}.pdf`, doc: xml, gerarPdf: true, situacao: sit });
+        // o DANFSe sai gerado do XML: leiaute atual e, se for o caso, tarja de cancelada/substituída
+        arquivos.push({ caminho: `prestadas/PDF/${base}.pdf`, doc: xml, gerarPdf: true, situacao: sit });
       }
       resumo.push({
         tipo: "Prestada", origem: "Emitida no sistema", situacao: ROTULO[n.situacao] ?? n.situacao, numero: n.numero_nfse ?? "",
