@@ -49,6 +49,7 @@ async function assinarAgora(pedido: Pedido, automatico: boolean): Promise<Estado
 /** Cliente (ou escritório) pede o faturamento do ano assinado. */
 export async function pedirFaturamentoAssinado(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
+  if (eEscritorio(perfil)) return { erro: "O escritório não precisa pedir: use Baixar PDF assinado no relatório Faturamento mensal." };
   const empresaId = String(form.get("empresa") ?? "");
   const ano = Number(form.get("ano"));
   if (!UUID.test(empresaId)) return { erro: "Escolha uma empresa no filtro antes de pedir o faturamento assinado." };
@@ -68,8 +69,7 @@ export async function pedirFaturamentoAssinado(_: Estado, form: FormData): Promi
     id = String(novo.id);
   }
   const pedido = { id, empresa_id: empresaId, conta_id: String(emp.conta_id), ano };
-  // escritório pedindo = o próprio escritório aprovando; empresa liberada = sai na hora
-  if (eEscritorio(perfil)) return assinarAgora(pedido, false);
+  // empresa liberada = sai na hora (o escritório não pede: baixa direto pelo relatório)
   if (emp.faturamento_assinado_auto) return assinarAgora(pedido, true);
   revalidatePath(CAMINHO);
   return { ok: true, mensagem: aberto ? `Já existe um pedido do faturamento de ${ano} aguardando o contador.` : `Pedido enviado. Quando o contador aprovar, o PDF assinado aparece em Faturamento assinado.` };

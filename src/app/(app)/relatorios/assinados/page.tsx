@@ -84,8 +84,8 @@ export default async function Assinados() {
       <div className="cab">
         <div>
           <p style={{ margin: 0 }}><Link href="/relatorios">Relatórios</Link></p>
-          <h1>Faturamento assinado</h1>
-          <p>{escritorio ? "Pedidos dos clientes, assinatura do contador e empresas liberadas" : "Seus pedidos de faturamento com assinatura digital"}</p>
+          <h1>{escritorio ? "Pedidos de assinatura" : "Faturamento assinado"}</h1>
+          <p>{escritorio ? "Pedidos dos clientes para aprovar. Para gerar você mesmo, use Baixar PDF assinado no relatório Faturamento mensal." : "Seus pedidos de faturamento com assinatura digital"}</p>
         </div>
         <div className="acoes"><Link className="botao secundario" href="/relatorios/faturamento">Abrir Faturamento mensal</Link></div>
       </div>

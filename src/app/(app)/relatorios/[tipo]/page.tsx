@@ -42,6 +42,10 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
   }
   const exportar = (formato: string) => `/api/relatorios/${tipo}?${qs.toString()}&formato=${formato}`;
   const usaPeriodo = tipo === "notas" || tipo === "iss" || tipo === "tomadas" || tipo === "ocorrencias";
+  // pedidos de clientes aguardando o escritório (só o aviso; a aprovação fica em Faturamento assinado)
+  const pendentes = tipo === "faturamento" && escritorio
+    ? ((await db.from("pedido_assinatura").select("id", { count: "exact", head: true }).eq("situacao", "pendente")).count ?? 0)
+    : 0;
   const maior = Math.max(0, ...(r.grafico ?? []).map((b) => Number(b.valor) || 0));
 
   return (
@@ -108,20 +112,27 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
               <strong>Faturamento assinado digitalmente</strong>
               <span className="suave" style={{ display: "block" }}>
                 {!m.empresaId
-                  ? "Escolha uma empresa no filtro para pedir o PDF assinado."
+                  ? "Escolha uma empresa no filtro para gerar o PDF assinado."
                   : escritorio
-                    ? `Gera o PDF de ${f.ano} já assinado pela empresa e pelo contador (certificado ICP-Brasil).`
+                    ? `Baixa o PDF de ${f.ano} já assinado pela empresa e pelo contador (certificado ICP-Brasil).`
                     : `Peça o PDF de ${f.ano} com as assinaturas digitais da empresa e do contador. O escritório confirma e o arquivo aparece em Faturamento assinado.`}
               </span>
+              {escritorio && pendentes > 0 && (
+                <Link href="/relatorios/assinados" className="msg alerta" style={{ display: "inline-block", marginTop: 6 }}>
+                  {pendentes} {pendentes === 1 ? "pedido de cliente aguardando" : "pedidos de clientes aguardando"} aprovação
+                </Link>
+              )}
             </span>
             <span className="acoes">
-              <Link className="botao secundario" href="/relatorios/assinados">{escritorio ? "Pedidos de assinatura" : "Meus pedidos"}</Link>
-              {m.empresaId && (
-                <Formulario acao={pedirFaturamentoAssinado} className="em-linha" botao={<button type="submit">{escritorio ? "Gerar PDF assinado" : "Pedir faturamento assinado"}</button>}>
+              {!escritorio && <Link className="botao secundario" href="/relatorios/assinados">Meus pedidos</Link>}
+              {m.empresaId && (escritorio ? (
+                <a className="botao" href={`/api/relatorios/faturamento-assinado?empresa=${m.empresaId}&ano=${f.ano}`}>Baixar PDF assinado</a>
+              ) : (
+                <Formulario acao={pedirFaturamentoAssinado} className="em-linha" botao={<button type="submit">Pedir faturamento assinado</button>}>
                   <input type="hidden" name="empresa" value={m.empresaId} />
                   <input type="hidden" name="ano" value={f.ano} />
                 </Formulario>
-              )}
+              ))}
             </span>
           </div>
         </div>

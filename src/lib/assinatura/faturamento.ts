@@ -52,7 +52,9 @@ const docTitular = (a: CertificadoAberto) => (a.cnpjTitular ? `CNPJ ${documento(
  * próprio aqui: sai só a assinatura do contador, e o PDF diz isso.
  * db: sessão de quem está agindo (o relatório respeita o RLS dele); admin: certificados e Storage.
  */
-export async function gerarFaturamentoAssinado(db: Db, admin: SupabaseClient, perfil: Perfil & { nome: string | null; email: string | null }, pedido: Pedido): Promise<ResultadoAssinatura> {
+export type PdfAssinado = { pdf: Uint8Array; total: string; assinaturas: ResultadoAssinatura["assinaturas"] };
+
+export async function montarFaturamentoAssinado(db: Db, admin: SupabaseClient, perfil: Perfil & { nome: string | null; email: string | null }, pedido: Omit<Pedido, "id">): Promise<PdfAssinado> {
   const contador = await certificadoDoContador(admin, pedido.conta_id);
 
   let empresa: Aberto | null = null;
@@ -97,19 +99,24 @@ export async function gerarFaturamentoAssinado(db: Db, admin: SupabaseClient, pe
   if (empresa) pdf = assinarCampo(pdf, campos[k++]!, assinante(empresa, empresa.aberto.titular, `Confirmo o faturamento de ${pedido.ano}`));
   pdf = assinarCampo(pdf, campos[k]!, assinante(contador.cert, contador.nome, `Contador responsavel, CRC ${contador.crc}`));
 
-  const sha256 = createHash("sha256").update(pdf).digest("hex");
-  const storagePath = `${pedido.empresa_id}/faturamento-assinado/${pedido.id}-${sha256.slice(0, 12)}.pdf`;
-  const up = await admin.storage.from("documentos").upload(storagePath, Buffer.from(pdf), { contentType: "application/pdf", upsert: false });
-  if (up.error) throw new Error(`não guardou o PDF assinado: ${up.error.message}`);
-
-  const total = String(relatorio.total?.[2] ?? "0");
   return {
-    storagePath, sha256, total,
+    pdf,
+    total: String(relatorio.total?.[2] ?? "0"),
     assinaturas: [
       ...(empresa ? [{ papel: "empresa", nome: empresa.aberto.titular, documento: docTitular(empresa.aberto) }] : []),
       { papel: "contador", nome: contador.nome, documento: `CRC ${contador.crc}` },
     ],
   };
+}
+
+/** Pedido do cliente: gera, assina e guarda o PDF para ele baixar depois. */
+export async function gerarFaturamentoAssinado(db: Db, admin: SupabaseClient, perfil: Perfil & { nome: string | null; email: string | null }, pedido: Pedido): Promise<ResultadoAssinatura> {
+  const { pdf, total, assinaturas } = await montarFaturamentoAssinado(db, admin, perfil, pedido);
+  const sha256 = createHash("sha256").update(pdf).digest("hex");
+  const storagePath = `${pedido.empresa_id}/faturamento-assinado/${pedido.id}-${sha256.slice(0, 12)}.pdf`;
+  const up = await admin.storage.from("documentos").upload(storagePath, Buffer.from(pdf), { contentType: "application/pdf", upsert: false });
+  if (up.error) throw new Error(`não guardou o PDF assinado: ${up.error.message}`);
+  return { storagePath, sha256, total, assinaturas };
 }
 
 /** Quem decide pedidos: o escritório da conta da empresa. */
