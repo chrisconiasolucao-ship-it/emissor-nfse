@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoBaixar } from "@/components/botao-baixar";
 import { Formulario } from "@/components/formulario";
 import { eEscritorio } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
@@ -64,7 +65,7 @@ export default async function Assinados() {
         {p.erro && p.situacao === "pendente" && <div className="msg erro">Última tentativa: {p.erro}</div>}
       </div>
       <div className="acoes">
-        {p.situacao === "assinado" && <a className="botao mini" href={`/api/relatorios/assinados/${p.id}`}>Baixar PDF assinado</a>}
+        {p.situacao === "assinado" && <BotaoBaixar className="botao mini" href={`/api/relatorios/assinados/${p.id}`}>Baixar PDF assinado</BotaoBaixar>}
         {acoes && (
           <>
             <Formulario acao={aprovarPedido} className="em-linha" botao={<button type="submit" className="mini">Aprovar e assinar</button>}>
