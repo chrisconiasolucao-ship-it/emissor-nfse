@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fixture montada a partir do DANFSe da nota 171 baixado do portal nacional (para comparar o desenho). -->
+<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">
+  <infNFSe Id="NFS43028082224484359000140000000000017126112735364934">
+    <xLocEmi>Caçapava do Sul</xLocEmi>
+    <xLocPrestacao>Caçapava do Sul</xLocPrestacao>
+    <nNFSe>171</nNFSe>
+    <cLocIncid>4302808</cLocIncid>
+    <xLocIncid>Caçapava do Sul</xLocIncid>
+    <xTribNac>Assessoria e consultoria em informática.</xTribNac>
+    <verAplic>SefinNac_1.0.0</verAplic>
+    <ambGer>2</ambGer>
+    <tpEmis>1</tpEmis>
+    <procEmi>1</procEmi>
+    <cStat>107</cStat>
+    <dhProc>2026-11-30T15:21:23-03:00</dhProc>
+    <nDFSe>171</nDFSe>
+    <emit>
+      <CNPJ>24484359000140</CNPJ>
+      <xNome>JOSE CARLOS BARBOSA PEREIRA 02500988066</xNome>
+      <enderNac><xLgr>1A RUA SILVA JARDIM</xLgr><nro>435</nro><xBairro>CENTRO</xBairro><cMun>4302808</cMun><UF>RS</UF><CEP>96570000</CEP></enderNac>
+    </emit>
+    <valores><vLiq>5850.00</vLiq></valores>
+    <DPS versao="1.00">
+      <infDPS Id="DPS430280822448435900014000900000000000000006">
+        <tpAmb>1</tpAmb>
+        <dhEmi>2026-11-30T15:21:22-03:00</dhEmi>
+        <verAplic>TeuEmissor_1.0</verAplic>
+        <serie>900</serie>
+        <nDPS>6</nDPS>
+        <dCompet>2026-11-01</dCompet>
+        <tpEmit>1</tpEmit>
+        <cLocEmi>4302808</cLocEmi>
+        <prest>
+          <CNPJ>24484359000140</CNPJ>
+          <regTrib><opSimpNac>2</opSimpNac><regEspTrib>0</regEspTrib></regTrib>
+        </prest>
+        <toma>
+          <CNPJ>03940165000131</CNPJ>
+          <xNome>MICROSET SISTEMAS E CONSULTORIAS LTDA</xNome>
+          <end>
+            <endNac><cMun>4302808</cMun><CEP>96570000</CEP></endNac>
+            <xLgr>ULHOA CINTRA</xLgr>
+            <nro>253</nro>
+            <xBairro>CENTRO</xBairro>
+          </end>
+        </toma>
+        <serv>
+          <locPrest><cLocPrestacao>4302808</cLocPrestacao></locPrest>
+          <cServ>
+            <cTribNac>010601</cTribNac>
+            <xDescServ>CONSULTORIA MENSAL</xDescServ>
+          </cServ>
+        </serv>
+        <valores>
+          <vServPrest><vServ>5850.00</vServ></vServPrest>
+          <trib>
+            <tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun>
+            <totTrib><indTotTrib>0</indTotTrib></totTrib>
+          </trib>
+        </valores>
+      </infDPS>
+    </DPS>
+  </infNFSe>
+</NFSe>
