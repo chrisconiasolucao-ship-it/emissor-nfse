@@ -222,7 +222,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
       ...(varias ? [{ rotulo: "Empresa", largura: 1.4 }] : []),
       { rotulo: "Tomador", largura: 1.6 }, { rotulo: "CPF/CNPJ" }, { rotulo: "Serviço" },
       { rotulo: "Valor", tipo: "valor" as const }, { rotulo: "ISS", tipo: "valor" as const }, { rotulo: "ISS retido?" },
-      { rotulo: "Retenções federais", tipo: "valor" as const }, { rotulo: "Situação", tipo: "selo" as const },
+      { rotulo: "Retenções federais", tipo: "valor" as const }, { rotulo: "Situação", tipo: "selo" as const, foraDoPdf: true },
     ];
     const validas = resumos.filter((r) => r.valida);
     const foraDoTotal = resumos.filter((r) => r.situacao === "cancelada" || r.situacao === "substituida");
