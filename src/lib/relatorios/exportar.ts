@@ -222,8 +222,9 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape, quadro?: Quadro
     const altCartao = 44 + Math.max(...quadro.itens.map((a) => linhasDe(a.detalhe).length)) * 10;
     const linhasCartoes = Math.ceil(quadro.itens.length / 2);
     const altConferir = 26 + quadro.avisos.length * 11;
-    const altura = 40 + 22 + linhasCartoes * (altCartao + 12) + 16 + altConferir;
-    if (y - altura < M + 20) {
+    // a conferência vai no pé da última página, logo acima do rodapé; o resto precisa caber acima dela
+    const altura = 40 + 22 + linhasCartoes * (altCartao + 12);
+    if (y - altura < 30 + altConferir + 16) {
       page = pdf.addPage([W, H]);
       paginas.push(page);
       y = H - M - 10;
@@ -247,14 +248,15 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape, quadro?: Quadro
       linhasDe(a.detalhe).forEach((l, i) => escrever(page, l, x + 12, topo - 41 - i * 10, { size: 7.5, color: SUAVE, largura: lg - 24 }));
     });
     y -= altCartao + 16;
-    // conferência, em quadro separado
-    y -= 10;
-    page.drawRectangle({ x: M, y: y - altConferir + 10, width: util, height: altConferir, borderColor: BORDA, borderWidth: 0.6 });
-    escrever(page, "Como conferir as assinaturas", M + 12, y - 4, { font: negrito, size: 8.5, color: GRAFITE });
-    y -= 18;
+    // conferência, em quadro separado no pé da página (onde fica o rodapé)
+    const base = 30;
+    page.drawRectangle({ x: M, y: base, width: util, height: altConferir, borderColor: BORDA, borderWidth: 0.6 });
+    let yc = base + altConferir - 14;
+    escrever(page, "Como conferir as assinaturas", M + 12, yc, { font: negrito, size: 8.5, color: GRAFITE });
+    yc -= 14;
     for (const o of quadro.avisos) {
-      escrever(page, o, M + 12, y, { size: 7.5, color: SUAVE, largura: util - 24 });
-      y -= 11;
+      escrever(page, o, M + 12, yc, { size: 7.5, color: SUAVE, largura: util - 24 });
+      yc -= 11;
     }
   }
 
