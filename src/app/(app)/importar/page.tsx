@@ -79,7 +79,7 @@ export default async function Importar() {
   return (
     <>
       <div className="cab">
-        <div><h1>Importar</h1><p>{empresa.razao_social} · CNPJ {documento(empresa.cnpj)}</p></div>
+        <div><h1>{emissor ? "Importar" : "Buscar no ADN"}</h1><p>{empresa.razao_social} · CNPJ {documento(empresa.cnpj)}</p></div>
       </div>
 
       <section className="adn" aria-labelledby="t-adn">
