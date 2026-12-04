@@ -8,7 +8,7 @@ import { modulosValendo, type Modulo } from "@/lib/modulos";
 import type { Perfil } from "./permissoes";
 
 /** Perfil do usuário logado, lido com a sessão dele (RLS). Sem sessão ou perfil inativo ⇒ login. */
-export const perfilAtual = cache(async (): Promise<Perfil & { email: string | null; nome: string | null }> => {
+export const perfilAtual = cache(async (): Promise<Perfil & { email: string | null; nome: string | null; criadoEm: string | null; novidadesVistas: string[] }> => {
   const db = await supabaseServidor();
   const { data: u } = await db.auth.getUser();
   if (!u.user) redirect("/login");
@@ -30,6 +30,9 @@ export const perfilAtual = cache(async (): Promise<Perfil & { email: string | nu
     modulos,
     usuarioId: data.usuario_id, papel: data.papel, empresaId: data.empresa_id, ativo: data.ativo, email: data.email, nome: data.nome,
     contaId: data.conta_id, empresasDaConta: empresas,
+    // janela de novidades (04/12/2026): ids já vistos ficam no app_metadata do Auth
+    criadoEm: u.user.created_at ?? null,
+    novidadesVistas: Array.isArray(u.user.app_metadata?.novidades_vistas) ? (u.user.app_metadata.novidades_vistas as unknown[]).map(String) : [],
   };
 });
 

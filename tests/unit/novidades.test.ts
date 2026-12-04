@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { NOVIDADES, novidadesDoPerfil } from "@/lib/novidades/lista";
+import type { Perfil } from "@/lib/auth/permissoes";
+
+const base: Perfil = { usuarioId: "u", papel: "escritorio_admin", empresaId: null, ativo: true, contaId: "c", empresasDaConta: [], modulos: ["emissor"] };
+const ids = (p: Perfil, criado: string | null = "2026-11-01T12:00:00Z") => novidadesDoPerfil(p, criado).map((n) => n.id);
+
+describe("novidades", () => {
+  it("ids únicos", () => {
+    expect(new Set(NOVIDADES.map((n) => n.id)).size).toBe(NOVIDADES.length);
+  });
+  it("escritório vê as duas, com o painel de acompanhar", () => {
+    const n = novidadesDoPerfil(base, "2026-11-01T12:00:00Z");
+    expect(n.map((x) => x.id)).toEqual(["2026-12-empresa-outro-escritorio", "2026-12-agendar-notas"]);
+    expect(n.find((x) => x.id === "2026-12-agendar-notas")!.link).toBe("/agendadas/acompanhar");
+  });
+  it("cliente vê só Agendar, na tela dele", () => {
+    const n = novidadesDoPerfil({ ...base, papel: "cliente_admin", empresaId: "e" }, null);
+    expect(n.map((x) => [x.id, x.link])).toEqual([["2026-12-agendar-notas", "/agendadas"]]);
+  });
+  it("acesso só busca não vê Agendar", () => {
+    expect(ids({ ...base, modulos: ["busca"] })).toEqual(["2026-12-empresa-outro-escritorio"]);
+  });
+  it("usuário criado depois da novidade não vê", () => {
+    expect(ids(base, "2026-12-05T12:00:00Z")).toEqual([]);
+    expect(ids(base, "2026-12-04T23:00:00Z")).toHaveLength(2); // 20h em Brasília, mesmo dia
+  });
+});
