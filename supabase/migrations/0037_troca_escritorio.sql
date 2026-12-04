@@ -57,7 +57,7 @@ drop policy if exists troca_ler on public.troca_escritorio;
 create policy troca_ler on public.troca_escritorio for select to authenticated
   using (app.e_dono() or (app.e_escritorio() and (app.pode_ver(empresa_origem_id) or app.pode_ver(empresa_destino_id))));
 
--- 3. aviso novo
+-- 3. aviso novo (inclui 'recorrente', da 0035 das notas agendadas, rodando antes ou depois dela)
 do $$
 declare c text;
 begin
@@ -69,7 +69,7 @@ begin
 end $$;
 alter table public.aviso add constraint aviso_tipo_check check (tipo in (
   'emissao_cliente', 'cancelamento', 'substituicao', 'certificado_vencendo', 'certificado_invalido',
-  'empresa_pausada', 'municipios_desatualizados', 'falha_copia', 'auditoria_quebrada', 'troca_escritorio'));
+  'empresa_pausada', 'municipios_desatualizados', 'falha_copia', 'auditoria_quebrada', 'recorrente', 'troca_escritorio'));
 
 -- 4. abrir: chamado pelo servidor depois de cadastrar (ou mudar o CNPJ de) uma empresa
 create or replace function public.fn_abrir_troca_escritorio(p_empresa_id uuid)
