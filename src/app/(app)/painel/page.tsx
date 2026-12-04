@@ -85,6 +85,7 @@ export default async function Painel() {
         </div>
       </div>
 
+      {empresa.emissao_encerrada_em && <div className="msg alerta">{empresa.emissao_encerrada_motivo ?? "A emissão desta empresa foi encerrada neste escritório."} As notas antigas continuam aqui para ver e baixar. <Link href={`/empresas/${id}`}>Ver no cadastro</Link></div>}
       {empresa.pausada && <div className="msg alerta">Emissão pausada{empresa.motivo_pausa ? `: ${empresa.motivo_pausa}` : ""}. <Link href={`/empresas/${id}`}>Ver no cadastro</Link></div>}
       {!cert && <div className="msg alerta">Esta empresa não tem certificado A1: a emissão fica parada. <Link href={`/empresas/${id}`}>Enviar certificado</Link></div>}
       {dias !== null && dias <= 30 && <div className="msg alerta">O certificado vence em {dias} {dias === 1 ? "dia" : "dias"}. <Link href={`/empresas/${id}`}>Trocar certificado</Link></div>}

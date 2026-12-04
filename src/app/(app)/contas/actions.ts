@@ -229,3 +229,19 @@ export async function alterarModulos(_: Estado, form: FormData): Promise<Estado>
   revalidatePath("/contas");
   return { ok: true, mensagem: "Módulos da conta atualizados." };
 }
+
+/** Troca de escritório (0037) contestada ou com certificado de procurador: o dono decide com quem a emissão fica. */
+export async function decidirTroca(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  exigir(eDono(perfil), "Só o dono do produto decide troca de escritório.");
+  const id = z.uuid().parse(form.get("troca_id"));
+  const passar = form.get("decisao") === "passar";
+  const admin = supabaseAdmin();
+  const { error } = passar
+    ? await admin.rpc("fn_concluir_troca_escritorio", { p_troca_id: id, p_como: "dono", p_quem: perfil.usuarioId })
+    : await admin.rpc("fn_recusar_troca_escritorio", { p_troca_id: id, p_quem: perfil.usuarioId });
+  if (error) return { erro: error.message };
+  await auditar(admin, { empresaId: null, acao: passar ? "troca_escritorio_passar" : "troca_escritorio_manter", entidade: "troca_escritorio", entidadeId: id, quem: perfil.usuarioId });
+  revalidatePath("/contas");
+  return { ok: true, mensagem: passar ? "A emissão passou para o escritório novo." : "A emissão continua no escritório antigo; o novo só consulta." };
+}

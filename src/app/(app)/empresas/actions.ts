@@ -15,6 +15,7 @@ import { abrirPfx, CertificadoVencido, exigirValido, SenhaCertificadoInvalida, t
 import { guardarCertificadoConta } from "@/lib/crypto/certificado-conta";
 import { procuradorParaEmitir } from "@/lib/empresa/procuradores";
 import { LOGO_TAMANHO_MAX, tipoDaImagem } from "@/lib/empresa/logo";
+import { abrirTrocaEscritorio, concluirTrocasDaOrigem } from "@/lib/empresa/troca";
 import { consultarCnpj, EmpresaForaDoEscopo, sugerirEmpresa, type EmpresaSugerida } from "@/lib/empresa/consulta-cnpj";
 import { cnpjValido } from "@/lib/importacao/planilha";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -57,7 +58,8 @@ export async function salvarEmpresa(_: Estado, form: FormData): Promise<Estado> 
   if (id) {
     exigir(podeGerirEmpresa(perfil, id));
     const { error } = await db.from("empresa").update(campos).eq("id", id);
-    if (error) return { erro: error.message };
+    if (error) return { erro: error.code === "23505" ? "Já existe outra empresa com este CNPJ no seu escritório." : error.message };
+    await abrirTrocaEscritorio(id);
     revalidatePath(`/empresas/${id}`);
     return { ok: true, mensagem: "Empresa atualizada." };
   }
@@ -66,6 +68,7 @@ export async function salvarEmpresa(_: Estado, form: FormData): Promise<Estado> 
   if ("erro" in cert) return cert;
   const { data, error } = await db.from("empresa").insert(campos).select("id").single();
   if (error) return { erro: error.code === "23505" ? "Esta empresa já está cadastrada no seu escritório. Procure em Empresas (ou em Empresas › Desativadas)." : error.message };
+  await abrirTrocaEscritorio(data.id);
   const vinculo = await vincularCertificadoDoCadastro(data.id, cert, perfil);
   if (vinculo.erro) return { erro: `Empresa cadastrada, mas o certificado não ficou vinculado: ${vinculo.erro}. Abra a empresa em Empresas e escolha o certificado lá.` };
   redirect(`/empresas/${data.id}`);
@@ -358,6 +361,7 @@ export async function cadastrarPeloCertificado(form: FormData): Promise<{ erro: 
   const db = await supabaseServidor(); // RLS: só escritório cria empresa
   const { data, error } = await db.from("empresa").insert(dados).select("id").single();
   if (error) return { erro: error.code === "23505" ? `A empresa do CNPJ ${dados.cnpj} já está cadastrada no seu escritório. Procure em Empresas (ou em Empresas › Desativadas).` : error.message };
+  await abrirTrocaEscritorio(data.id);
   const g = await guardarCertificado(data.id, lido.pfx, lido.senha, aberto, perfil);
   if (g.erro) return { erro: `Empresa criada, mas o certificado não foi guardado: ${g.erro}. Envie de novo na página da empresa.` };
   revalidatePath("/empresas");
@@ -413,6 +417,8 @@ export async function alterarAtivaEmpresa(_: Estado, form: FormData): Promise<Es
   const db = await supabaseServidor();
   const { error } = await db.from("empresa").update({ ativa }).eq("id", empresaId);
   if (error) return { erro: error.message };
+  // desativar com pedido de troca aberto: a emissão passa para o escritório novo na hora
+  if (!ativa) await concluirTrocasDaOrigem(empresaId, "desativada", perfil.usuarioId);
   await auditar(supabaseAdmin(), { empresaId, acao: ativa ? "reativar_empresa" : "desativar_empresa", entidade: "empresa", entidadeId: empresaId, depois: { ativa }, quem: perfil.usuarioId, ip: ipDe(await headers()) });
   if (!ativa && (await cookies()).get(COOKIE_EMPRESA)?.value === empresaId) (await cookies()).delete(COOKIE_EMPRESA);
   revalidatePath("/", "layout");
@@ -467,4 +473,29 @@ export async function alterarModuloEmpresa(_: Estado, form: FormData): Promise<E
   await auditar(admin, { empresaId, acao: ligado ? "ligar_modulo" : "desligar_modulo", entidade: "empresa", entidadeId: empresaId, depois: { modulo, ligado }, quem: perfil.usuarioId, ip: ipDe(await headers()) });
   revalidatePath(`/empresas/${empresaId}`);
   return { ok: true, mensagem: ligado ? "Módulo ligado nesta empresa." : "Módulo desligado nesta empresa. Os dados ficam guardados." };
+}
+
+/**
+ * Troca de escritório (0037), lado do escritório antigo: "Desativar emissão aqui" passa a emissão para o
+ * escritório novo na hora; "Contestar" leva o caso para o dono do produto decidir.
+ */
+export async function responderTroca(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const trocaId = z.uuid().parse(form.get("troca_id"));
+  const resposta = z.enum(["liberar", "contestar"]).parse(form.get("resposta"));
+  const admin = supabaseAdmin();
+  const { data: t } = await admin.from("troca_escritorio").select("id, empresa_origem_id, situacao").eq("id", trocaId).maybeSingle();
+  if (!t || !podeGerirEmpresa(perfil, String(t.empresa_origem_id))) return { erro: "Pedido não encontrado." };
+  if (t.situacao !== "pendente") return { erro: "Este pedido já foi respondido." };
+  if (resposta === "liberar") {
+    const { error } = await admin.rpc("fn_concluir_troca_escritorio", { p_troca_id: trocaId, p_como: "liberada", p_quem: perfil.usuarioId });
+    if (error) return { erro: error.message };
+  } else {
+    const { error } = await admin.from("troca_escritorio").update({ situacao: "contestada", contestada_em: new Date().toISOString() }).eq("id", trocaId).eq("situacao", "pendente");
+    if (error) return { erro: error.message };
+    await admin.rpc("fn_avisar", { p_empresa_id: null, p_tipo: "troca_escritorio", p_nota_id: null, p_mensagem: "Um escritório contestou uma troca de escritório. Veja em Contas e acessos.", p_quem: perfil.usuarioId });
+  }
+  await auditar(admin, { empresaId: String(t.empresa_origem_id), acao: resposta === "liberar" ? "liberar_troca_escritorio" : "contestar_troca_escritorio", entidade: "troca_escritorio", entidadeId: trocaId, quem: perfil.usuarioId, ip: ipDe(await headers()) });
+  revalidatePath("/", "layout");
+  return { ok: true, mensagem: resposta === "liberar" ? "Pronto: a emissão desta empresa passou para o outro escritório. As notas antigas continuam aqui." : "Contestação enviada. O suporte do TEU EMISSOR vai decidir; até lá, nada muda." };
 }

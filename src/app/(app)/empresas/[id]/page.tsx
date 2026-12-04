@@ -11,7 +11,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { documento } from "@/lib/formato";
 import { alterarAssinaturaAutomatica } from "../../relatorios/assinados/actions";
-import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, retomarEmpresa, salvarEmpresa } from "../actions";
+import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, responderTroca, retomarEmpresa, salvarEmpresa } from "../actions";
+import { dataBR } from "@/lib/empresa/troca";
 
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -40,6 +41,13 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
   // RAD e DAS que a conta tem: o escritório liga empresa por empresa (0029)
   const extras = escritorio ? (["rad", "das"] as const).filter((m) => temModulo(perfil, m)) : [];
   const { data: ligados } = extras.length ? await db.from("empresa_modulo").select("modulo, ligado").eq("empresa_id", id) : { data: [] };
+  // troca de escritório (0037): pedidos abertos em que esta empresa sai (origem) ou entra (destino)
+  const { data: trocas } = escritorio
+    ? await db.from("troca_escritorio").select("id, empresa_origem_id, empresa_destino_id, situacao, pedido_em, prazo_em")
+        .or(`empresa_origem_id.eq.${id},empresa_destino_id.eq.${id}`).in("situacao", ["pendente", "contestada", "aguardando_dono"])
+    : { data: [] };
+  const saindo = (trocas ?? []).filter((t) => t.empresa_origem_id === id);
+  const entrando = (trocas ?? []).filter((t) => t.empresa_destino_id === id);
   const { count: notas } = escritorio ? await db.from("nota").select("id", { count: "exact", head: true }).eq("empresa_id", id) : { count: 0 };
   return (
     <>
@@ -56,6 +64,40 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
             </div>)}
       </div>
       {!e.ativa && <div className="msg alerta">Esta empresa está desativada: não aparece nas listas nem no menu, e a busca no ADN não roda para ela.</div>}
+      {e.emissao_encerrada_em && (
+        <div className="msg alerta">{e.emissao_encerrada_motivo ?? "A emissão desta empresa foi encerrada neste escritório."} Vocês continuam vendo e baixando as notas antigas, mas não emitem nem buscam notas novas no ADN por aqui.</div>
+      )}
+      {saindo.map((t) => (
+        <div key={t.id} className="msg alerta">
+          {t.situacao === "pendente" ? (
+            <>
+              <strong>Outro escritório do TEU EMISSOR cadastrou esta empresa e pediu para assumir a emissão</strong> em {dataBR(t.pedido_em)}.
+              Se vocês não responderem até {dataBR(t.prazo_em)}, a emissão aqui será encerrada (as notas antigas continuam aqui).
+              <div className="acoes" style={{ marginTop: 8 }}>
+                <Formulario acao={responderTroca} className="em-linha" botao={<button type="submit">Desativar emissão aqui</button>}>
+                  <input type="hidden" name="troca_id" value={t.id} />
+                  <input type="hidden" name="resposta" value="liberar" />
+                </Formulario>
+                <Formulario acao={responderTroca} className="em-linha" botao={<button type="submit" className="secundario">Contestar</button>}>
+                  <input type="hidden" name="troca_id" value={t.id} />
+                  <input type="hidden" name="resposta" value="contestar" />
+                </Formulario>
+              </div>
+            </>
+          ) : (
+            <>Outro escritório pediu para assumir a emissão desta empresa. O suporte do TEU EMISSOR está decidindo; até lá, nada muda.</>
+          )}
+        </div>
+      ))}
+      {entrando.map((t) => (
+        <div key={t.id} className="msg alerta">
+          {t.situacao === "pendente" ? (
+            <>Esta empresa já está em uso por outro escritório no TEU EMISSOR. Avisamos esse escritório em {dataBR(t.pedido_em)}: se ele não responder até {dataBR(t.prazo_em)}, a emissão fica só com vocês (com o certificado da própria empresa; com certificado de procurador, o suporte do TEU EMISSOR confirma). Até lá, vocês já podem emitir; o sistema não repete número de DPS.</>
+          ) : (
+            <>Esta empresa já está em uso por outro escritório no TEU EMISSOR. O suporte do TEU EMISSOR está decidindo com qual escritório a emissão fica; até lá, vocês já podem emitir.</>
+          )}
+        </div>
+      ))}
       {e.pausada && (
         <div className="msg alerta">
           Emissão pausada: {e.motivo_pausa}
