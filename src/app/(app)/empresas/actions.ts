@@ -65,7 +65,7 @@ export async function salvarEmpresa(_: Estado, form: FormData): Promise<Estado> 
   const cert = await certificadoDoCadastro(form, perfil, campos.cnpj);
   if ("erro" in cert) return cert;
   const { data, error } = await db.from("empresa").insert(campos).select("id").single();
-  if (error) return { erro: error.code === "23505" ? "Já existe empresa com este CNPJ." : error.message };
+  if (error) return { erro: error.code === "23505" ? "Esta empresa já está cadastrada no seu escritório. Procure em Empresas (ou em Empresas › Desativadas)." : error.message };
   const vinculo = await vincularCertificadoDoCadastro(data.id, cert, perfil);
   if (vinculo.erro) return { erro: `Empresa cadastrada, mas o certificado não ficou vinculado: ${vinculo.erro}. Abra a empresa em Empresas e escolha o certificado lá.` };
   redirect(`/empresas/${data.id}`);
@@ -357,7 +357,7 @@ export async function cadastrarPeloCertificado(form: FormData): Promise<{ erro: 
   void id;
   const db = await supabaseServidor(); // RLS: só escritório cria empresa
   const { data, error } = await db.from("empresa").insert(dados).select("id").single();
-  if (error) return { erro: error.code === "23505" ? `Já existe empresa com o CNPJ ${dados.cnpj}.` : error.message };
+  if (error) return { erro: error.code === "23505" ? `A empresa do CNPJ ${dados.cnpj} já está cadastrada no seu escritório. Procure em Empresas (ou em Empresas › Desativadas).` : error.message };
   const g = await guardarCertificado(data.id, lido.pfx, lido.senha, aberto, perfil);
   if (g.erro) return { erro: `Empresa criada, mas o certificado não foi guardado: ${g.erro}. Envie de novo na página da empresa.` };
   revalidatePath("/empresas");
