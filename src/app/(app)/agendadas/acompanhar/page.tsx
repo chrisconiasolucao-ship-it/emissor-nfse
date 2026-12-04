@@ -6,6 +6,7 @@ import { documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
 import { competenciaDe, textoAgenda } from "@/lib/recorrentes/agenda";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { EscolherEmpresaAgendar } from "../escolher-empresa";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export default async function AcompanharAgendadas({ searchParams }: { searchPara
   if (error) {
     return (
       <>
-        <div className="cab"><div><h1>Acompanhar notas agendadas</h1></div></div>
+        <div className="cab"><div><h1>Agendar notas</h1></div></div>
         <p className="msg alerta">A tela de notas agendadas ainda não foi ligada no banco (falta rodar o SQL 0035). Detalhe: {error.message}</p>
       </>
     );
@@ -68,8 +69,8 @@ export default async function AcompanharAgendadas({ searchParams }: { searchPara
     <>
       <div className="cab">
         <div>
-          <h1>Acompanhar notas agendadas</h1>
-          <p>Todas as empresas do escritório. Para cadastrar ou mudar uma recorrência, abra a empresa.</p>
+          <h1>Agendar notas</h1>
+          <p>Todas as empresas do escritório. Para agendar, escolha a empresa logo abaixo.</p>
         </div>
       </div>
 
@@ -79,6 +80,8 @@ export default async function AcompanharAgendadas({ searchParams }: { searchPara
         <div className="indicador"><span className="rot">Autorizadas em {mes(competencia)}</span><span className="val">{t.autorizada}</span><span className="sub">de {notasMes.length} geradas</span></div>
         <div className="indicador fila"><span className="rot">Na fila agora</span><span className="val">{t.fila}</span><span className="sub">a Receita responde em minutos</span></div>
       </div>
+
+      <EscolherEmpresaAgendar />
 
       <section className="cartao" aria-labelledby="t-prob" style={{ marginTop: 18 }}>
         <div className="cartao-cab"><h2 id="t-prob" style={{ margin: 0 }}>Com problema</h2><span className="suave">Corrija na empresa e emita de novo.</span></div>

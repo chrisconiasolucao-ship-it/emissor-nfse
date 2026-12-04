@@ -10,6 +10,7 @@ import { reais } from "@/lib/money";
 import { EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { competenciaDe, somarMeses, textoAgenda } from "@/lib/recorrentes/agenda";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { EscolherEmpresaAgendar } from "./escolher-empresa";
 import { emitirAgora, excluirRecorrencia, pausarOuRetomar, salvarRecorrencia } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,18 @@ type Rec = Record<string, unknown> & {
 export default async function Agendadas({ searchParams }: { searchParams: Promise<{ nova?: string; editar?: string; excluir?: string; agora?: string }> }) {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);
-  if (!empresa) redirect("/agendadas/acompanhar");
+  if (!empresa) {
+    // escritório sem empresa aberta: escolher a empresa aqui mesmo (antes voltava ao acompanhamento e confundia)
+    if (!eEscritorio(perfil)) redirect("/painel");
+    return (
+      <>
+        <div className="cab"><div><h1>Agendar notas</h1><p>Escolha a empresa para agendar as notas dela.</p></div>
+          <div className="acoes"><Link className="botao secundario" href="/agendadas/acompanhar">Acompanhar todas as empresas</Link></div>
+        </div>
+        <EscolherEmpresaAgendar />
+      </>
+    );
+  }
   const busca = await searchParams;
   const pode = podeEmitir(perfil, empresa.id);
   const db = await supabaseServidor();
@@ -50,7 +62,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
   if (error) {
     return (
       <>
-        <div className="cab"><div><h1>Notas agendadas</h1></div></div>
+        <div className="cab"><div><h1>Agendar notas</h1></div></div>
         <p className="msg alerta">A tela de notas agendadas ainda não foi ligada no banco (falta rodar o SQL 0035). Detalhe: {error.message}</p>
       </>
     );
@@ -85,12 +97,13 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
     <>
       <div className="cab">
         <div>
-          <h1>Notas agendadas</h1>
+          <h1>Agendar notas</h1>
           <p>{empresa.razao_social} · notas que saem sozinhas todo mês, no dia e hora marcados (horário de Brasília).</p>
         </div>
         <div className="acoes">
-          {eEscritorio(perfil) && <Link className="botao secundario" href="/api/empresa-atual?para=/agendadas/acompanhar">Acompanhar todas as empresas</Link>}
-          {pode && <Link className="botao" href="/agendadas?nova=1" scroll={false}>+ Nova recorrência</Link>}
+          {eEscritorio(perfil) && <Link className="botao secundario" href="/agendadas/acompanhar">Acompanhar todas as empresas</Link>}
+          {pode && <Link className="botao secundario" href="/notas/repetir">Repetir mês anterior e agendar</Link>}
+          {pode && <Link className="botao" href="/agendadas?nova=1" scroll={false}>+ Agendar</Link>}
         </div>
       </div>
 
@@ -204,9 +217,9 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
         const pct = percentuaisDaLinha(r);
         const hoje = competenciaDe(new Date());
         return (
-          <Janela titulo={r ? "Editar recorrência" : "Nova recorrência"} fechar="/agendadas">
+          <Janela titulo={r ? "Editar agendamento" : "Agendar nota"} fechar="/agendadas">
             <Formulario acao={salvarRecorrencia} className="grade" aoConcluir="/agendadas"
-              botao={<><button type="submit">Salvar</button><Link className="botao secundario" href="/agendadas" replace scroll={false}>Cancelar</Link></>}>
+              botao={<><button type="submit">Agendar</button><Link className="botao secundario" href="/agendadas" replace scroll={false}>Cancelar</Link></>}>
               <input type="hidden" name="id" value={r?.id ?? ""} />
               <input type="hidden" name="empresa_id" value={empresa.id} />
               <label className="largo">Cliente (tomador)

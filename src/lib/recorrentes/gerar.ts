@@ -39,8 +39,16 @@ export type ResultadoCriacao = { notaId: string; jaExistia: boolean } | { erro: 
  * se já existir, devolve a existente.
  */
 export async function criarNotaDaRecorrencia(db: SupabaseClient, r: Recorrencia, competencia: string, criadoPor: string | null): Promise<ResultadoCriacao> {
-  const { data: ja } = await db.from("nota").select("id").eq("empresa_id", r.empresa_id).eq("recorrencia_id", r.id).eq("competencia", competencia).maybeSingle();
-  if (ja) return { notaId: String(ja.id), jaExistia: true };
+  const { data: ja } = await db.from("nota").select("id, situacao").eq("empresa_id", r.empresa_id).eq("recorrencia_id", r.id).eq("competencia", competencia).maybeSingle();
+  if (ja) {
+    // rascunho ajustado e agendado na tela Repetir mês: na hora marcada, ele mesmo vai para a fila
+    if (ja.situacao === "rascunho") {
+      const { error } = await db.from("nota").update({ situacao: "na_fila" }).eq("empresa_id", r.empresa_id).eq("id", ja.id).eq("situacao", "rascunho");
+      if (error) return { erro: error.message };
+      return { notaId: String(ja.id), jaExistia: false };
+    }
+    return { notaId: String(ja.id), jaExistia: true };
+  }
   const { data: emp } = await db.from("empresa").select("ativa, pausada").eq("id", r.empresa_id).maybeSingle();
   if (!emp) return { erro: "Empresa não encontrada." };
   if (!emp.ativa) return { erro: "A empresa está desativada." };

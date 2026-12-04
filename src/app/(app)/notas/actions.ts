@@ -485,6 +485,15 @@ export async function emitirRascunhosEmLote(_: Estado, form: FormData): Promise<
   return enviadas > 0 ? { ok: true, mensagem: msg } : { erro: msg };
 }
 
+/** Passo 2 da tela Repetir: o botão "Agendar as marcadas" agenda; o de emitir manda para a fila. */
+export async function emitirOuAgendarLote(e: Estado, form: FormData): Promise<Estado> {
+  if (form.get("acao") === "agendar") {
+    const { agendarRascunhos } = await import("../agendadas/actions");
+    return agendarRascunhos(e, form);
+  }
+  return emitirRascunhosEmLote(e, form);
+}
+
 /** Apagar um rascunho na tela Repetir (só rascunho; nota enviada não se apaga). */
 export async function apagarRascunhoRepetido(form: FormData): Promise<void> {
   const perfil = await perfilAtual();

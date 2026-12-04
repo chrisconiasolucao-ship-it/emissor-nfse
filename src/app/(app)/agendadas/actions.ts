@@ -192,3 +192,87 @@ export async function excluirRecorrencia(form: FormData): Promise<void> {
   revalidatePath("/agendadas");
   redirect("/agendadas");
 }
+
+const agendarSchema = z.object({
+  empresa_id: z.uuid(),
+  dia: z.coerce.number({ message: "informe o dia do mês" }).int().min(1, "dia de 1 a 31").max(31, "dia de 1 a 31"),
+  hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "informe o horário (ex.: 08:00)"),
+  fim: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || /^\d{4}-\d{2}$/.test(v), "mês final inválido"),
+  enviar_email: z.string().optional().transform((v) => v === "on" || v === "true"),
+});
+
+/**
+ * Agendar a partir da tela Repetir mês (pedido do José, 04/12/2026): cada rascunho marcado, já ajustado, vira uma
+ * recorrência com os dados dele. O próprio rascunho fica ligado à recorrência e vai para a fila no dia e hora
+ * marcados deste mês; nos meses seguintes, a nota é criada igual a ele.
+ */
+export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const r = agendarSchema.safeParse(Object.fromEntries(form));
+  if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
+  const d = r.data;
+  exigir(podeEmitir(perfil, d.empresa_id));
+  const ids = [...new Set(form.getAll("nota").map(String))].filter((v) => z.uuid().safeParse(v).success);
+  if (ids.length === 0) return { erro: "Marque pelo menos um rascunho para agendar." };
+  const db = await supabaseServidor();
+  const { data: notas } = await db
+    .from("nota")
+    .select("*, tomador:tomador(nome)")
+    .eq("empresa_id", d.empresa_id)
+    .in("id", ids)
+    .in("situacao", ["rascunho", "rejeitada"]);
+  const admin = supabaseAdmin();
+  const hora = `${d.hora}:00`;
+  const agora = new Date();
+  let agendadas = 0;
+  const paradas: string[] = [];
+  const quando: string[] = [];
+  for (const n of (notas ?? []) as Record<string, unknown>[]) {
+    const nome = (n.tomador as { nome: string } | null)?.nome ?? "nota";
+    if (n.recorrencia_id) { paradas.push(`${nome}: já está agendada`); continue; }
+    if (!n.tomador_id || !n.codigo_tributacao_nacional || !n.cod_municipio_prestacao || !n.valor_servico || !n.competencia) {
+      paradas.push(`${nome}: rascunho incompleto (abra em Editar)`);
+      continue;
+    }
+    const inicio = String(n.competencia);
+    const fim = d.fim ? `${d.fim}-01` : null;
+    if (fim && fim < inicio) { paradas.push(`${nome}: o mês final é antes da competência`); continue; }
+    const prox = proximaEmissao({ dia: d.dia, hora, inicio, fim }, agora);
+    const { data: rec, error } = await admin
+      .from("nota_recorrente")
+      .insert({
+        empresa_id: d.empresa_id,
+        tomador_id: n.tomador_id,
+        servico_id: n.servico_id ?? null,
+        codigo_tributacao_nacional: n.codigo_tributacao_nacional,
+        codigo_nbs: n.codigo_nbs ?? null,
+        descricao: n.descricao,
+        cod_municipio_prestacao: n.cod_municipio_prestacao,
+        valor_servico: n.valor_servico,
+        iss_retido: Boolean(n.iss_retido),
+        aliquota_iss: n.iss_retido ? n.aliquota_iss : null,
+        ...Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [`pct_ret_${t}`, n[`pct_ret_${t}`] ?? null])),
+        dia: d.dia,
+        hora,
+        inicio,
+        fim,
+        enviar_email: d.enviar_email,
+        proxima_em: prox?.em.toISOString() ?? null,
+        criado_por: perfil.usuarioId,
+      })
+      .select("id")
+      .single();
+    if (error) { paradas.push(`${nome}: ${error.message}`); continue; }
+    await admin.from("nota").update({ recorrencia_id: rec.id }).eq("empresa_id", d.empresa_id).eq("id", String(n.id));
+    agendadas++;
+    // a hora deste mês já passou: o rascunho fica para emitir à mão, e a recorrência começa no mês seguinte
+    if (prox && prox.competencia !== inicio) quando.push(`${nome} (o dia ${d.dia} de ${inicio.slice(5, 7)}/${inicio.slice(0, 4)} já passou: emita este rascunho agora; a recorrência começa em ${prox.competencia.slice(5, 7)}/${prox.competencia.slice(0, 4)})`);
+  }
+  revalidatePath("/notas/repetir");
+  revalidatePath("/agendadas");
+  const partes = [agendadas === 1 ? "1 nota agendada." : `${agendadas} notas agendadas.`];
+  if (agendadas > 0) partes.push(`Saem todo mês ${d.dia >= 29 ? `no dia ${d.dia} (ou no último dia do mês)` : `no dia ${d.dia}`} às ${d.hora}. Acompanhe em Agendar notas.`);
+  if (quando.length) partes.push(`Atenção: ${quando.join("; ")}.`);
+  if (paradas.length) partes.push(`Não agendadas: ${paradas.join("; ")}.`);
+  return agendadas > 0 ? { ok: true, mensagem: partes.join(" ") } : { erro: partes.join(" ") };
+}

@@ -12,7 +12,8 @@ import { reais } from "@/lib/money";
 import { EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { apagarRascunhoRepetido, emitirRascunhosEmLote, repetirMesAnterior, salvarRascunhoRapido } from "../actions";
+import { textoAgenda } from "@/lib/recorrentes/agenda";
+import { apagarRascunhoRepetido, emitirOuAgendarLote, repetirMesAnterior, salvarRascunhoRapido } from "../actions";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nomeMes = (c: string) => `${MESES[Number(c.slice(5, 7)) - 1]} de ${c.slice(0, 4)}`;
@@ -39,7 +40,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
   const [candidatas, { data: doMes }, { data: emp }] = await Promise.all([
     notasParaRepetir(supabaseAdmin(), empresa.id, para),
     db.from("nota")
-      .select("id, situacao, descricao, valor_servico, codigo_tributacao_nacional, iss_retido, valor_liquido, motivo_rejeicao, numero_nfse, criado_em, tomador:tomador(nome, documento)")
+      .select("id, situacao, descricao, valor_servico, codigo_tributacao_nacional, iss_retido, valor_liquido, motivo_rejeicao, numero_nfse, criado_em, recorrencia_id, tomador:tomador(nome, documento)")
       .eq("empresa_id", empresa.id).eq("competencia", para).eq("origem", "repeticao").order("criado_em"),
     db.from("empresa").select("regime_iss").eq("id", empresa.id).single(),
   ]);
@@ -48,6 +49,12 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
   const enviadas = notas.filter((n) => n.situacao !== "rascunho" && n.situacao !== "rejeitada");
   const livres = candidatas.filter((c) => !c.jaRepetida && !c.impedimento);
   const issFixo = emp?.regime_iss === "sociedade_profissionais";
+  // rascunhos já agendados (Notas agendadas, 0035): mostram quando vão para a Receita
+  const idsRec = aConferir.map((n) => n.recorrencia_id).filter(Boolean) as string[];
+  const { data: recs } = idsRec.length
+    ? await db.from("nota_recorrente").select("id, dia, hora, proxima_em, ativa").eq("empresa_id", empresa.id).in("id", idsRec)
+    : { data: [] as { id: string; dia: number; hora: string; proxima_em: string | null; ativa: boolean }[] };
+  const agenda = new Map((recs ?? []).map((r) => [String(r.id), r]));
 
   // confirmação de apagar (?apagar=<id>): janela com formulário próprio, fora do formulário de emitir
   const apagando = busca.apagar && pode ? aConferir.find((n) => n.id === busca.apagar && n.situacao === "rascunho") ?? null : null;
@@ -130,7 +137,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
         {aConferir.length === 0 ? (
           <p className="suave" style={{ margin: 0 }}>{enviadas.length > 0 ? "Nenhum rascunho esperando. As notas repetidas já foram enviadas." : "Nenhum rascunho ainda. Escolha as notas no passo 1."}</p>
         ) : (
-          <Formulario acao={emitirRascunhosEmLote} botao={<></>}>
+          <Formulario acao={emitirOuAgendarLote} botao={<></>}>
             <input type="hidden" name="empresa_id" value={empresa.id} />
             <input type="hidden" name="para" value={para.slice(0, 7)} />
             <div className="tabela largo">
@@ -151,7 +158,15 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
                         {n.motivo_rejeicao && <span className="suave" style={{ color: "var(--erro)", display: "block" }}>{n.motivo_rejeicao}</span>}
                       </td>
                       <td className="num"><b>{reais(n.valor_servico)}</b>{n.valor_liquido != null && String(n.valor_liquido) !== String(n.valor_servico) && <span className="suave">líquido {reais(n.valor_liquido)}</span>}</td>
-                      <td><span className={`selo ${n.situacao === "rejeitada" ? "rejeitada" : "alerta"}`}>{n.situacao === "rejeitada" ? "Rejeitada" : "A conferir"}</span></td>
+                      <td>
+                        {(() => {
+                          const ag = n.recorrencia_id ? agenda.get(String(n.recorrencia_id)) : undefined;
+                          if (ag && n.situacao === "rascunho") {
+                            return <><span className="selo na_fila">Agendada</span><span className="suave" style={{ display: "block" }}>todo mês, {textoAgenda(ag.dia, ag.hora)}</span></>;
+                          }
+                          return <span className={`selo ${n.situacao === "rejeitada" ? "rejeitada" : "alerta"}`}>{n.situacao === "rejeitada" ? "Rejeitada" : "A conferir"}</span>;
+                        })()}
+                      </td>
                       <td className="num nowrap">
                         {pode && <>
                           <Link className="botao mini secundario" href={`${aqui}&editar=${n.id}`} scroll={false}>Editar</Link>{" "}
@@ -170,6 +185,24 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
                 botao={{ um: "Emitir 1 nota", varios: "Emitir {n} notas" }}
                 confirmar={{ um: "1 nota vai para a Receita agora. Conferiu tudo?", varios: "{n} notas vão para a Receita agora. Conferiu tudo?" }}
               />
+            )}
+            {pode && (
+              <div className="agendar-lote largo">
+                <div>
+                  <h3 style={{ margin: 0 }}>Ou agendar as marcadas para todo mês</h3>
+                  <p className="suave" style={{ margin: "4px 0 0" }}>
+                    Cada nota marcada sai sozinha no dia e horário abaixo (horário de Brasília), neste mês e nos próximos, com os mesmos dados.
+                    Dica: escreva {"{mes}"} na descrição para sair o mês certo (ex.: Honorários de {"{mes}"}).
+                  </p>
+                </div>
+                <div className="acoes" style={{ alignItems: "end", flexWrap: "wrap" }}>
+                  <label>Dia do mês<input name="dia" type="number" min={1} max={31} defaultValue={10} style={{ width: 90 }} /></label>
+                  <label>Horário<input name="hora" type="time" defaultValue="08:00" /></label>
+                  <label>Último mês (opcional)<input name="fim" type="month" /></label>
+                  <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input name="enviar_email" type="checkbox" defaultChecked /> Mandar por e-mail ao cliente</label>
+                  <button type="submit" name="acao" value="agendar">Agendar</button>
+                </div>
+              </div>
             )}
           </Formulario>
         )}
