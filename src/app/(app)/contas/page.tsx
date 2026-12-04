@@ -6,7 +6,7 @@ import { documento } from "@/lib/formato";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { MODULOS } from "@/lib/modulos";
 import { telefoneWhatsApp } from "@/lib/envio/mensagens";
-import { alterarModulos, alterarSituacao, criarConta, decidirPedido, novoLink } from "./actions";
+import { alterarModulos, alterarSituacao, criarConta, decidirPedido, decidirTroca, novoLink } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +23,7 @@ function Fone({ numero }: { numero: string | null }) {
   const wa = telefoneWhatsApp(numero);
   return wa ? <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="Abrir no WhatsApp">{numero}</a> : <>{numero}</>;
 }
+const trintaDiasAtras = () => new Date(Date.now() - 30 * 86400_000).toISOString();
 const hoje = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
 type Conta = { id: string; nome: string; tipo: string; documento: string | null; email: string | null; telefone: string | null; situacao: string; cortesia_ate: string | null; criado_em: string };
@@ -40,6 +41,12 @@ export default async function Contas() {
     admin.from("pedido_acesso").select("id, tipo, nome_conta, documento, responsavel, email, telefone, mensagem, criado_em").eq("situacao", "pendente").order("criado_em"),
     admin.from("conta_modulo").select("conta_id, modulo, liberado, ate"),
   ]);
+  // trocas de escritório (0037): abertas, e as resolvidas nos últimos 30 dias
+  const desde = trintaDiasAtras();
+  const { data: trocas } = await admin.from("troca_escritorio")
+    .select("id, cnpj, situacao, como, pedido_em, prazo_em, contestada_em, resolvida_em, conta_origem_id, conta_destino_id, empresa_destino_id, origem:empresa_origem_id(razao_social), destino:empresa_destino_id(certificado_uso)")
+    .or(`situacao.in.(pendente,contestada,aguardando_dono),resolvida_em.gte.${desde}`)
+    .order("pedido_em", { ascending: false });
   const modulo = (conta: string, m: string) => (mods ?? []).find((x) => x.conta_id === conta && x.modulo === m);
   const lista = (contas ?? []) as Conta[];
   const qtdEmpresas = (id: string) => (empresas ?? []).filter((e) => e.conta_id === id && e.ativa).length;
@@ -80,6 +87,45 @@ export default async function Contas() {
           </div>
         ))}
       </section>
+
+      {(trocas ?? []).length > 0 && (
+        <section className="cartao">
+          <h2>Trocas de escritório {(trocas ?? []).some((t) => t.situacao === "contestada" || t.situacao === "aguardando_dono") && <span className="selo na_fila">sua decisão</span>}</h2>
+          <p className="suave">Quando uma conta cadastra uma empresa que já está em outra, o escritório antigo tem 5 dias para liberar ou contestar. Sem resposta, a emissão passa sozinha para o novo se ele usa o certificado da própria empresa. Contestação ou certificado de procurador ficam para você decidir. Quem perde a emissão continua vendo e baixando as notas antigas.</p>
+          {(trocas ?? []).map((t) => {
+            const nomeConta = (cid: string) => lista.find((c) => c.id === cid)?.nome ?? "conta";
+            const razao = (t.origem as unknown as { razao_social: string } | null)?.razao_social ?? "";
+            const procurador = (t.destino as unknown as { certificado_uso: string } | null)?.certificado_uso === "procurador";
+            const decidir = t.situacao === "contestada" || t.situacao === "aguardando_dono" || t.situacao === "pendente";
+            const quando = (d: string | null) => (d ? new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "");
+            const estado: Record<string, string> = {
+              pendente: `esperando o escritório antigo até ${quando(t.prazo_em)}`,
+              contestada: `contestada pelo escritório antigo em ${quando(t.contestada_em)}`,
+              aguardando_dono: "prazo venceu; o novo emite com certificado de procurador",
+              concluida: `passou para o novo em ${quando(t.resolvida_em)}`,
+              recusada: `ficou no antigo em ${quando(t.resolvida_em)}`,
+            };
+            return (
+              <div key={t.id} style={{ borderTop: "1px solid var(--borda, #e5e7eb)", padding: "10px 0" }}>
+                <strong>{razao}</strong> · CNPJ {documento(t.cnpj)}
+                <p style={{ margin: "4px 0" }}>De <strong>{nomeConta(t.conta_origem_id)}</strong> para <strong>{nomeConta(t.conta_destino_id)}</strong>{procurador ? " (certificado de procurador)" : ""} · pedido em {quando(t.pedido_em)} · {estado[t.situacao] ?? t.situacao}</p>
+                {decidir && (
+                  <div className="acoes">
+                    <Formulario acao={decidirTroca} className="em-linha" botao={<button type="submit">Passar para {nomeConta(t.conta_destino_id)}</button>}>
+                      <input type="hidden" name="troca_id" value={t.id} />
+                      <input type="hidden" name="decisao" value="passar" />
+                    </Formulario>
+                    <Formulario acao={decidirTroca} className="em-linha" botao={<button type="submit" className="secundario">Manter em {nomeConta(t.conta_origem_id)}</button>}>
+                      <input type="hidden" name="troca_id" value={t.id} />
+                      <input type="hidden" name="decisao" value="manter" />
+                    </Formulario>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       <section className="cartao">
         <h2>Liberar acesso para uma conta nova</h2>

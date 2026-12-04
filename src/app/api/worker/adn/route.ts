@@ -45,7 +45,7 @@ export async function POST(req: Request) {
   if (!pegou) return NextResponse.json({ ocupado: true });
   const relatorio: Record<string, unknown>[] = [];
   try {
-    let q = db.from("empresa").select("id, cnpj").eq("ativa", true).eq("pausada", false);
+    let q = db.from("empresa").select("id, cnpj").eq("ativa", true).eq("pausada", false).is("emissao_encerrada_em", null);
     if (so) q = q.eq("id", so);
     const { data: empresas, error } = await q;
     if (error) throw new Error(error.message);
