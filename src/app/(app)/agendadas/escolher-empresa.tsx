@@ -19,7 +19,7 @@ export async function EscolherEmpresaAgendar() {
               {empresas.map((e) => <option key={e.id} value={e.id}>{e.razao_social} · {documento(e.cnpj)}</option>)}
             </select>
           </label>
-          <button type="submit" name="para" value="/notas/repetir">Repetir mês anterior e agendar</button>
+          <button type="submit" name="para" value="/notas/repetir?agendar=1">Repetir mês anterior e agendar</button>
           <button type="submit" name="para" value="/agendadas?nova=1" className="secundario">Cadastrar uma recorrência</button>
         </form>
       )}

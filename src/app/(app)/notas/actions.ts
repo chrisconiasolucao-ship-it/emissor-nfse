@@ -368,7 +368,7 @@ export async function repetirMesAnterior(_: Estado, form: FormData): Promise<Est
   const partes = [r.criadas === 1 ? "1 rascunho criado." : `${r.criadas} rascunhos criados.`];
   if (r.jaRepetidas) partes.push(`${r.jaRepetidas} já tinham sido repetidas neste mês e ficaram de fora.`);
   if (r.puladas.length) partes.push(`Não deu para repetir: ${r.puladas.map((p) => `${p.nome} (${p.motivo})`).join("; ")}.`);
-  if (r.criadas > 0) partes.push("Confira abaixo e emita quando estiver tudo certo.");
+  if (r.criadas > 0) partes.push(form.get("agendar") === "1" ? "Confira abaixo, edite o que precisar e agende." : "Confira abaixo e emita quando estiver tudo certo.");
   return r.criadas > 0 ? { ok: true, mensagem: partes.join(" ") } : { erro: partes.join(" ") };
 }
 
@@ -508,7 +508,10 @@ export async function apagarRascunhoRepetido(form: FormData): Promise<void> {
   revalidatePath("/notas");
   revalidatePath("/notas/repetir");
   const para = String(form.get("para") ?? "");
-  redirect(`/notas/repetir${/^\d{4}-\d{2}$/.test(para) ? `?para=${para}` : ""}`);
+  const q = new URLSearchParams();
+  if (/^\d{4}-\d{2}$/.test(para)) q.set("para", para);
+  if (form.get("agendar") === "1") q.set("agendar", "1");
+  redirect(`/notas/repetir${q.size ? `?${q}` : ""}`);
 }
 
 /** XML de nota anterior para servir de modelo (AT-019, AT-031). */

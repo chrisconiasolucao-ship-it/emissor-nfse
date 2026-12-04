@@ -26,14 +26,16 @@ const ROTULO: Record<string, string> = { na_fila: "Na fila", enviando: "Enviando
  * "a conferir" do mês novo, cada um editável numa janela ou apagável, e a emissão (em lote ou uma a uma),
  * sempre com confirmação. Nada é enviado à Receita sem a pessoa mandar.
  */
-export default async function RepetirMes({ searchParams }: { searchParams: Promise<{ para?: string; editar?: string; apagar?: string }> }) {
+export default async function RepetirMes({ searchParams }: { searchParams: Promise<{ para?: string; editar?: string; apagar?: string; agendar?: string }> }) {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);
   if (!empresa) redirect("/empresas");
   const busca = await searchParams;
   const para = busca.para && /^\d{4}-\d{2}$/.test(busca.para) ? `${busca.para}-01` : competenciaAtual();
   const de = mesAnterior(para);
-  const aqui = `/notas/repetir?para=${para.slice(0, 7)}`;
+  // aberto por "Repetir mês anterior e agendar" (pedido do José, 04/12/2026): só rascunho, editar e Agendar, sem Emitir
+  const modoAgendar = busca.agendar === "1";
+  const aqui = `/notas/repetir?para=${para.slice(0, 7)}${modoAgendar ? "&agendar=1" : ""}`;
   const pode = podeEmitir(perfil, empresa.id);
 
   const db = await supabaseServidor();
@@ -74,10 +76,11 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
     <>
       <div className="cab">
         <div>
-          <h1>Repetir mês anterior</h1>
-          <p>{empresa.razao_social} · notas de {nomeMes(de)} viram rascunhos em {nomeMes(para)}. Nada é emitido sem você mandar.</p>
+          <h1>{modoAgendar ? "Repetir mês anterior e agendar" : "Repetir mês anterior"}</h1>
+          <p>{empresa.razao_social} · notas de {nomeMes(de)} viram rascunhos em {nomeMes(para)}. {modoAgendar ? "Confira, edite e agende: elas saem sozinhas todo mês." : "Nada é emitido sem você mandar."}</p>
         </div>
         <form method="get" className="acoes" style={{ alignItems: "end" }}>
+          {modoAgendar && <input type="hidden" name="agendar" value="1" />}
           <label>Competência nova<input type="month" name="para" defaultValue={para.slice(0, 7)} required /></label>
           <button type="submit" className="secundario">Trocar</button>
         </form>
@@ -94,6 +97,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
           <p className="suave" style={{ margin: 0 }}>Nenhuma nota autorizada em {curto(de)}. Se a empresa emitiu por outro sistema, busque as notas no ADN em <Link href="/importar">Importar</Link> e volte aqui.</p>
         ) : (
           <Formulario acao={repetirMesAnterior} botao={false}>
+            {modoAgendar && <input type="hidden" name="agendar" value="1" />}
             <input type="hidden" name="empresa_id" value={empresa.id} />
             <input type="hidden" name="competencia" value={para.slice(0, 7)} />
             <div className="tabela largo">
@@ -131,7 +135,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
 
       <section className="cartao" aria-labelledby="t-conferir" style={{ marginTop: 18 }}>
         <div className="cartao-cab">
-          <h2 id="t-conferir" style={{ margin: 0 }}>2. Conferir e emitir em {curto(para)}</h2>
+          <h2 id="t-conferir" style={{ margin: 0 }}>2. {modoAgendar ? "Conferir e agendar" : "Conferir e emitir"} em {curto(para)}</h2>
           <span className="suave">Edite ou apague o que precisar. Marque e emita todas de uma vez ou uma a uma.</span>
         </div>
         {aConferir.length === 0 ? (
@@ -178,7 +182,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
                 </tbody>
               </table>
             </div>
-            {pode && (
+            {pode && !modoAgendar && (
               <BarraLote
                 nome="nota"
                 total={aConferir.length}
@@ -189,7 +193,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
             {pode && (
               <div className="agendar-lote largo">
                 <div>
-                  <h3 style={{ margin: 0 }}>Ou agendar as marcadas para todo mês</h3>
+                  <h3 style={{ margin: 0 }}>{modoAgendar ? "Agendar as marcadas para todo mês" : "Ou agendar as marcadas para todo mês"}</h3>
                   <p className="suave" style={{ margin: "4px 0 0" }}>
                     Cada nota marcada sai sozinha no dia e horário abaixo (horário de Brasília), a partir do primeiro mês escolhido, com os mesmos dados.
                     Se as notas deste mês já foram emitidas, escolha o mês seguinte como primeiro mês.
@@ -223,6 +227,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
             <input type="hidden" name="empresa_id" value={empresa.id} />
             <input type="hidden" name="id" value={apagando.id} />
             <input type="hidden" name="para" value={para.slice(0, 7)} />
+            {modoAgendar && <input type="hidden" name="agendar" value="1" />}
             <button type="submit">Sim, apagar</button>
             <Link className="botao secundario" href={aqui} replace scroll={false}>Cancelar</Link>
           </form>
@@ -239,7 +244,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
             <Formulario acao={salvarRascunhoRapido} className="grade" aoConcluir={aqui}
               botao={<>
                 <button type="submit" name="acao" value="salvar">Salvar nota</button>
-                <button type="submit" name="acao" value="emitir" className="secundario">Salvar e emitir</button>
+                {!modoAgendar && <button type="submit" name="acao" value="emitir" className="secundario">Salvar e emitir</button>}
                 <Link className="botao secundario" href={aqui} replace scroll={false}>Cancelar</Link>
               </>}>
               <input type="hidden" name="id" value={String(n.id)} />

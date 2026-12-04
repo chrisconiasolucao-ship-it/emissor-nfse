@@ -105,7 +105,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
         </div>
         <div className="acoes">
           {eEscritorio(perfil) && <Link className="botao secundario" href="/agendadas/acompanhar">Acompanhar todas as empresas</Link>}
-          {pode && <Link className="botao secundario" href="/notas/repetir">Repetir mês anterior e agendar</Link>}
+          {pode && <Link className="botao secundario" href="/notas/repetir?agendar=1">Repetir mês anterior e agendar</Link>}
           {pode && <Link className="botao" href="/agendadas?nova=1" scroll={false}>+ Agendar</Link>}
         </div>
       </div>
@@ -125,7 +125,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
           <div className="legenda-status"><span className="st verde">Em dia</span><span className="st amarelo">Atenção</span><span className="st vermelho">Com erro</span><span className="st cinza">Pausado</span></div>
         </div>
         {lista.length === 0 ? (
-          <p className="suave" style={{ margin: 0 }}>Nenhuma nota agendada ainda.{pode && <> <Link href="/agendadas?nova=1" scroll={false}>Agende a primeira</Link> ou use <Link href="/notas/repetir">Repetir mês anterior e agendar</Link>.</>}</p>
+          <p className="suave" style={{ margin: 0 }}>Nenhuma nota agendada ainda.{pode && <> <Link href="/agendadas?nova=1" scroll={false}>Agende a primeira</Link> ou use <Link href="/notas/repetir?agendar=1">Repetir mês anterior e agendar</Link>.</>}</p>
         ) : (
           <div className="tabela">
             <table>
