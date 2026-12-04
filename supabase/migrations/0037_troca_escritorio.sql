@@ -57,7 +57,7 @@ drop policy if exists troca_ler on public.troca_escritorio;
 create policy troca_ler on public.troca_escritorio for select to authenticated
   using (app.e_dono() or (app.e_escritorio() and (app.pode_ver(empresa_origem_id) or app.pode_ver(empresa_destino_id))));
 
--- 3. aviso novo (inclui 'recorrente', da 0035 das notas agendadas, rodando antes ou depois dela)
+-- 3. aviso novo (mantém 'recorrente', da 0035 das notas agendadas; onde a 0035 ainda não rodou, rode ela antes desta)
 do $$
 declare c text;
 begin
