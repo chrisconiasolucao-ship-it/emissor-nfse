@@ -1,17 +1,13 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { exigir, podeVer } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
-import { config } from "@/lib/config";
-import { arquivosDaNota, baseUrl, conteudoDoArquivo, dadosDaNota, lerNotaParaEnvio, segredoDoLink } from "@/lib/envio/arquivos";
-import { criarToken } from "@/lib/envio/link";
-import { lerEmails, montarEmail, remetente, telefoneWhatsApp } from "@/lib/envio/mensagens";
-import { enviarPeloResend } from "@/lib/envio/resend";
-import { enviarPorSmtp, FalhaNoEnvio } from "@/lib/envio/smtp";
+import { baseUrl, lerNotaParaEnvio } from "@/lib/envio/arquivos";
+import { lerEmails, telefoneWhatsApp } from "@/lib/envio/mensagens";
+import { enviarEmailDaNota } from "@/lib/envio/enviar-email";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import type { Estado } from "./actions";
@@ -43,39 +39,10 @@ export async function enviarNotaPorEmail(_: Estado, form: FormData): Promise<Est
   const lidos = lerEmails(p.data.para);
   if ("erro" in lidos) return { erro: lidos.erro };
 
-  const c = config();
-  const resend = c.RESEND_API_KEY && c.EMAIL_REMETENTE ? { chave: c.RESEND_API_KEY, de: c.EMAIL_REMETENTE } : null;
-  const smtp = c.SMTP_USUARIO && c.SMTP_SENHA ? { host: c.SMTP_HOST, porta: c.SMTP_PORTA, usuario: c.SMTP_USUARIO, senha: c.SMTP_SENHA } : null;
-  if (!resend && !smtp) {
-    return { erro: "O envio por e-mail ainda não foi configurado: cadastre na Vercel RESEND_API_KEY e EMAIL_REMETENTE (domínio próprio) ou SMTP_USUARIO e SMTP_SENHA (Gmail)." };
-  }
-
-  const admin = supabaseAdmin();
-  // o id do envio vai no link do e-mail: aberturas e downloads ficam ligados a este envio
-  const envioId = randomUUID();
-  const token = criarToken(nota.id, await segredoDoLink(), new Date(), undefined, envioId);
-  const base = baseUrl(await headers());
-  const links = { baixar: `${base}/n/${token}`, abertura: `${base}/n/${token}/aberto` };
-  const registrar = (situacao: "enviado" | "falhou", extra: { provedor_id?: string; erro?: string }) =>
-    admin.from("envio_nota").insert({ id: envioId, empresa_id: nota.empresa_id, nota_id: nota.id, canal: "email", destinatario: lidos.emails.join(", "), situacao, criado_por: perfil.usuarioId, ...extra });
-
-  try {
-    const arquivos = await arquivosDaNota(admin, nota);
-    if (!arquivos.some((a) => a.tipo === "danfse")) return { erro: "O DANFSe desta nota ainda não foi gerado. Aguarde alguns instantes e tente de novo." };
-    const anexos = await Promise.all(
-      arquivos.map(async (a) => ({ nome: a.nome, conteudo: await conteudoDoArquivo(admin, nota, a), tipo: a.tipo === "danfse" ? "application/pdf" : "application/xml" })),
-    );
-    const { assunto, html, texto } = montarEmail(dadosDaNota(nota), p.data.mensagem, links);
-    const pedido = { para: lidos.emails, responderPara: nota.empresa.email || c.EMAIL_ESCRITORIO || smtp?.usuario || null, assunto, html, texto, anexos };
-    const id = resend
-      ? await enviarPeloResend(resend.chave, { ...pedido, de: remetente(nota.empresa.razao_social, resend.de) })
-      : await enviarPorSmtp(smtp!, { ...pedido, de: remetente(nota.empresa.razao_social, smtp!.usuario) });
-    await registrar("enviado", { provedor_id: id || undefined });
-  } catch (e) {
-    const msg = e instanceof FalhaNoEnvio ? e.message : `O e-mail não foi enviado: ${(e as Error).message}`;
-    await registrar("falhou", { erro: msg.slice(0, 500) });
+  const r = await enviarEmailDaNota(supabaseAdmin(), nota, lidos.emails, { base: baseUrl(await headers()), mensagem: p.data.mensagem, criadoPor: perfil.usuarioId });
+  if ("erro" in r) {
     revalidatePath(`/notas/${nota.id}`);
-    return { erro: msg };
+    return { erro: r.erro };
   }
   if (lidos.emails.length === 1) await completarTomador(nota.id, nota.empresa_id, "email", lidos.emails[0]!);
   revalidatePath(`/notas/${nota.id}`);

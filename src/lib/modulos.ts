@@ -29,7 +29,7 @@ export const COOKIE_MODULO = "teu-modulo";
 export const infoModulo = (m: Modulo): InfoModulo => MODULOS.find((x) => x.id === m)!;
 
 /** Telas que são só de um módulo. O resto (empresas, contas, avisos, municípios, início) é de todos. */
-const DO_EMISSOR = ["/painel", "/notas", "/tomadores", "/servicos", "/cadastros"];
+const DO_EMISSOR = ["/painel", "/notas", "/agendadas", "/tomadores", "/servicos", "/cadastros"];
 /**
  * Telas do TEU BUSCA ADN (buscar no ADN, baixar em lote e conferir nos relatórios). O emissor completo também as tem.
  * /comecar é a trilha de primeiros passos de quem só busca e baixa.
