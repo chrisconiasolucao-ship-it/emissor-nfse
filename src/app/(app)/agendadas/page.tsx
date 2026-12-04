@@ -31,7 +31,7 @@ type Rec = Record<string, unknown> & {
  * dia e hora marcados (horário de Brasília) e, autorizada, manda por e-mail ao tomador. Valor fixo; a competência é
  * o mês do dia da emissão.
  */
-export default async function Agendadas({ searchParams }: { searchParams: Promise<{ nova?: string; editar?: string; excluir?: string; agora?: string }> }) {
+export default async function Agendadas({ searchParams }: { searchParams: Promise<{ nova?: string; editar?: string; excluir?: string; agora?: string; detalhes?: string }> }) {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);
   if (!empresa) {
@@ -90,6 +90,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
     if (busca.nova || rec) form = { rec, tomadores: tomadores ?? [], servicos: servicos ?? [] };
   }
   const excluindo = pode && busca.excluir ? lista.find((r) => r.id === busca.excluir) ?? null : null;
+  const detalhando = busca.detalhes ? lista.find((r) => r.id === busca.detalhes) ?? null : null;
   const emitindo = pode && busca.agora ? lista.find((r) => r.id === busca.agora) ?? null : null;
   const temNotas = (id: string) => notas.some((n) => n.recorrencia_id === id);
 
@@ -142,6 +143,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
                         {erro && <span className="suave" style={{ color: "var(--erro)", display: "block", maxWidth: 260 }}>{erro}</span>}
                       </td>
                       <td className="num nowrap">
+                        <Link className="botao mini" href={`/agendadas?detalhes=${r.id}`} scroll={false}>Detalhes</Link>{" "}
                         {pode && <>
                           <Link className="botao mini secundario" href={`/agendadas?editar=${r.id}`} scroll={false}>Editar</Link>{" "}
                           <Link className="botao mini secundario" href={`/agendadas?agora=${r.id}`} scroll={false}>Emitir agora</Link>{" "}
@@ -162,25 +164,28 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
         )}
       </section>
 
-      <section className="cartao" aria-labelledby="t-geradas" style={{ marginTop: 18 }}>
-        <div className="cartao-cab"><h2 id="t-geradas" style={{ margin: 0 }}>Notas geradas</h2><span className="suave">Últimos 3 meses. Nota rejeitada: abra, corrija e emita de novo.</span></div>
-        {notas.length === 0 ? <p className="suave" style={{ margin: 0 }}>Nenhuma nota gerada pelas recorrências ainda.</p> : (
+      {detalhando && (() => {
+        const daRec = notas.filter((n) => n.recorrencia_id === detalhando.id);
+        return (
+        <Janela titulo={`Notas de ${detalhando.tomador?.nome ?? "cliente"}`} fechar="/agendadas">
+        <p className="suave" style={{ margin: 0 }}>{reais(detalhando.valor_servico)} · {textoAgenda(detalhando.dia, detalhando.hora)} · próxima: {detalhando.ativa ? quando(detalhando.proxima_em) : "pausada"}. Notas dos últimos 3 meses; rejeitada: abra, corrija e emita de novo.</p>
+        {daRec.length === 0 ? <p className="suave" style={{ margin: 0 }}>Nenhuma nota gerada por este agendamento ainda.</p> : (
           <div className="tabela">
             <table>
-              <thead><tr><th>Competência</th><th>Cliente</th><th className="num">Valor</th><th>Situação</th><th>E-mail ao cliente</th><th>Criada em</th></tr></thead>
+              <thead><tr><th>Competência</th><th>NFS-e</th><th className="num">Valor</th><th>Situação</th><th>E-mail ao cliente</th><th><span className="so-leitor">Abrir</span></th></tr></thead>
               <tbody>
-                {notas.map((n) => {
+                {daRec.map((n) => {
                   const email = n.envios.filter((e) => e.canal === "email");
                   const ok = email.some((e) => e.situacao === "enviado");
                   const falhou = !ok && email.find((e) => e.situacao === "falhou");
                   return (
                     <tr key={n.id} className={n.situacao === "rejeitada" ? "com-erro" : undefined}>
-                      <td className="nowrap"><Link href={`/notas/${n.id}`}>{mes(n.competencia)}</Link></td>
-                      <td>{n.tomador?.nome ?? "—"}{n.numero_nfse && <span className="suave">NFS-e nº {n.numero_nfse}</span>}</td>
+                      <td className="nowrap">{mes(n.competencia)}</td>
+                      <td className="nowrap">{n.numero_nfse ? `nº ${n.numero_nfse}` : "—"}</td>
                       <td className="num">{reais(n.valor_servico)}</td>
                       <td><span className={`selo ${n.situacao}`}>{ROTULO[n.situacao] ?? n.situacao}</span>{n.motivo_rejeicao && <span className="suave" style={{ color: "var(--erro)", display: "block" }}>{n.motivo_rejeicao}</span>}</td>
                       <td>{ok ? "Enviado" : falhou ? <span style={{ color: "var(--erro)" }}>Falhou: {falhou.erro ?? ""}</span> : n.situacao === "autorizada" ? <span className="suave">não enviado</span> : <span className="suave">depois de autorizada</span>}</td>
-                      <td className="nowrap">{quando(n.criado_em)}</td>
+                      <td className="num"><Link className="botao mini secundario" href={`/notas/${n.id}`}>Abrir a nota</Link></td>
                     </tr>
                   );
                 })}
@@ -188,7 +193,9 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
             </table>
           </div>
         )}
-      </section>
+      </Janela>
+        );
+      })()}
 
       {emitindo && (
         <Janela titulo="Emitir agora" fechar="/agendadas">
