@@ -1,0 +1,49 @@
+import { eEscritorio, temModulo, type Perfil } from "@/lib/auth/permissoes";
+
+/**
+ * Novidades mostradas na janela ao entrar (pedido do José, 04/12/2026).
+ * Para cadastrar uma novidade: acrescente um item no FIM da lista, com um id novo que nunca mude.
+ * Cada usuário vê a janela uma vez (o id vai para app_metadata.novidades_vistas no Supabase Auth, sem SQL),
+ * só com as novidades que o perfil dele pode usar e que saíram depois que a conta dele foi criada.
+ */
+export type Novidade = {
+  id: string;
+  /** Dia em que entrou no ar (AAAA-MM-DD, horário de Brasília). */
+  data: string;
+  titulo: string;
+  icone: string;
+  /** Explicação curta, em texto simples; **negrito** vira <b>. */
+  texto: string;
+  /** Tela do botão Acessar, conforme o perfil. null = não mostra a novidade para este perfil. */
+  link: (p: Perfil) => string | null;
+};
+
+export const NOVIDADES: Novidade[] = [
+  {
+    id: "2026-12-agendar-notas",
+    data: "2026-12-04",
+    titulo: "Agendar notas",
+    icone: "📅",
+    texto: "Agora você pode deixar notas que se repetem todo mês agendadas: escolha o dia e o horário, e o sistema emite sozinho e manda por e-mail ao tomador. Dá para agendar a partir do **Repetir mês anterior**. O escritório acompanha tudo num painel em **Lista** ou **Kanban**.",
+    link: (p) => (!temModulo(p, "emissor") ? null : eEscritorio(p) ? "/agendadas/acompanhar" : "/agendadas"),
+  },
+  {
+    id: "2026-12-empresa-outro-escritorio",
+    data: "2026-12-04",
+    titulo: "Mesma empresa em outro escritório",
+    icone: "🏢",
+    texto: "Agora dá para cadastrar uma empresa mesmo que ela já esteja em outro escritório do TEU EMISSOR. Quando um escritório novo assume a empresa, o antigo recebe um aviso e escolhe **Desativar emissão aqui** ou **Contestar**. Só um escritório emite por vez, e o número da nota nunca se repete.",
+    link: (p) => (eEscritorio(p) ? "/empresas/gerenciar" : null),
+  },
+];
+
+export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string };
+
+/** Novidades que este perfil pode usar, as mais novas primeiro. criadoEm: quando o usuário foi criado (ISO). */
+export function novidadesDoPerfil(p: Perfil, criadoEm: string | null): NovidadeTela[] {
+  const desde = criadoEm ? new Date(criadoEm).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "";
+  return NOVIDADES.flatMap((n) => {
+    const link = n.link(p);
+    return link && n.data >= desde ? [{ id: n.id, data: n.data, titulo: n.titulo, icone: n.icone, texto: n.texto, link }] : [];
+  }).reverse();
+}

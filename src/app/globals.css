@@ -518,3 +518,14 @@ tr.linha-amarela td:first-child { box-shadow: inset 3px 0 0 var(--alerta); }
 .kanban-mais { text-align: center; font-size: 13px; color: var(--suave); }
 @media (max-width: 1100px) { .kanban { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .kanban { grid-template-columns: 1fr; } }
+
+/* Janela de novidades ao entrar (04/12/2026) */
+.janela.novidades { width: min(640px, 100%); }
+button.janela-x { background: none; border: 0; cursor: pointer; }
+.novidade { border: 1px solid var(--borda); border-radius: var(--raio); padding: 14px 16px; display: flex; gap: 14px; align-items: flex-start; }
+.novidade h3 { margin: 0 0 4px; font-size: 16px; }
+.novidade p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; }
+.novidade-icone { width: 38px; height: 38px; border-radius: 9px; background: var(--gradiente-marca); display: grid; place-items: center; font-size: 19px; flex: none; }
+.novidade-dia { font-size: 11px; font-weight: 600; background: var(--primaria-clara); color: var(--primaria-escura); padding: 2px 7px; border-radius: 20px; margin-left: 6px; vertical-align: 2px; }
+.novidades-pe { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.novidades-lista { display: grid; gap: 12px; }

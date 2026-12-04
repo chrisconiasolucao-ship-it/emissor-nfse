@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Marca } from "@/components/marca";
 import { ItensMenu, type GrupoMenu } from "@/components/menu-lateral";
 import { TrocarEmpresa } from "@/components/trocar-empresa";
+import { JanelaNovidades } from "@/components/novidades";
+import { novidadesDoPerfil } from "@/lib/novidades/lista";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { contaEmite, eDono, eEscritorio, temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
@@ -100,8 +102,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : diasCortesia !== null && diasCortesia <= 10
       ? `O seu período de cortesia termina em ${new Date(`${fimCortesia}T12:00:00`).toLocaleDateString("pt-BR")}.`
       : null;
+  // novidades que este usuário ainda não viu (aparece uma vez; Acessar ou Entendi marcam como vistas)
+  const novidades = novidadesDoPerfil(perfil, perfil.criadoEm).filter((n) => !perfil.novidadesVistas.includes(n.id));
   return (
     <>
+      {novidades.length > 0 && <JanelaNovidades novidades={novidades} />}
       {/* Faixa só no ambiente de teste; na produção real ela some (pedido do José, 30/11/2026). */}
       {!producao && <div className="faixa restrita">PRODUÇÃO RESTRITA · teste, sem valor fiscal</div>}
       <div className={`casca${producao ? " sem-faixa" : ""}`}>

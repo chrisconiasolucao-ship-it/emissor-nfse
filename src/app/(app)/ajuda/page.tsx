@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { perfilAtual } from "@/lib/auth/sessao";
+import { novidadesDoPerfil } from "@/lib/novidades/lista";
 import { MANUAL_HTML, SUMARIO } from "./conteudo";
 
 export const metadata = { title: "Ajuda · Teu Emissor" };
@@ -7,7 +10,9 @@ export const metadata = { title: "Ajuda · Teu Emissor" };
  * O vídeo e as telas ficam em /public/ajuda (mesmo site), o que a CSP já permite (default-src 'self').
  * O manual é texto fixo nosso (conteudo.ts), sem nada vindo do usuário.
  */
-export default function Ajuda() {
+export default async function Ajuda() {
+  const perfil = await perfilAtual();
+  const novidades = novidadesDoPerfil(perfil, null);
   return (
     <div className="ajuda">
       <div className="cab">
@@ -16,6 +21,24 @@ export default function Ajuda() {
           <p>Aprenda o passo a passo do Teu Emissor, do pedido de acesso até a nota emitida.</p>
         </div>
       </div>
+
+      {novidades.length > 0 && (
+        <section className="cartao" style={{ marginBottom: 18 }} id="novidades">
+          <h2 style={{ marginTop: 0 }}>Novidades</h2>
+          <div className="novidades-lista">
+            {novidades.map((n) => (
+              <div key={n.id} className="novidade">
+                <span className="novidade-icone" aria-hidden="true">{n.icone}</span>
+                <div>
+                  <h3>{n.titulo} <span className="novidade-dia">{`${n.data.slice(8, 10)}/${n.data.slice(5, 7)}/${n.data.slice(0, 4)}`}</span></h3>
+                  <p>{n.texto.split("**").map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p>
+                  <Link href={n.link} className="botao">Acessar</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="cartao">
         <h2 style={{ marginTop: 0 }}>Vídeo: primeiros passos</h2>
