@@ -155,7 +155,8 @@ export async function pausarOuRetomar(form: FormData): Promise<void> {
     await supabaseAdmin().from("nota_recorrente").update({ ativa, proxima_em: prox?.em.toISOString() ?? null }).eq("empresa_id", empresaId).eq("id", rec.id);
   }
   revalidatePath("/agendadas");
-  redirect("/agendadas");
+  const voltar = String(form.get("voltar") ?? "");
+  redirect(voltar.startsWith("/agendadas/acompanhar") ? voltar : "/agendadas");
 }
 
 /** Emitir agora a nota deste mês (ex.: cadastrou depois do dia, ou a nota do mês foi corrigida). Nunca duplica. */
