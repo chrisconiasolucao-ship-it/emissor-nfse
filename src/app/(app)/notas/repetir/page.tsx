@@ -93,7 +93,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
         {candidatas.length === 0 ? (
           <p className="suave" style={{ margin: 0 }}>Nenhuma nota autorizada em {curto(de)}. Se a empresa emitiu por outro sistema, busque as notas no ADN em <Link href="/importar">Importar</Link> e volte aqui.</p>
         ) : (
-          <Formulario acao={repetirMesAnterior} botao={<></>}>
+          <Formulario acao={repetirMesAnterior} botao={false}>
             <input type="hidden" name="empresa_id" value={empresa.id} />
             <input type="hidden" name="competencia" value={para.slice(0, 7)} />
             <div className="tabela largo">
@@ -137,7 +137,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
         {aConferir.length === 0 ? (
           <p className="suave" style={{ margin: 0 }}>{enviadas.length > 0 ? "Nenhum rascunho esperando. As notas repetidas já foram enviadas." : "Nenhum rascunho ainda. Escolha as notas no passo 1."}</p>
         ) : (
-          <Formulario acao={emitirOuAgendarLote} botao={<></>}>
+          <Formulario acao={emitirOuAgendarLote} botao={false}>
             <input type="hidden" name="empresa_id" value={empresa.id} />
             <input type="hidden" name="para" value={para.slice(0, 7)} />
             <div className="tabela largo">
@@ -191,13 +191,15 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
                 <div>
                   <h3 style={{ margin: 0 }}>Ou agendar as marcadas para todo mês</h3>
                   <p className="suave" style={{ margin: "4px 0 0" }}>
-                    Cada nota marcada sai sozinha no dia e horário abaixo (horário de Brasília), neste mês e nos próximos, com os mesmos dados.
+                    Cada nota marcada sai sozinha no dia e horário abaixo (horário de Brasília), a partir do primeiro mês escolhido, com os mesmos dados.
+                    Se as notas deste mês já foram emitidas, escolha o mês seguinte como primeiro mês.
                     Dica: escreva {"{mes}"} na descrição para sair o mês certo (ex.: Honorários de {"{mes}"}).
                   </p>
                 </div>
                 <div className="acoes" style={{ alignItems: "end", flexWrap: "wrap" }}>
                   <label>Dia do mês<input name="dia" type="number" min={1} max={31} defaultValue={10} style={{ width: 90 }} /></label>
                   <label>Horário<input name="hora" type="time" defaultValue="08:00" /></label>
+                  <label>Primeiro mês<input name="inicio" type="month" defaultValue={para.slice(0, 7)} min={para.slice(0, 7)} required /></label>
                   <label>Último mês (opcional)<input name="fim" type="month" /></label>
                   <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><input name="enviar_email" type="checkbox" defaultChecked /> Mandar por e-mail ao cliente</label>
                   <button type="submit" name="acao" value="agendar">Agendar</button>

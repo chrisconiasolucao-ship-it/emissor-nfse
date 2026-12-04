@@ -199,6 +199,8 @@ const agendarSchema = z.object({
   dia: z.coerce.number({ message: "informe o dia do mês" }).int().min(1, "dia de 1 a 31").max(31, "dia de 1 a 31"),
   hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "informe o horário (ex.: 08:00)"),
   fim: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || /^\d{4}-\d{2}$/.test(v), "mês final inválido"),
+  // primeiro mês (pedido do José, 04/12/2026): agendando no dia 20, as notas do mês já saíram; começa no mês seguinte
+  inicio: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || /^\d{4}-\d{2}$/.test(v), "primeiro mês inválido"),
   enviar_email: z.string().optional().transform((v) => v === "on" || v === "true"),
 });
 
@@ -226,6 +228,7 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
   const hora = `${d.hora}:00`;
   const agora = new Date();
   let agendadas = 0;
+  let apagados = 0;
   const paradas: string[] = [];
   const quando: string[] = [];
   for (const n of (notas ?? []) as Record<string, unknown>[]) {
@@ -235,9 +238,12 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
       paradas.push(`${nome}: rascunho incompleto (abra em Editar)`);
       continue;
     }
-    const inicio = String(n.competencia);
+    const competenciaRascunho = String(n.competencia);
+    const inicio = d.inicio ? `${d.inicio}-01` : competenciaRascunho;
+    if (inicio < competenciaRascunho) { paradas.push(`${nome}: o primeiro mês é antes da competência do rascunho`); continue; }
+    const depois = inicio > competenciaRascunho; // começa depois: o rascunho deste mês não vira nota agendada
     const fim = d.fim ? `${d.fim}-01` : null;
-    if (fim && fim < inicio) { paradas.push(`${nome}: o mês final é antes da competência`); continue; }
+    if (fim && fim < inicio) { paradas.push(`${nome}: o mês final é antes do primeiro mês`); continue; }
     const prox = proximaEmissao({ dia: d.dia, hora, inicio, fim }, agora);
     const { data: rec, error } = await admin
       .from("nota_recorrente")
@@ -264,8 +270,16 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
       .select("id")
       .single();
     if (error) { paradas.push(`${nome}: ${error.message}`); continue; }
-    await admin.from("nota").update({ recorrencia_id: rec.id }).eq("empresa_id", d.empresa_id).eq("id", String(n.id));
     agendadas++;
+    if (depois) {
+      // a nota deste mês já foi feita: o rascunho era só o molde e sai da lista (não vai para a Receita)
+      if (n.situacao === "rascunho") {
+        await admin.from("nota").delete().eq("empresa_id", d.empresa_id).eq("id", String(n.id)).eq("situacao", "rascunho");
+        apagados++;
+      }
+      continue;
+    }
+    await admin.from("nota").update({ recorrencia_id: rec.id }).eq("empresa_id", d.empresa_id).eq("id", String(n.id));
     // a hora deste mês já passou: o rascunho fica para emitir à mão, e a recorrência começa no mês seguinte
     if (prox && prox.competencia !== inicio) quando.push(`${nome} (o dia ${d.dia} de ${inicio.slice(5, 7)}/${inicio.slice(0, 4)} já passou: emita este rascunho agora; a recorrência começa em ${prox.competencia.slice(5, 7)}/${prox.competencia.slice(0, 4)})`);
   }
@@ -273,6 +287,8 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
   revalidatePath("/agendadas");
   const partes = [agendadas === 1 ? "1 nota agendada." : `${agendadas} notas agendadas.`];
   if (agendadas > 0) partes.push(`Saem todo mês ${d.dia >= 29 ? `no dia ${d.dia} (ou no último dia do mês)` : `no dia ${d.dia}`} às ${d.hora}. Acompanhe em Agendar notas.`);
+  if (d.inicio && agendadas > 0) partes.push(`A primeira sai em ${d.inicio.slice(5, 7)}/${d.inicio.slice(0, 4)}.`);
+  if (apagados > 0) partes.push(apagados === 1 ? "O rascunho deste mês foi tirado da lista, porque a nota agendada começa depois." : `Os ${apagados} rascunhos deste mês foram tirados da lista, porque as notas agendadas começam depois.`);
   if (quando.length) partes.push(`Atenção: ${quando.join("; ")}.`);
   if (paradas.length) partes.push(`Não agendadas: ${paradas.join("; ")}.`);
   return agendadas > 0 ? { ok: true, mensagem: partes.join(" ") } : { erro: partes.join(" ") };
