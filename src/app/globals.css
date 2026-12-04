@@ -478,3 +478,19 @@ a.modulo-cartao:hover { border-color: var(--primaria); box-shadow: 0 2px 10px rg
 
 /* Repetir mês: agendar as marcadas (notas recorrentes, 0035) */
 .agendar-lote { display: grid; gap: 10px; margin-top: 14px; padding: 14px 16px; border: 1px dashed var(--borda); border-radius: var(--raio-p); background: var(--neutro-claro); }
+/* Agendar notas: situação do agendamento em cores (verde em dia, amarelo atenção, vermelho erro, cinza pausado) */
+.st { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; vertical-align: middle; }
+.st::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.st.verde { background: var(--ok-claro); color: var(--ok); }
+.st.amarelo { background: var(--alerta-claro); color: var(--alerta); }
+.st.vermelho { background: var(--erro-claro); color: var(--erro); }
+.st.cinza { background: var(--neutro-claro); color: #5f6b7a; }
+.legenda-status { display: flex; gap: 8px; flex-wrap: wrap; }
+tr.linha-vermelha td:first-child { box-shadow: inset 3px 0 0 var(--erro); }
+tr.linha-amarela td:first-child { box-shadow: inset 3px 0 0 var(--alerta); }
+.acoes-linha { display: inline-flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: nowrap; }
+.acoes-linha form { display: inline; margin: 0; }
+.dados-agenda { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.dados-agenda div { background: var(--fundo); border-radius: var(--raio-p); padding: 10px 12px; }
+.dados-agenda span { display: block; font-size: 12px; color: var(--suave); }
+@media (max-width: 700px) { .dados-agenda { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

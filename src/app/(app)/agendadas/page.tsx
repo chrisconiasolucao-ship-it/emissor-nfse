@@ -26,6 +26,22 @@ type Rec = Record<string, unknown> & {
   tomador: { nome: string; documento: string; email: string | null } | null;
 };
 
+type Cor = "verde" | "amarelo" | "vermelho" | "cinza";
+
+/** Cor e texto da situação do agendamento (pedido do José, 04/12/2026): verde em dia, amarelo atenção, vermelho erro. */
+function situacaoAgendamento(r: Rec, ult: { situacao: string; competencia: string | null; motivo_rejeicao: string | null } | undefined) {
+  const encerrada = r.ativa && !r.proxima_em;
+  const base = { encerrada };
+  if (!r.ativa) return { ...base, cor: "cinza" as Cor, rotulo: "Pausado", detalhe: ult ? `última: ${mes(ult.competencia)}` : null };
+  if (r.ultimo_erro) return { ...base, cor: "vermelho" as Cor, rotulo: "Com erro", detalhe: r.ultimo_erro };
+  if (ult?.situacao === "rejeitada") return { ...base, cor: "vermelho" as Cor, rotulo: "Com erro", detalhe: `${mes(ult.competencia)} rejeitada: ${ult.motivo_rejeicao ?? "veja a nota"}` };
+  if (encerrada) return { ...base, cor: "cinza" as Cor, rotulo: "Encerrado", detalhe: ult ? `última: ${mes(ult.competencia)}` : null };
+  if (ult && ["na_fila", "enviando"].includes(ult.situacao)) return { ...base, cor: "amarelo" as Cor, rotulo: "Atenção", detalhe: `${mes(ult.competencia)} na fila da Receita` };
+  if (ult?.situacao === "rascunho") return { ...base, cor: "amarelo" as Cor, rotulo: "Atenção", detalhe: `${mes(ult.competencia)} aguardando o horário` };
+  if (r.enviar_email && !r.tomador?.email) return { ...base, cor: "amarelo" as Cor, rotulo: "Atenção", detalhe: "cliente sem e-mail no cadastro" };
+  return { ...base, cor: "verde" as Cor, rotulo: "Em dia", detalhe: ult ? `${mes(ult.competencia)} ${(ROTULO[ult.situacao] ?? ult.situacao).toLowerCase()}` : "aguardando a 1ª nota" };
+}
+
 /**
  * Notas agendadas da empresa aberta (pedido do José, 04/12/2026): cada recorrência gera sozinha a nota do mês no
  * dia e hora marcados (horário de Brasília) e, autorizada, manda por e-mail ao tomador. Valor fixo; a competência é
@@ -77,7 +93,8 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
   for (const n of notas) if (!ultimaNota.has(String(n.recorrencia_id))) ultimaNota.set(String(n.recorrencia_id), n);
   const ativas = lista.filter((r) => r.ativa && r.proxima_em);
   const proxima = ativas.map((r) => r.proxima_em!).sort()[0] ?? null;
-  const comProblema = lista.filter((r) => r.ultimo_erro || ultimaNota.get(r.id)?.situacao === "rejeitada").length;
+  const situacao = (r: Rec) => situacaoAgendamento(r, ultimaNota.get(r.id));
+  const comProblema = lista.filter((r) => situacao(r).cor === "vermelho").length;
   const issFixo = emp?.regime_iss === "sociedade_profissionais";
 
   let form: null | { rec: Rec | null; tomadores: { id: string; nome: string; documento: string }[]; servicos: { id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string }[] } = null;
@@ -111,49 +128,46 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
       {!pode && <p className="msg alerta">Seu acesso a esta empresa é só de consulta: não dá para agendar notas.</p>}
 
       <div className="indicadores">
-        <div className="indicador"><span className="rot">Recorrências ativas</span><span className="val">{ativas.length}</span><span className="sub">de {lista.length} cadastradas</span></div>
+        <div className="indicador"><span className="rot">Agendamentos ativos</span><span className="val">{ativas.length}</span><span className="sub">de {lista.length} cadastradas</span></div>
         <div className="indicador"><span className="rot">Próxima emissão</span><span className="val" style={{ fontSize: 20 }}>{quando(proxima)}</span><span className="sub">{proxima ? "horário de Brasília" : "nada agendado"}</span></div>
         <div className={`indicador${comProblema ? " erro" : ""}`}><span className="rot">Com problema</span><span className="val">{comProblema}</span><span className="sub">{comProblema ? "veja em vermelho abaixo" : "tudo certo"}</span></div>
         <div className="indicador"><span className="rot">Notas geradas</span><span className="val">{notas.filter((n) => n.competencia === competenciaDe(new Date())).length}</span><span className="sub">neste mês</span></div>
       </div>
 
       <section className="cartao" aria-labelledby="t-rec" style={{ marginTop: 18 }}>
-        <div className="cartao-cab"><h2 id="t-rec" style={{ margin: 0 }}>Recorrências</h2><span className="suave">Use {"{mes}"} na descrição para sair o mês da nota (ex.: Honorários de {"{mes}"}).</span></div>
+        <div className="cartao-cab">
+          <h2 id="t-rec" style={{ margin: 0 }}>Agendamentos</h2>
+          <div className="legenda-status"><span className="st verde">Em dia</span><span className="st amarelo">Atenção</span><span className="st vermelho">Com erro</span><span className="st cinza">Pausado</span></div>
+        </div>
         {lista.length === 0 ? (
-          <p className="suave" style={{ margin: 0 }}>Nenhuma nota agendada ainda.{pode && <> <Link href="/agendadas?nova=1" scroll={false}>Cadastre a primeira</Link>.</>}</p>
+          <p className="suave" style={{ margin: 0 }}>Nenhuma nota agendada ainda.{pode && <> <Link href="/agendadas?nova=1" scroll={false}>Agende a primeira</Link> ou use <Link href="/notas/repetir">Repetir mês anterior e agendar</Link>.</>}</p>
         ) : (
           <div className="tabela">
             <table>
-              <thead><tr><th>Cliente</th><th>Serviço</th><th className="num">Valor</th><th>Quando</th><th>Próxima</th><th>Última</th><th>Situação</th><th><span className="so-leitor">Ações</span></th></tr></thead>
+              <thead><tr><th>Cliente</th><th>Serviço</th><th className="num">Valor</th><th>Situação</th><th><span className="so-leitor">Ações</span></th></tr></thead>
               <tbody>
                 {lista.map((r) => {
-                  const ult = ultimaNota.get(r.id);
-                  const erro = r.ultimo_erro ?? (ult?.situacao === "rejeitada" ? `Rejeitada: ${ult.motivo_rejeicao ?? "veja a nota"}` : null);
-                  const encerrada = r.ativa && !r.proxima_em;
+                  const s = situacao(r);
                   return (
-                    <tr key={r.id} className={erro ? "com-erro" : undefined}>
+                    <tr key={r.id} className={s.cor === "vermelho" ? "linha-vermelha" : s.cor === "amarelo" ? "linha-amarela" : undefined}>
                       <td><strong>{r.tomador?.nome ?? "—"}</strong><span className="suave">{r.tomador?.documento ? documento(r.tomador.documento) : ""}{r.enviar_email ? (r.tomador?.email ? " · e-mail automático" : " · sem e-mail no cadastro") : ""}</span></td>
                       <td><span className="nowrap">{codigoServico(r.codigo_tributacao_nacional)}</span><span className="suave" style={{ display: "block", whiteSpace: "pre-line" }}>{r.descricao.length > 90 ? `${r.descricao.slice(0, 90)}…` : r.descricao}</span></td>
                       <td className="num"><b>{reais(r.valor_servico)}</b></td>
-                      <td className="nowrap">{textoAgenda(r.dia, r.hora)}<span className="suave">de {mes(r.inicio)}{r.fim ? ` a ${mes(r.fim)}` : " em diante"}</span></td>
-                      <td className="nowrap">{r.ativa ? quando(r.proxima_em) : "—"}</td>
-                      <td className="nowrap">{ult ? <Link href={`/notas/${ult.id}`}>{mes(ult.competencia)} · <span className={`selo ${ult.situacao}`}>{ROTULO[ult.situacao] ?? ult.situacao}</span></Link> : "—"}</td>
                       <td>
-                        <span className={`selo ${!r.ativa ? "cancelada" : encerrada ? "cancelada" : erro ? "rejeitada" : "autorizada"}`} style={{ textDecoration: "none" }}>{!r.ativa ? "Pausada" : encerrada ? "Encerrada" : erro ? "Com erro" : "Ativa"}</span>
-                        {erro && <span className="suave" style={{ color: "var(--erro)", display: "block", maxWidth: 260 }}>{erro}</span>}
+                        <span className={`st ${s.cor}`}>{s.rotulo}</span>
+                        {s.detalhe && <span className="suave" style={{ display: "block", maxWidth: 340, color: s.cor === "vermelho" ? "var(--erro)" : undefined }}>{s.detalhe}</span>}
                       </td>
-                      <td className="num nowrap">
-                        <Link className="botao mini" href={`/agendadas?detalhes=${r.id}`} scroll={false}>Detalhes</Link>{" "}
-                        {pode && <>
-                          <Link className="botao mini secundario" href={`/agendadas?editar=${r.id}`} scroll={false}>Editar</Link>{" "}
-                          <Link className="botao mini secundario" href={`/agendadas?agora=${r.id}`} scroll={false}>Emitir agora</Link>{" "}
-                          <form action={pausarOuRetomar} style={{ display: "inline" }}>
-                            <input type="hidden" name="empresa_id" value={empresa.id} />
-                            <input type="hidden" name="id" value={r.id} />
-                            <button type="submit" name="acao" value={r.ativa ? "pausar" : "retomar"} className="mini secundario">{r.ativa ? "Pausar" : "Retomar"}</button>
-                          </form>{" "}
-                          {!temNotas(r.id) && <Link className="botao mini secundario" href={`/agendadas?excluir=${r.id}`} scroll={false}>Excluir</Link>}
-                        </>}
+                      <td className="num">
+                        <span className="acoes-linha">
+                          <Link className="botao mini" href={`/agendadas?detalhes=${r.id}`} scroll={false}>Detalhes</Link>
+                          {pode && !s.encerrada && (
+                            <form action={pausarOuRetomar}>
+                              <input type="hidden" name="empresa_id" value={empresa.id} />
+                              <input type="hidden" name="id" value={r.id} />
+                              <button type="submit" name="acao" value={r.ativa ? "pausar" : "retomar"} className="mini secundario">{r.ativa ? "Pausar" : "Retomar"}</button>
+                            </form>
+                          )}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -166,9 +180,25 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
 
       {detalhando && (() => {
         const daRec = notas.filter((n) => n.recorrencia_id === detalhando.id);
+        const s = situacao(detalhando);
         return (
-        <Janela titulo={`Notas de ${detalhando.tomador?.nome ?? "cliente"}`} fechar="/agendadas">
-        <p className="suave" style={{ margin: 0 }}>{reais(detalhando.valor_servico)} · {textoAgenda(detalhando.dia, detalhando.hora)} · próxima: {detalhando.ativa ? quando(detalhando.proxima_em) : "pausada"}. Notas dos últimos 3 meses; rejeitada: abra, corrija e emita de novo.</p>
+        <Janela titulo={detalhando.tomador?.nome ?? "Agendamento"} fechar="/agendadas">
+        <div><span className={`st ${s.cor}`}>{s.rotulo}</span>{s.detalhe && <span className="suave" style={{ marginLeft: 8, color: s.cor === "vermelho" ? "var(--erro)" : undefined }}>{s.detalhe}</span>}</div>
+        <div className="dados-agenda">
+          <div><span>Valor fixo</span><b>{reais(detalhando.valor_servico)}</b></div>
+          <div><span>Quando</span><b>{textoAgenda(detalhando.dia, detalhando.hora)}</b></div>
+          <div><span>Próxima</span><b>{detalhando.ativa && detalhando.proxima_em ? quando(detalhando.proxima_em) : "—"}</b></div>
+          <div><span>Período</span><b>{mes(detalhando.inicio)}{detalhando.fim ? ` a ${mes(detalhando.fim)}` : " em diante"}</b></div>
+        </div>
+        <p className="suave" style={{ margin: 0, whiteSpace: "pre-line" }}>{codigoServico(detalhando.codigo_tributacao_nacional)} · {detalhando.descricao}{detalhando.enviar_email ? (detalhando.tomador?.email ? ` · e-mail automático para ${detalhando.tomador.email}` : " · sem e-mail no cadastro do cliente") : " · sem envio por e-mail"}</p>
+        {pode && (
+          <div className="acoes">
+            <Link className="botao secundario" href={`/agendadas?editar=${detalhando.id}`} scroll={false}>Editar agendamento</Link>
+            {!s.encerrada && <Link className="botao secundario" href={`/agendadas?agora=${detalhando.id}`} scroll={false}>Emitir agora</Link>}
+            {daRec.length === 0 && !temNotas(detalhando.id) && <Link className="botao perigo" href={`/agendadas?excluir=${detalhando.id}`} scroll={false}>Excluir</Link>}
+          </div>
+        )}
+        <h3>Notas deste agendamento</h3>
         {daRec.length === 0 ? <p className="suave" style={{ margin: 0 }}>Nenhuma nota gerada por este agendamento ainda.</p> : (
           <div className="tabela">
             <table>
