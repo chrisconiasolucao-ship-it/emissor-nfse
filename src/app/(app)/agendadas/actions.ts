@@ -1,0 +1,194 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { exigir, podeEmitir } from "@/lib/auth/permissoes";
+import { perfilAtual } from "@/lib/auth/sessao";
+import { dispararFila } from "@/lib/fila/disparar";
+import { dinheiro, lerValor } from "@/lib/money";
+import { camposFiscaisNota, lerPercentual, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
+import { competenciaDe, proximaEmissao } from "@/lib/recorrentes/agenda";
+import { criarNotaDaRecorrencia, type Recorrencia } from "@/lib/recorrentes/gerar";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseServidor } from "@/lib/supabase/server";
+import type { Estado } from "../notas/actions";
+
+const pctOpc = z
+  .string()
+  .trim()
+  .max(10)
+  .optional()
+  .refine((v) => {
+    try {
+      lerPercentual(v);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "percentual de retenção precisa ser maior que 0, menor que 100 e ter até 2 casas")
+  .transform((v) => lerPercentual(v));
+
+const schema = z
+  .object({
+    id: z.uuid().optional().or(z.literal("").transform(() => undefined)),
+    empresa_id: z.uuid(),
+    tomador_id: z.uuid({ message: "escolha o cliente (tomador)" }),
+    servico_id: z.string().optional(),
+    descricao: z.string().trim().min(1, "informe a descrição").max(2000),
+    valor: z.string().trim().max(30).refine((v) => {
+      try {
+        return lerValor(v).greaterThan(0);
+      } catch {
+        return false;
+      }
+    }, "valor inválido"),
+    dia: z.coerce.number().int().min(1, "dia de 1 a 31").max(31, "dia de 1 a 31"),
+    hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "hora no formato 08:00"),
+    inicio: z.string().regex(/^\d{4}-\d{2}$/, "informe o mês da primeira nota"),
+    fim: z.string().optional().transform((v) => (v ? v : null)).refine((v) => v === null || /^\d{4}-\d{2}$/.test(v), "mês final inválido"),
+    iss_retido: z.string().optional().transform((v) => v === "on" || v === "true"),
+    aliquota_iss: z.string().trim().max(10).optional().transform((v) => (v ? v : null)),
+    ret_inss: pctOpc,
+    ret_irrf: pctOpc,
+    ret_csll: pctOpc,
+    ret_pis: pctOpc,
+    ret_cofins: pctOpc,
+    enviar_email: z.string().optional().transform((v) => v === "on" || v === "true"),
+  })
+  .refine((d) => !d.iss_retido || !!d.aliquota_iss, { message: "ISS retido exige alíquota", path: ["aliquota_iss"] })
+  .refine((d) => !d.fim || d.fim >= d.inicio, { message: "o mês final precisa ser depois do mês da primeira nota", path: ["fim"] });
+
+/** Cadastrar ou alterar uma recorrência. A mudança vale para as próximas notas; as já emitidas ficam como estão. */
+export async function salvarRecorrencia(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const r = schema.safeParse(Object.fromEntries(form));
+  if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
+  const d = r.data;
+  exigir(podeEmitir(perfil, d.empresa_id));
+  const db = await supabaseServidor(); // RLS: tomador, serviço e recorrência só da empresa que a pessoa vê
+  const admin = supabaseAdmin();
+
+  const [{ data: tom }, { data: emp }] = await Promise.all([
+    db.from("tomador").select("id").eq("empresa_id", d.empresa_id).eq("id", d.tomador_id).maybeSingle(),
+    db.from("empresa").select("regime_iss, cod_municipio").eq("id", d.empresa_id).single(),
+  ]);
+  if (!tom) return { erro: "Cliente (tomador) não encontrado nos cadastros desta empresa." };
+  if (emp?.regime_iss === "sociedade_profissionais" && d.iss_retido) return { erro: "Esta empresa tem ISS fixo (sociedade de profissionais): o tomador não retém ISS. Desmarque o ISS retido." };
+
+  let atual: Recorrencia | null = null;
+  if (d.id) {
+    const { data } = await db.from("nota_recorrente").select("*").eq("empresa_id", d.empresa_id).eq("id", d.id).maybeSingle();
+    if (!data) return { erro: "Recorrência não encontrada." };
+    atual = data as Recorrencia;
+  }
+
+  const campos: Record<string, unknown> = {};
+  if (d.servico_id && d.servico_id !== "manter") {
+    const { data: sv } = await db.from("servico").select("id, codigo_tributacao_nacional, codigo_nbs, cod_municipio_prestacao").eq("empresa_id", d.empresa_id).eq("id", d.servico_id).maybeSingle();
+    if (!sv) return { erro: "Serviço não encontrado nos cadastros desta empresa." };
+    Object.assign(campos, {
+      servico_id: sv.id,
+      codigo_tributacao_nacional: sv.codigo_tributacao_nacional,
+      codigo_nbs: sv.codigo_nbs,
+      cod_municipio_prestacao: sv.cod_municipio_prestacao ?? emp?.cod_municipio,
+    });
+  } else if (!atual) return { erro: "Escolha o serviço." };
+
+  const valor = dinheiro(d.valor);
+  const aliquota = d.iss_retido ? lerValor(d.aliquota_iss!).toFixed(2) : null;
+  const pct: PercentuaisRetencao = {};
+  for (const t of TRIBUTOS_RETIDOS) pct[t] = d[`ret_${t}`];
+  try {
+    camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: aliquota, pct });
+  } catch (e) {
+    return { erro: e instanceof Error ? e.message : String(e) };
+  }
+
+  const inicio = `${d.inicio}-01`;
+  const fim = d.fim ? `${d.fim}-01` : null;
+  const hora = `${d.hora}:00`;
+  const ativa = atual ? atual.ativa : true;
+  const prox = proximaEmissao({ dia: d.dia, hora, inicio, fim }, new Date(), atual?.ultima_competencia ?? null);
+  Object.assign(campos, {
+    tomador_id: d.tomador_id,
+    descricao: d.descricao,
+    valor_servico: valor,
+    iss_retido: d.iss_retido,
+    aliquota_iss: aliquota,
+    ...Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [`pct_ret_${t}`, pct[t] ?? null])),
+    dia: d.dia,
+    hora,
+    inicio,
+    fim,
+    enviar_email: d.enviar_email,
+    proxima_em: ativa ? prox?.em.toISOString() ?? null : null,
+  });
+
+  if (atual) {
+    const { error } = await admin.from("nota_recorrente").update(campos).eq("empresa_id", d.empresa_id).eq("id", atual.id);
+    if (error) return { erro: error.message };
+  } else {
+    const { error } = await admin.from("nota_recorrente").insert({ ...campos, empresa_id: d.empresa_id, criado_por: perfil.usuarioId });
+    if (error) return { erro: error.message };
+  }
+  revalidatePath("/agendadas");
+  const quando = prox ? `A próxima nota sai em ${prox.em.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}.` : "Não há próxima nota: o mês final já passou.";
+  return { ok: true, mensagem: `Recorrência salva. ${ativa ? quando : "Ela está pausada."}` };
+}
+
+async function lerRecorrencia(form: FormData) {
+  const perfil = await perfilAtual();
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
+  const id = z.uuid().parse(form.get("id"));
+  exigir(podeEmitir(perfil, empresaId));
+  const { data } = await (await supabaseServidor()).from("nota_recorrente").select("*").eq("empresa_id", empresaId).eq("id", id).maybeSingle();
+  return { perfil, empresaId, rec: data as Recorrencia | null };
+}
+
+/** Pausar (não emite mais até retomar) ou retomar (agenda a próxima a partir de agora). */
+export async function pausarOuRetomar(form: FormData): Promise<void> {
+  const { empresaId, rec } = await lerRecorrencia(form);
+  if (rec) {
+    const ativa = form.get("acao") === "retomar";
+    const prox = ativa ? proximaEmissao({ dia: rec.dia, hora: rec.hora, inicio: rec.inicio, fim: rec.fim }, new Date(), rec.ultima_competencia) : null;
+    await supabaseAdmin().from("nota_recorrente").update({ ativa, proxima_em: prox?.em.toISOString() ?? null }).eq("empresa_id", empresaId).eq("id", rec.id);
+  }
+  revalidatePath("/agendadas");
+  redirect("/agendadas");
+}
+
+/** Emitir agora a nota deste mês (ex.: cadastrou depois do dia, ou a nota do mês foi corrigida). Nunca duplica. */
+export async function emitirAgora(_: Estado, form: FormData): Promise<Estado> {
+  const { perfil, empresaId, rec } = await lerRecorrencia(form);
+  if (!rec) return { erro: "Recorrência não encontrada." };
+  const agora = new Date();
+  const competencia = competenciaDe(agora);
+  if (competencia < rec.inicio) return { erro: "Esta recorrência só começa depois deste mês." };
+  if (rec.fim && competencia > rec.fim) return { erro: "Esta recorrência já terminou." };
+  const admin = supabaseAdmin();
+  const res = await criarNotaDaRecorrencia(admin, rec, competencia, perfil.usuarioId);
+  if ("erro" in res) return { erro: res.erro };
+  if (res.jaExistia) return { erro: "A nota deste mês já foi criada. Veja em Notas geradas, logo abaixo." };
+  const prox = rec.ativa ? proximaEmissao({ dia: rec.dia, hora: rec.hora, inicio: rec.inicio, fim: rec.fim }, agora, competencia) : null;
+  await admin
+    .from("nota_recorrente")
+    .update({ ultima_competencia: competencia, ultima_nota_id: res.notaId, ultimo_erro: null, ultimo_erro_em: null, ...(rec.ativa ? { proxima_em: prox?.em.toISOString() ?? null } : {}) })
+    .eq("empresa_id", empresaId)
+    .eq("id", rec.id);
+  await dispararFila();
+  revalidatePath("/agendadas");
+  return { ok: true, mensagem: "Nota deste mês enviada para a fila de emissão." };
+}
+
+/** Excluir só recorrência sem nota gerada; com notas, a pessoa pausa (o histórico fica). */
+export async function excluirRecorrencia(form: FormData): Promise<void> {
+  const { empresaId, rec } = await lerRecorrencia(form);
+  if (rec) {
+    const admin = supabaseAdmin();
+    const { count } = await admin.from("nota").select("id", { count: "exact", head: true }).eq("empresa_id", empresaId).eq("recorrencia_id", rec.id);
+    if (!count) await admin.from("nota_recorrente").delete().eq("empresa_id", empresaId).eq("id", rec.id);
+  }
+  revalidatePath("/agendadas");
+  redirect("/agendadas");
+}
