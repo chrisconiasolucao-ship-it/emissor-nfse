@@ -35,6 +35,14 @@ export const NOVIDADES: Novidade[] = [
     texto: "Agora dá para cadastrar uma empresa mesmo que ela já esteja em outro escritório do TEU EMISSOR. Quando um escritório novo assume a empresa, o antigo recebe um aviso e escolhe **Desativar emissão aqui** ou **Contestar**. Só um escritório emite por vez, e o número da nota nunca se repete.",
     link: (p) => (eEscritorio(p) ? "/empresas/gerenciar" : null),
   },
+  {
+    id: "2026-12-planilha-clientes",
+    data: "2026-12-06",
+    titulo: "Importar notas por planilha de clientes",
+    icone: "📄",
+    texto: "Tem uma lista de clientes com CPF, nome e valor (ex.: mensalidades de academia)? Em **Importar › Planilha de clientes**, envie a planilha, escolha o serviço uma vez para todas e importe: os clientes novos são cadastrados sozinhos e cada linha vira um rascunho. Depois é só **emitir em lote** ou agendar para todo mês.",
+    link: (p) => (temModulo(p, "emissor") ? "/notas/planilha" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string };

@@ -133,9 +133,14 @@ export default async function Importar() {
       </section>
 
       {emissor && <div className="outras-importacoes">
+        <section className="cartao" aria-labelledby="t-clientes">
+          <h3 id="t-clientes">Planilha de clientes</h3>
+          <p className="suave">CPF, nome, e-mail e valor (ex.: mensalidades). Você escolhe o serviço na tela, os clientes novos são cadastrados e tudo vira rascunho para emitir em lote.</p>
+          <div className="acoes"><Link className="botao" href="/notas/planilha">Importar planilha de clientes</Link><a className="botao secundario" href="/api/modelo-planilha?tipo=clientes">Modelo</a></div>
+        </section>
         <section className="cartao" aria-labelledby="t-planilha">
-          <h3 id="t-planilha">Planilha</h3>
-          <p className="suave">Até 30 notas por arquivo, no <a href="/api/modelo-planilha">modelo padrão</a>. Cada linha vira uma nota na fila.</p>
+          <h3 id="t-planilha">Planilha completa</h3>
+          <p className="suave">Até 30 notas por arquivo, no <a href="/api/modelo-planilha">modelo completo</a> (com código do serviço e retenções por linha). Cada linha vira uma nota na fila.</p>
           <Formulario acao={importarPlanilha} botao={<button type="submit" className="secundario">Enviar planilha</button>}>
             <input type="hidden" name="empresa_id" value={id} />
             <label>Arquivo (.xlsx ou .csv)<input name="arquivo" type="file" accept=".xlsx,.csv" required /></label>

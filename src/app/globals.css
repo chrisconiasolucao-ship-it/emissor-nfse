@@ -364,7 +364,7 @@ td > .suave { display: block; font-size: 12.5px; }
 .adn-numeros .larga { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 .etiqueta.prestada { background: var(--primaria-clara); color: var(--primaria-escura); }
 .etiqueta.tomada { background: #efeafb; color: #5b3aa6; }
-.outras-importacoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.outras-importacoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .outras-importacoes .cartao { display: grid; gap: 8px; }
 .outras-importacoes h3, .outras-importacoes p { margin: 0; }
 .outras-importacoes form { display: grid; gap: 10px; }
@@ -529,3 +529,9 @@ button.janela-x { background: none; border: 0; cursor: pointer; }
 .novidade-dia { font-size: 11px; font-weight: 600; background: var(--primaria-clara); color: var(--primaria-escura); padding: 2px 7px; border-radius: 20px; margin-left: 6px; vertical-align: 2px; }
 .novidades-pe { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .novidades-lista { display: grid; gap: 12px; }
+
+/* Importar planilha de clientes (06/12/2026): linhas baixas, seletor e selo pequenos */
+.tabela-compacta td { padding: 6px 12px; }
+.tabela-compacta td select { font-size: 13px; padding: 4px 8px; }
+.tabela-compacta td strong .etiqueta { font-size: 10px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+.tabela-compacta td > .suave { font-size: 12px; }

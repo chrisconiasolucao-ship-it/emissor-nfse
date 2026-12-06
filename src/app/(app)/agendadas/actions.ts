@@ -284,6 +284,7 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
     if (prox && prox.competencia !== inicio) quando.push(`${nome} (o dia ${d.dia} de ${inicio.slice(5, 7)}/${inicio.slice(0, 4)} já passou: emita este rascunho agora; a recorrência começa em ${prox.competencia.slice(5, 7)}/${prox.competencia.slice(0, 4)})`);
   }
   revalidatePath("/notas/repetir");
+  revalidatePath("/notas/planilha");
   revalidatePath("/agendadas");
   const partes = [agendadas === 1 ? "1 nota agendada." : `${agendadas} notas agendadas.`];
   if (agendadas > 0) partes.push(`Saem todo mês ${d.dia >= 29 ? `no dia ${d.dia} (ou no último dia do mês)` : `no dia ${d.dia}`} às ${d.hora}. Acompanhe em Agendar notas.`);

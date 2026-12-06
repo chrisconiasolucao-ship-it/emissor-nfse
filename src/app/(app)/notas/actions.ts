@@ -481,6 +481,7 @@ export async function emitirRascunhosEmLote(_: Estado, form: FormData): Promise<
   if (enviadas > 0) await dispararFila();
   revalidatePath("/notas");
   revalidatePath("/notas/repetir");
+  revalidatePath("/notas/planilha");
   const msg = `${enviadas === 1 ? "1 nota foi" : `${enviadas} notas foram`} para a fila de emissão.${paradas.length ? ` Ficaram como rascunho: ${paradas.join("; ")}.` : ""}`;
   return enviadas > 0 ? { ok: true, mensagem: msg } : { erro: msg };
 }
@@ -507,11 +508,14 @@ export async function apagarRascunhoRepetido(form: FormData): Promise<void> {
   }
   revalidatePath("/notas");
   revalidatePath("/notas/repetir");
+  revalidatePath("/notas/planilha");
   const para = String(form.get("para") ?? "");
   const q = new URLSearchParams();
   if (/^\d{4}-\d{2}$/.test(para)) q.set("para", para);
   if (form.get("agendar") === "1") q.set("agendar", "1");
-  redirect(`/notas/repetir${q.size ? `?${q}` : ""}`);
+  // a tela Importar planilha de clientes usa o mesmo apagar e volta para ela
+  const tela = form.get("volta") === "planilha" ? "/notas/planilha" : "/notas/repetir";
+  redirect(`${tela}${q.size ? `?${q}` : ""}`);
 }
 
 /** XML de nota anterior para servir de modelo (AT-019, AT-031). */
