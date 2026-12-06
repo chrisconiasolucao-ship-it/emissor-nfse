@@ -73,7 +73,7 @@ export default async function PlanilhaClientes({ searchParams }: { searchParams:
             competencia={para.slice(0, 7)}
             servicos={(servicos ?? []).map((s) => ({
               id: String(s.id),
-              titulo: `${codigoServico(s.codigo_tributacao_nacional)} · ${s.nome || String(s.descricao).slice(0, 60)}`,
+              titulo: s.nome || String(s.descricao).slice(0, 60),
               descricao: String(s.descricao),
               valorPadrao: s.valor_padrao == null ? null : String(s.valor_padrao),
             }))}

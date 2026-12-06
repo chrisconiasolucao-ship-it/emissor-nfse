@@ -103,7 +103,7 @@ export function ImportarClientes({ empresaId, servicos, competencia }: { empresa
             {conf?.repetidos && conf.repetidos.length > 0 && <p className="msg alerta" style={{ margin: "8px 0 0" }}>CPF/CNPJ repetido na planilha: {conf.repetidos.join(", ")}. Confira se é mesmo mais de uma nota para a mesma pessoa.</p>}
           </div>
 
-          <div className="tabela largo">
+          <div className="tabela largo tabela-compacta">
             <table>
               <thead>
                 <tr>
@@ -129,8 +129,7 @@ export function ImportarClientes({ empresaId, servicos, competencia }: { empresa
                         setMarcadas(m);
                       }} /></td>
                       <td>
-                        <strong>{l.nome}</strong>{" "}
-                        {l.cadastrado ? <span className="etiqueta">já cadastrado</span> : <span className="etiqueta adn">novo</span>}
+                        <strong>{l.nome} {l.cadastrado ? <span className="etiqueta">já cadastrado</span> : <span className="etiqueta adn">novo</span>}</strong>
                         {l.nomeCadastrado && l.nomeCadastrado.toUpperCase() !== l.nome.toUpperCase() && <span className="suave" style={{ display: "block" }}>no cadastro: {l.nomeCadastrado}</span>}
                         {l.email && <span className="suave" style={{ display: "block" }}>{l.email}</span>}
                         {l.descricao && <span className="suave" style={{ display: "block" }}>descrição: {l.descricao}</span>}
@@ -139,7 +138,7 @@ export function ImportarClientes({ empresaId, servicos, competencia }: { empresa
                       <td className="nowrap">{doc(l.documento)}</td>
                       <td>
                         <select name={`servico_${l.linha}`} value={porLinha[l.linha] ?? ""} onChange={(e) => setPorLinha({ ...porLinha, [l.linha]: e.target.value })} aria-label={`Serviço de ${l.nome}`}>
-                          <option value="">{servicoGeral ? `O de todas (${servicoGeral.titulo.slice(0, 40)})` : "O de todas"}</option>
+                          <option value="">{servicoGeral ? `O de todas (${servicoGeral.titulo})` : "O de todas"}</option>
                           {servicos.map((x) => <option key={x.id} value={x.id}>{x.titulo}</option>)}
                         </select>
                       </td>
