@@ -364,7 +364,7 @@ td > .suave { display: block; font-size: 12.5px; }
 .adn-numeros .larga { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 .etiqueta.prestada { background: var(--primaria-clara); color: var(--primaria-escura); }
 .etiqueta.tomada { background: #efeafb; color: #5b3aa6; }
-.outras-importacoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.outras-importacoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .outras-importacoes .cartao { display: grid; gap: 8px; }
 .outras-importacoes h3, .outras-importacoes p { margin: 0; }
 .outras-importacoes form { display: grid; gap: 10px; }
