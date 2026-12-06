@@ -138,8 +138,8 @@ export function ImportarClientes({ empresaId, servicos, competencia }: { empresa
                       <td className="nowrap">{doc(l.documento)}</td>
                       <td>
                         <select name={`servico_${l.linha}`} value={porLinha[l.linha] ?? ""} onChange={(e) => setPorLinha({ ...porLinha, [l.linha]: e.target.value })} aria-label={`Serviço de ${l.nome}`}>
-                          <option value="">{servicoGeral ? `O de todas (${servicoGeral.titulo})` : "O de todas"}</option>
-                          {servicos.map((x) => <option key={x.id} value={x.id}>{x.titulo}</option>)}
+                          <option value="">{servicoGeral ? servicoGeral.titulo : "Escolha em cima"}</option>
+                          {servicos.filter((x) => x.id !== geral).map((x) => <option key={x.id} value={x.id}>{x.titulo}</option>)}
                         </select>
                       </td>
                       <td className="num">{valor ? <b>{reais(valor)}</b> : <span className="suave" style={{ color: "var(--erro)" }}>sem valor</span>}{!l.valor && valor && <span className="suave" style={{ display: "block" }}>do serviço</span>}</td>
