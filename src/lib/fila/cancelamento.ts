@@ -3,7 +3,7 @@ import { config } from "@/lib/config";
 import { sha256 } from "@/lib/importacao/planilha";
 import { gerarDanfse } from "@/lib/nfse/danfse";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
-import { leiautePadrao } from "@/lib/nfse/dps-builder";
+import { leiautePadrao, outroLeiaute, type LeiauteDps } from "@/lib/nfse/dps-builder";
 import { autorDoPedido, montarPedidoCancelamento, type CodigoCancelamento } from "@/lib/nfse/evento-builder";
 import { SefinClient, agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
 import { assinarXml, type OpcoesAssinatura } from "@/lib/nfse/xml-signer";
@@ -32,12 +32,23 @@ export async function cancelarNaReceita(admin: SupabaseClient, d: PedidoCancelar
   if (!nota || nota.situacao !== "autorizada" || !nota.chave_acesso) return { ok: false, erro: "Só nota autorizada pode ser cancelada." };
   const cert = await abrirCertificadoDaEmpresa(admin, d.empresaId);
   const cnpj = String((nota.empresa as unknown as { cnpj: string }).cnpj);
-  const pedido = montarPedidoCancelamento({ ambiente: c.NFSE_AMBIENTE, ...autorDoPedido({ cnpjEmpresa: cnpj, origem: cert.origem, cpfCertificado: cert.aberto.cpfTitular, forcar: d.variante?.autor }), chaveAcesso: nota.chave_acesso, codigoMotivo: d.codigoMotivo, motivo: d.motivo, em: new Date(), versao: d.variante?.versao ?? c.NFSE_LEIAUTE ?? leiautePadrao(c.NFSE_AMBIENTE) });
-  const assinado = assinarXml(pedido.xml, "infPedReg", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem, d.variante);
+  const forcada = d.variante?.versao ?? c.NFSE_LEIAUTE;
+  const versao = forcada ?? leiautePadrao(c.NFSE_AMBIENTE, new Date());
+  const em = new Date();
+  const montar = (v: LeiauteDps) => {
+    const ped = montarPedidoCancelamento({ ambiente: c.NFSE_AMBIENTE, ...autorDoPedido({ cnpjEmpresa: cnpj, origem: cert.origem, cpfCertificado: cert.aberto.cpfTitular, forcar: d.variante?.autor }), chaveAcesso: nota.chave_acesso, codigoMotivo: d.codigoMotivo, motivo: d.motivo, em, versao: v });
+    return { pedido: ped, assinado: assinarXml(ped.xml, "infPedReg", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem, d.variante) };
+  };
+  let { pedido, assinado } = montar(versao);
   const sefin = new SefinClient(c.SEFIN_BASE_URL, transporteHttps(agenteMtls(cert.pfx, cert.senha)));
   let resp;
   try {
     resp = await sefin.registrarEvento(nota.chave_acesso, assinado);
+    if (resp.tipo === "rejeitado" && resp.codigo === "E1235" && !forcada) {
+      // falha de esquema na virada do leiaute (NT 009, 07/12/2026): tenta uma vez a outra versão
+      ({ pedido, assinado } = montar(outroLeiaute(versao)));
+      resp = await sefin.registrarEvento(nota.chave_acesso, assinado);
+    }
   } catch (e) {
     const corpo = e instanceof ErroTecnicoSefin ? e.corpo : undefined;
     console.error(JSON.stringify({ acao: "cancelamento", nota: d.notaId, erro: e instanceof Error ? e.message : String(e), corpo }));

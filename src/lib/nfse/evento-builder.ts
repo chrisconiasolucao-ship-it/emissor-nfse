@@ -20,7 +20,7 @@ export function montarPedidoCancelamento(a: {
   em: Date;
   versao?: "1.00" | "1.01";
 }): { xml: string; id: string } {
-  if (!/^\d{50}$/.test(a.chaveAcesso)) throw new Error("chave de acesso inválida");
+  if (!/^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$/.test(a.chaveAcesso)) throw new Error("chave de acesso inválida");
   const motivo = a.motivo.trim();
   if (motivo.length < 15 || motivo.length > 255) throw new Error("motivo precisa ter de 15 a 255 caracteres");
   // A produção já valida o pedido de evento no esquema novo (TSIdPedRegEvt: "PRE" + chave + tipo, sem

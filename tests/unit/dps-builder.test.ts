@@ -65,6 +65,16 @@ describe("leiaute da produção (1.00 até 07/12/2026)", () => {
     const v = validarXsd(xml, XSD_100);
     expect(v.saida).not.toMatch(/fails to validate/);
   });
+  it("a partir de 07/12/2026 (Brasília) a produção sai no 1.01, válida no XSD v1.01", () => {
+    expect(montarDps({ ...base, ambiente: "producao", emitidaEm: new Date("2026-12-07T02:59:59Z") }).xml).toContain('versao="1.00"');
+    const { xml } = montarDps({ ...base, ambiente: "producao", emitidaEm: new Date("2026-12-07T03:00:00Z"), competencia: "2026-12-01" });
+    expect(xml).toContain('versao="1.01"');
+    expect(xml).toContain("<tpAmb>1</tpAmb>");
+    expect(xml).toContain("<indDest>0</indDest>");
+    const v = validarXsd(xml);
+    expect(v.saida).not.toMatch(/fails to validate/);
+    expect(v.ok).toBe(true);
+  });
   it("restrita continua 1.01; NFSE_LEIAUTE força o 1.01 na produção", () => {
     expect(montarDps(base).xml).toContain("<finNFSe>0</finNFSe>");
     const forcado = montarDps({ ...base, ambiente: "producao", leiaute: "1.01" }).xml;

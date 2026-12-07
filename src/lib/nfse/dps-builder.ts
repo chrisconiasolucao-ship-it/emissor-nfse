@@ -17,17 +17,27 @@ export const VER_APLIC = "TEUEMISSOR-1.0";
 
 export type LeiauteDps = "1.00" | "1.01";
 
+/** Início da produção do leiaute da reforma (NT 009 releases 1–3): 07/12/2026 00:00 em Brasília. */
+export const INICIO_LEIAUTE_101_PRODUCAO = new Date("2026-12-07T03:00:00Z");
+
 /**
- * Leiaute aceito por ambiente: a produção só recebe o leiaute da reforma (v1.01, NT 009 releases 1–3)
- * a partir de 07/12/2026; até lá recusa finNFSe/indDest com E1235. NFSE_LEIAUTE troca sem novo deploy de código.
+ * Leiaute aceito por ambiente: a produção recebe o leiaute da reforma (v1.01, NT 009 releases 1–3)
+ * a partir de 07/12/2026; antes disso recusava finNFSe/indDest com E1235. Se a Receita recusar o esquema
+ * (E1235), o worker tenta uma vez o outro leiaute. NFSE_LEIAUTE força um leiaute sem novo deploy de código.
  */
-export function leiautePadrao(ambiente: "restrita" | "producao"): LeiauteDps {
-  return ambiente === "producao" ? "1.00" : "1.01";
+export function leiautePadrao(ambiente: "restrita" | "producao", agora: Date = new Date()): LeiauteDps {
+  if (ambiente === "restrita") return "1.01";
+  return agora.getTime() >= INICIO_LEIAUTE_101_PRODUCAO.getTime() ? "1.01" : "1.00";
+}
+
+/** O outro leiaute, para a segunda tentativa quando a Receita recusa o esquema (E1235). */
+export function outroLeiaute(l: LeiauteDps): LeiauteDps {
+  return l === "1.01" ? "1.00" : "1.01";
 }
 
 export type DadosDps = {
   ambiente: "restrita" | "producao";
-  /** ausente = leiautePadrao(ambiente) */
+  /** ausente = leiautePadrao(ambiente, emitidaEm) */
   leiaute?: LeiauteDps;
   emitidaEm: Date;
   serie: string;
@@ -149,7 +159,7 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     throw new ErroCadastroDps("Empresa com ISS fixo (sociedade de profissionais) não tem ISS retido pelo tomador. Desmarque o ISS retido.");
   }
   const totTrib = totalTributos(d.prestador);
-  const leiaute = d.leiaute ?? leiautePadrao(d.ambiente);
+  const leiaute = d.leiaute ?? leiautePadrao(d.ambiente, d.emitidaEm);
   const v101 = leiaute === "1.01";
   if (!v101 && d.ibscbs) throw new ErroCadastroDps("IBS/CBS na DPS só no leiaute 1.01 (produção a partir de 07/12/2026). Desligue NFSE_IBSCBS_SIMPLES ou mude NFSE_LEIAUTE.");
 
