@@ -51,9 +51,13 @@ create policy boleto_ler on public.boleto for select to authenticated using (app
 -- Agendamento que manda o boleto junto: o e-mail espera o boleto do mês por até 3 dias depois de autorizada.
 alter table public.nota_recorrente add column if not exists esperar_boleto boolean not null default false;
 
--- Link de baixar: o download do boleto também fica registrado.
-alter table public.envio_acesso drop constraint if exists envio_acesso_tipo_check;
-alter table public.envio_acesso add constraint envio_acesso_tipo_check
-  check (tipo in ('abriu_link', 'baixou_danfse', 'baixou_xml', 'abriu_email', 'baixou_boleto'));
+-- Link de baixar: o download do boleto também fica registrado (só onde a tabela de acessos, 0017, existe).
+do $$ begin
+  if to_regclass('public.envio_acesso') is not null then
+    alter table public.envio_acesso drop constraint if exists envio_acesso_tipo_check;
+    alter table public.envio_acesso add constraint envio_acesso_tipo_check
+      check (tipo in ('abriu_link', 'baixou_danfse', 'baixou_xml', 'abriu_email', 'baixou_boleto'));
+  end if;
+end $$;
 
 comment on table public.boleto is 'Boletos (PDF) ligados às notas agendadas ou avulsas; vão junto no e-mail e no link de baixar.';
