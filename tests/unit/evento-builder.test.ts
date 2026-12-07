@@ -37,4 +37,11 @@ describe("pedido de cancelamento", () => {
     catch (e) { saida = (e as { stderr?: Buffer }).stderr?.toString() ?? String(e); }
     expect(saida).toBe("");
   });
+  it("aceita chave de empresa com CNPJ alfanumérico (padrão da chave no XSD)", () => {
+    const { xml } = montarPedidoCancelamento({
+      ambiente: "producao", cnpjAutor: "11222333000181", chaveAcesso: "430280" + "12ABC34501DE35" + "1".repeat(30), codigoMotivo: "1",
+      motivo: "Erro na emissão: valor do serviço informado errado", em: new Date("2026-12-07T15:00:00Z"), versao: "1.01",
+    });
+    expect(xml).toContain("12ABC34501DE35");
+  });
 });

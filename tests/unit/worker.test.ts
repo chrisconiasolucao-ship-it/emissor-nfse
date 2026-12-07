@@ -189,6 +189,51 @@ describe("worker de emissão", () => {
     const b = montar({ fila: [nota(1, 3)], sefin: falha });
     expect((await rodarFila(b.p, 50_000))[0]).toMatchObject({ resultado: "desistiu" });
   });
+  it("NT 009: produção sai no leiaute 1.01 a partir de 07/12/2026 e no 1.00 antes", async () => {
+    const enviadas: string[] = [];
+    const emitir = async (x: string) => (enviadas.push(x), { tipo: "autorizada" as const, chaveAcesso: CHAVE, nfseXml: nfse170, alertas: [] });
+    const antes = montar({ fila: [nota(1)], sefin: { emitir } });
+    antes.p.ambiente = "producao";
+    antes.p.agora = () => new Date("2026-12-07T02:59:00Z");
+    await rodarFila(antes.p, 50_000);
+    const depois = montar({ fila: [nota(2)], sefin: { emitir } });
+    depois.p.ambiente = "producao";
+    depois.p.agora = () => new Date("2026-12-07T11:00:00Z");
+    await rodarFila(depois.p, 50_000);
+    expect(enviadas[0]).toContain('versao="1.00"');
+    expect(enviadas[1]).toContain('versao="1.01"');
+    expect(enviadas[1]).toContain("<indDest>0</indDest>");
+  });
+  it("E1235 (falha de esquema) na virada do leiaute: tenta uma vez o outro leiaute, mesma DPS", async () => {
+    const enviadas: string[] = [];
+    const { p, log } = montar({
+      fila: [nota(3)],
+      sefin: {
+        emitir: async (x) => {
+          enviadas.push(x);
+          return enviadas.length === 1 ? { tipo: "rejeitada", codigo: "E1235", mensagem: "Falha no esquema XML" } : { tipo: "autorizada", chaveAcesso: CHAVE, nfseXml: nfse170, alertas: [] };
+        },
+      },
+    });
+    p.ambiente = "producao";
+    p.agora = () => new Date("2026-12-07T11:00:00Z");
+    const r = await rodarFila(p, 50_000);
+    expect(r[0]).toMatchObject({ resultado: "autorizada" });
+    expect(enviadas).toHaveLength(2);
+    expect(enviadas[0]).toContain('versao="1.01"');
+    expect(enviadas[1]).toContain('versao="1.00"');
+    expect(enviadas[1]).toContain("<nDPS>3</nDPS>");
+    expect(log.some((l) => l.startsWith("rejeitada"))).toBe(false);
+  });
+  it("E1235 com NFSE_LEIAUTE forçado: não troca de leiaute, rejeita", async () => {
+    let envios = 0;
+    const { p } = montar({ fila: [nota(4)], sefin: { emitir: async () => (envios++, { tipo: "rejeitada", codigo: "E1235", mensagem: "Falha no esquema XML" }) } });
+    p.ambiente = "producao";
+    p.leiaute = "1.01";
+    const r = await rodarFila(p, 50_000);
+    expect(r[0]).toMatchObject({ resultado: "rejeitada", codigo: "E1235" });
+    expect(envios).toBe(1);
+  });
   it("AT-006: rejeição por dado marca Rejeitada e não reagenda", async () => {
     const { p, log } = montar({ fila: [nota(1)], sefin: { emitir: async () => ({ tipo: "rejeitada", codigo: "E0312", mensagem: "CPF inválido" }) } });
     const r = await rodarFila(p, 50_000);

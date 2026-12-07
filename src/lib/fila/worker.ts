@@ -1,6 +1,6 @@
 import { CertificadoVencido, SenhaCertificadoInvalida, type CertificadoAberto } from "@/lib/crypto/pfx";
 import { gerarDanfse, type NomeMunicipio } from "@/lib/nfse/danfse";
-import { ErroCadastroDps, montarDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
+import { ErroCadastroDps, leiautePadrao, montarDps, outroLeiaute, totalTributos, type DadosDps, type LeiauteDps } from "@/lib/nfse/dps-builder";
 import { resolverIbsCbs, type EntradaIbsCbs, type IbsCbsDps, type ModoIbsCbs } from "@/lib/nfse/ibscbs";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
@@ -127,10 +127,11 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
   await p.registrarUsoCertificado(n, cert.aberto); // AT-012/AT-033: sem registro, não assina
 
   // 3. DPS e assinatura
-  const { xml, idDps } = montarDps({
+  // leiaute: NFSE_LEIAUTE força; sem ela, o do ambiente na data (produção 1.01 desde 07/12/2026)
+  const leiaute = p.leiaute ?? leiautePadrao(p.ambiente, p.agora());
+  const dadosDps = {
     ...ctx.dados,
     ambiente: p.ambiente,
-    leiaute: p.leiaute,
     emitidaEm: horaDeEmissao(p.agora(), ctx.competencia),
     serie: n.serieDps,
     numero: n.numeroDps,
@@ -138,9 +139,13 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     ibscbs,
     substituicao: ctx.substitui ? { chaveSubstituida: ctx.substitui.chave, codigoMotivo: ctx.substitui.codigoMotivo, motivo: ctx.substitui.motivo } : null,
     prestador: { cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, inscricaoMunicipal: ctx.empresa.inscricaoMunicipal, aliquotaSimples: ctx.empresa.aliquotaSimples, regimeIss: ctx.empresa.regimeIss ?? "normal" },
-  });
-  if (idDps !== n.idDps) throw new Error(`id da DPS montado (${idDps}) difere do numerado no banco (${n.idDps})`);
-  const assinada = assinarXml(xml, "infDPS", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem);
+  };
+  const montarAssinada = (l: LeiauteDps) => {
+    const { xml, idDps } = montarDps({ ...dadosDps, leiaute: l });
+    if (idDps !== n.idDps) throw new Error(`id da DPS montado (${idDps}) difere do numerado no banco (${n.idDps})`);
+    return assinarXml(xml, "infDPS", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem);
+  };
+  const assinada = montarAssinada(leiaute);
   const sefin = p.sefin(cert);
 
   try {
@@ -174,7 +179,14 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
       reaproveitada = true;
     }
     if (!chave) {
-      const r = await sefin.emitir(assinada);
+      let r = await sefin.emitir(assinada);
+      if (r.tipo === "rejeitada" && r.codigo === "E1235" && !p.leiaute && !(ibscbs && leiaute === "1.01")) {
+        // E1235 = falha de esquema: nada foi criado na Receita. Na virada do leiaute (NT 009, 07/12/2026) a
+        // produção pode ainda não ter trocado, ou já ter trocado: tenta uma vez o outro leiaute, mesma DPS.
+        const outro = outroLeiaute(leiaute);
+        await p.auditar(n, "leiaute_alternativo", { id_dps: n.idDps, recusado: leiaute, tentando: outro, mensagem: r.mensagem });
+        r = await sefin.emitir(montarAssinada(outro));
+      }
       if (r.tipo === "rejeitada" && r.codigo === "E0008") {
         // E0008: a hora da DPS ficou à frente do relógio da Receita (servidores com segundos de diferença).
         // Não é erro de dado: tenta de novo daqui a pouco, como numa falha técnica.
