@@ -2,7 +2,8 @@ import { eEscritorio, temModulo, type Perfil } from "@/lib/auth/permissoes";
 
 /**
  * Novidades mostradas na janela ao entrar (pedido do José, 04/12/2026).
- * Para cadastrar uma novidade: acrescente um item no FIM da lista, com um id novo que nunca mude.
+ * Para cadastrar uma novidade: acrescente um item no FIM da lista, com um id novo que nunca mude, e escreva o passo a
+ * passo dela na Ajuda (src/app/(app)/ajuda/conteudo.ts), apontando o campo ajuda para a seção.
  * Cada usuário vê a janela uma vez (o id vai para app_metadata.novidades_vistas no Supabase Auth, sem SQL),
  * só com as novidades que o perfil dele pode usar e que saíram depois que a conta dele foi criada.
  */
@@ -16,11 +17,17 @@ export type Novidade = {
   texto: string;
   /** Tela do botão Acessar, conforme o perfil. null = não mostra a novidade para este perfil. */
   link: (p: Perfil) => string | null;
+  /**
+   * Seção do passo a passo na Ajuda (id em src/app/(app)/ajuda/conteudo.ts). Obrigatório (pedido do José, 07/12/2026):
+   * toda funcionalidade nova entra no ar com o passo a passo na Ajuda. O teste da Ajuda confere que o id existe.
+   */
+  ajuda: string;
 };
 
 export const NOVIDADES: Novidade[] = [
   {
     id: "2026-12-agendar-notas",
+    ajuda: "agendar",
     data: "2026-12-04",
     titulo: "Agendar notas",
     icone: "📅",
@@ -29,6 +36,7 @@ export const NOVIDADES: Novidade[] = [
   },
   {
     id: "2026-12-empresa-outro-escritorio",
+    ajuda: "outro-escritorio",
     data: "2026-12-04",
     titulo: "Mesma empresa em outro escritório",
     icone: "🏢",
@@ -37,6 +45,7 @@ export const NOVIDADES: Novidade[] = [
   },
   {
     id: "2026-12-planilha-clientes",
+    ajuda: "planilha-clientes",
     data: "2026-12-06",
     titulo: "Importar notas por planilha de clientes",
     icone: "📄",
@@ -45,6 +54,7 @@ export const NOVIDADES: Novidade[] = [
   },
   {
     id: "2026-12-boletos",
+    ajuda: "boletos",
     data: "2026-12-07",
     titulo: "Boleto junto com a nota",
     icone: "🧾",
@@ -53,13 +63,13 @@ export const NOVIDADES: Novidade[] = [
   },
 ];
 
-export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string };
+export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };
 
 /** Novidades que este perfil pode usar, as mais novas primeiro. criadoEm: quando o usuário foi criado (ISO). */
 export function novidadesDoPerfil(p: Perfil, criadoEm: string | null): NovidadeTela[] {
   const desde = criadoEm ? new Date(criadoEm).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "";
   return NOVIDADES.flatMap((n) => {
     const link = n.link(p);
-    return link && n.data >= desde ? [{ id: n.id, data: n.data, titulo: n.titulo, icone: n.icone, texto: n.texto, link }] : [];
+    return link && n.data >= desde ? [{ id: n.id, data: n.data, titulo: n.titulo, icone: n.icone, texto: n.texto, link, ajuda: n.ajuda }] : [];
   }).reverse();
 }

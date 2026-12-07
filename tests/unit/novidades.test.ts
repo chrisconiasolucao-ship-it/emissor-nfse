@@ -9,20 +9,21 @@ describe("novidades", () => {
   it("ids únicos", () => {
     expect(new Set(NOVIDADES.map((n) => n.id)).size).toBe(NOVIDADES.length);
   });
-  it("escritório vê as duas, com o painel de acompanhar", () => {
+  it("escritório vê todas, as mais novas primeiro, com o painel de acompanhar", () => {
     const n = novidadesDoPerfil(base, "2026-11-01T12:00:00Z");
-    expect(n.map((x) => x.id)).toEqual(["2026-12-empresa-outro-escritorio", "2026-12-agendar-notas"]);
+    expect(n.map((x) => x.id)).toEqual(["2026-12-boletos", "2026-12-planilha-clientes", "2026-12-empresa-outro-escritorio", "2026-12-agendar-notas"]);
     expect(n.find((x) => x.id === "2026-12-agendar-notas")!.link).toBe("/agendadas/acompanhar");
   });
-  it("cliente vê só Agendar, na tela dele", () => {
+  it("cliente não vê a troca de escritório, e Agendar abre a tela dele", () => {
     const n = novidadesDoPerfil({ ...base, papel: "cliente_admin", empresaId: "e" }, null);
-    expect(n.map((x) => [x.id, x.link])).toEqual([["2026-12-agendar-notas", "/agendadas"]]);
+    expect(n.map((x) => [x.id, x.link])).toEqual([["2026-12-boletos", "/agendadas?boletos=1"], ["2026-12-planilha-clientes", "/notas/planilha"], ["2026-12-agendar-notas", "/agendadas"]]);
   });
   it("acesso só busca não vê Agendar", () => {
     expect(ids({ ...base, modulos: ["busca"] })).toEqual(["2026-12-empresa-outro-escritorio"]);
   });
   it("usuário criado depois da novidade não vê", () => {
-    expect(ids(base, "2026-12-05T12:00:00Z")).toEqual([]);
-    expect(ids(base, "2026-12-04T23:00:00Z")).toHaveLength(2); // 20h em Brasília, mesmo dia
+    expect(ids(base, "2026-12-08T12:00:00Z")).toEqual([]);
+    expect(ids(base, "2026-12-05T12:00:00Z")).toEqual(["2026-12-boletos", "2026-12-planilha-clientes"]);
+    expect(ids(base, "2026-12-04T23:00:00Z")).toHaveLength(4); // 20h em Brasília, mesmo dia
   });
 });

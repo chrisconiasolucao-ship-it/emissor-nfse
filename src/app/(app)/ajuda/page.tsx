@@ -18,7 +18,7 @@ export default async function Ajuda() {
       <div className="cab">
         <div>
           <h1>Ajuda: manual e vídeo</h1>
-          <p>Aprenda o passo a passo do Teu Emissor, do pedido de acesso até a nota emitida.</p>
+          <p>Aprenda o passo a passo do Teu Emissor, do pedido de acesso até a nota emitida, e de cada função nova.</p>
         </div>
       </div>
 
@@ -32,7 +32,7 @@ export default async function Ajuda() {
                 <div>
                   <h3>{n.titulo} <span className="novidade-dia">{`${n.data.slice(8, 10)}/${n.data.slice(5, 7)}/${n.data.slice(0, 4)}`}</span></h3>
                   <p>{n.texto.split("**").map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</p>
-                  <Link href={n.link} className="botao">Acessar</Link>
+                  <div className="acoes"><Link href={n.link} className="botao">Acessar</Link><a href={`#${n.ajuda}`} className="botao secundario">Ver o passo a passo</a></div>
                 </div>
               </div>
             ))}
