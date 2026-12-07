@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { config } from "@/lib/config";
+import { baixarBoleto, boletosDaNota, nomeDoBoleto } from "@/lib/boletos/guardar";
 import { arquivosDaNota, conteudoDoArquivo, dadosDaNota, segredoDoLink, type NotaParaEnvio } from "./arquivos";
 import { criarToken } from "./link";
 import { montarEmail, remetente } from "./mensagens";
@@ -40,7 +41,10 @@ export async function enviarEmailDaNota(
     const anexos = await Promise.all(
       arquivos.map(async (a) => ({ nome: a.nome, conteudo: await conteudoDoArquivo(admin, nota, a), tipo: a.tipo === "danfse" ? "application/pdf" : "application/xml" })),
     );
-    const { assunto, html, texto } = montarEmail(dadosDaNota(nota), opcoes.mensagem, links);
+    // boletos ligados à nota (0038) vão junto, conferidos pelo SHA-256
+    const boletos = await boletosDaNota(admin, nota);
+    for (const [i, b] of boletos.entries()) anexos.push({ nome: nomeDoBoleto(b, i, boletos.length), conteudo: await baixarBoleto(admin, b), tipo: "application/pdf" });
+    const { assunto, html, texto } = montarEmail(dadosDaNota(nota), opcoes.mensagem, links, boletos.length);
     const pedido = { para: emails, responderPara: nota.empresa.email || c.EMAIL_ESCRITORIO || smtp?.usuario || null, assunto, html, texto, anexos };
     const id = resend
       ? await enviarPeloResend(resend.chave, { ...pedido, de: remetente(nota.empresa.razao_social, resend.de) })

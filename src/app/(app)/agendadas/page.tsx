@@ -11,6 +11,10 @@ import { EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS
 import { competenciaDe, somarMeses, textoAgenda } from "@/lib/recorrentes/agenda";
 import { situacaoAgendamento } from "@/lib/recorrentes/situacao";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { EnviarBoletos } from "@/components/enviar-boletos";
+import { COLUNAS_BOLETO, type BoletoLinha } from "@/lib/boletos/guardar";
+import { descartarBoleto, esperarBoleto } from "../boletos/actions";
+import { boletosParaConferir, PainelBoletos } from "../boletos/painel";
 import { EscolherEmpresaAgendar } from "./escolher-empresa";
 import { emitirAgora, excluirRecorrencia, pausarOuRetomar, salvarRecorrencia } from "./actions";
 
@@ -21,7 +25,7 @@ const mes = (c: string | null) => (c ? `${c.slice(5, 7)}/${c.slice(0, 4)}` : "�
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : "—");
 
 type Rec = Record<string, unknown> & {
-  id: string; dia: number; hora: string; inicio: string; fim: string | null; ativa: boolean; enviar_email: boolean; proxima_em: string | null;
+  id: string; dia: number; hora: string; inicio: string; fim: string | null; ativa: boolean; enviar_email: boolean; esperar_boleto?: boolean; proxima_em: string | null;
   valor_servico: string; descricao: string; codigo_tributacao_nacional: string; ultima_competencia: string | null; ultimo_erro: string | null; ultimo_erro_em: string | null;
   tomador_id: string; servico_id: string | null; iss_retido: boolean; aliquota_iss: string | null;
   tomador: { nome: string; documento: string; email: string | null } | null;
@@ -32,7 +36,7 @@ type Rec = Record<string, unknown> & {
  * dia e hora marcados (horário de Brasília) e, autorizada, manda por e-mail ao tomador. Valor fixo; a competência é
  * o mês do dia da emissão.
  */
-export default async function Agendadas({ searchParams }: { searchParams: Promise<{ nova?: string; editar?: string; excluir?: string; agora?: string; detalhes?: string }> }) {
+export default async function Agendadas({ searchParams }: { searchParams: Promise<{ nova?: string; editar?: string; excluir?: string; agora?: string; detalhes?: string; boletos?: string }> }) {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);
   if (!empresa) {
@@ -52,14 +56,20 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
   const db = await supabaseServidor();
   const desde = somarMeses(competenciaDe(new Date()), -3);
 
-  const [{ data: recs, error }, { data: geradas }, { data: emp }] = await Promise.all([
+  const [{ data: recs, error }, { data: geradas }, { data: emp }, { data: bols }] = await Promise.all([
     db.from("nota_recorrente").select("*, tomador:tomador(nome, documento, email)").eq("empresa_id", empresa.id).order("dia").order("hora"),
     db.from("nota")
       .select("id, situacao, competencia, valor_servico, numero_nfse, motivo_rejeicao, criado_em, recorrencia_id, tomador:tomador(nome), envios:envio_nota(canal, situacao, erro)")
       .eq("empresa_id", empresa.id).not("recorrencia_id", "is", null).gte("competencia", desde)
       .order("competencia", { ascending: false }).order("criado_em", { ascending: false }).limit(200),
     db.from("empresa").select("regime_iss").eq("id", empresa.id).single(),
+    // boletos ligados aos agendamentos (0038); sem o SQL, a consulta falha e a tela segue sem boletos
+    db.from("boleto").select(COLUNAS_BOLETO).eq("empresa_id", empresa.id).eq("situacao", "ligado").not("recorrencia_id", "is", null).gte("competencia", desde).order("competencia", { ascending: false }).limit(1000),
   ]);
+  const boletos = (bols ?? []) as BoletoLinha[];
+  const boletosDe = (recId: string) => boletos.filter((b) => b.recorrencia_id === recId);
+  // competência que o selo olha: a da próxima emissão (ou a deste mês, se não há próxima)
+  const compSelo = (r: { proxima_em: string | null }) => (r.proxima_em ? competenciaDe(new Date(r.proxima_em)) : competenciaDe(new Date()));
   if (error) {
     return (
       <>
@@ -81,6 +91,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
   const situacao = (r: Rec) => situacaoAgendamento(r, ultimaNota.get(r.id));
   const comProblema = lista.filter((r) => situacao(r).cor === "vermelho").length;
   const issFixo = emp?.regime_iss === "sociedade_profissionais";
+  const aConferir = pode ? await boletosParaConferir(empresa.id) : 0;
 
   let form: null | { rec: Rec | null; tomadores: { id: string; nome: string; documento: string }[]; servicos: { id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string }[] } = null;
   if (pode && (busca.nova || busca.editar)) {
@@ -105,6 +116,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
         </div>
         <div className="acoes">
           {eEscritorio(perfil) && <Link className="botao secundario" href="/agendadas/acompanhar">Acompanhar todas as empresas</Link>}
+          {pode && <Link className="botao secundario" href="/agendadas?boletos=1" scroll={false}>Vincular boletos{aConferir ? ` (${aConferir} para conferir)` : ""}</Link>}
           {pode && <Link className="botao secundario" href="/notas/repetir?agendar=1">Repetir mês anterior e agendar</Link>}
           {pode && <Link className="botao" href="/agendadas?nova=1" scroll={false}>+ Agendar</Link>}
         </div>
@@ -137,7 +149,11 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
                     <tr key={r.id} className={s.cor === "vermelho" ? "linha-vermelha" : s.cor === "amarelo" ? "linha-amarela" : undefined}>
                       <td><strong>{r.tomador?.nome ?? "—"}</strong><span className="suave">{r.tomador?.documento ? documento(r.tomador.documento) : ""}{r.enviar_email ? (r.tomador?.email ? " · e-mail automático" : " · sem e-mail no cadastro") : ""}</span></td>
                       <td><span className="nowrap">{codigoServico(r.codigo_tributacao_nacional)}</span><span className="suave" style={{ display: "block", whiteSpace: "pre-line" }}>{r.descricao.length > 90 ? `${r.descricao.slice(0, 90)}…` : r.descricao}</span></td>
-                      <td className="num"><b>{reais(r.valor_servico)}</b></td>
+                      <td className="num"><b>{reais(r.valor_servico)}</b>
+                        {boletosDe(r.id).some((b) => b.competencia === compSelo(r))
+                          ? <span className="selo-boleto" title={`Boleto de ${mes(compSelo(r))} anexado`}>boleto {mes(compSelo(r))}</span>
+                          : r.esperar_boleto && r.ativa && r.proxima_em ? <span className="selo-boleto falta" title="O e-mail espera o boleto por até 3 dias depois da nota autorizada">falta boleto {mes(compSelo(r))}</span> : null}
+                      </td>
                       <td>
                         <span className={`st ${s.cor}`}>{s.rotulo}</span>
                         {s.detalhe && <span className="suave" style={{ display: "block", maxWidth: 340, color: s.cor === "vermelho" ? "var(--erro)" : undefined }}>{s.detalhe}</span>}
@@ -183,6 +199,49 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
             {daRec.length === 0 && !temNotas(detalhando.id) && <Link className="botao perigo" href={`/agendadas?excluir=${detalhando.id}`} scroll={false}>Excluir</Link>}
           </div>
         )}
+        <h3>Boletos</h3>
+        {(() => {
+          const lista = boletosDe(detalhando.id);
+          return (
+            <>
+              {lista.length === 0 ? <p className="suave" style={{ margin: 0 }}>Nenhum boleto anexado a este agendamento.</p> : (
+                <div className="tabela">
+                  <table>
+                    <thead><tr><th>Competência</th><th className="num">Valor</th><th>Vencimento</th><th>Arquivo</th><th><span className="so-leitor">Ações</span></th></tr></thead>
+                    <tbody>
+                      {lista.map((b) => (
+                        <tr key={b.id}>
+                          <td className="nowrap">{mes(b.competencia)}</td>
+                          <td className="num">{b.valor ? reais(b.valor) : "—"}</td>
+                          <td className="nowrap">{b.vencimento ? b.vencimento.split("-").reverse().join("/") : "—"}</td>
+                          <td><a href={`/api/boletos/${b.id}?ver=1`} target="_blank" rel="noopener">{b.nome_original ?? "boleto.pdf"}</a></td>
+                          <td className="num">{pode && (
+                            <form action={descartarBoleto}>
+                              <input type="hidden" name="empresa_id" value={empresa.id} />
+                              <input type="hidden" name="boleto_id" value={b.id} />
+                              <button type="submit" className="mini secundario">Tirar</button>
+                            </form>
+                          )}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {pode && (
+                <>
+                  <EnviarBoletos empresaId={empresa.id} competencia={compSelo(detalhando).slice(0, 7)} destino={{ tipo: "recorrencia", id: detalhando.id }} rotulo="Anexar boleto" />
+                  <form action={esperarBoleto} className="acoes">
+                    <input type="hidden" name="empresa_id" value={empresa.id} />
+                    <input type="hidden" name="id" value={detalhando.id} />
+                    <span className="suave">{detalhando.esperar_boleto ? "O e-mail espera o boleto do mês por até 3 dias depois da nota autorizada." : "O e-mail sai logo depois da nota autorizada, com o boleto se já estiver anexado."}</span>
+                    <button type="submit" name="esperar" value={detalhando.esperar_boleto ? "nao" : "sim"} className="mini secundario">{detalhando.esperar_boleto ? "Não esperar o boleto" : "Esperar o boleto"}</button>
+                  </form>
+                </>
+              )}
+            </>
+          );
+        })()}
         <h3>Notas deste agendamento</h3>
         {daRec.length === 0 ? <p className="suave" style={{ margin: 0 }}>Nenhuma nota gerada por este agendamento ainda.</p> : (
           <div className="tabela">
@@ -211,6 +270,12 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
       </Janela>
         );
       })()}
+
+      {pode && busca.boletos && (
+        <Janela titulo="Vincular boletos" fechar="/agendadas">
+          <PainelBoletos empresaId={empresa.id} pode aqui="/agendadas?boletos=1" />
+        </Janela>
+      )}
 
       {emitindo && (
         <Janela titulo="Emitir agora" fechar="/agendadas">

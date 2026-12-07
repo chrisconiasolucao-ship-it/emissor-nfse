@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { boletosDaNota } from "@/lib/boletos/guardar";
 import { enviarEmailDaNota } from "@/lib/envio/enviar-email";
 import type { NotaParaEnvio } from "@/lib/envio/arquivos";
 import { lerEmails } from "@/lib/envio/mensagens";
@@ -162,29 +163,52 @@ export async function avisarRejeitadas(db: SupabaseClient, resultados: { nota: s
   }
 }
 
-type NotaAutorizada = NotaParaEnvio & { recorrencia: { enviar_email: boolean } | null };
+type NotaAutorizada = NotaParaEnvio & { autorizada_em: string; recorrencia: { enviar_email: boolean; esperar_boleto?: boolean } | null };
+
+/** Prazo que o e-mail espera o boleto do mês, depois da nota autorizada (pedido do José, 07/12/2026). */
+export const ESPERA_BOLETO_MS = 3 * 86_400_000;
 
 /**
- * Envio automático por e-mail das notas agendadas autorizadas nos últimos 2 dias, uma vez por nota (o envio,
- * certo ou com erro, fica em envio_nota). Sem e-mail no tomador ou com o envio desligado, não manda.
+ * O e-mail desta nota ainda espera o boleto? Só quando o agendamento manda boleto (esperar_boleto), não há boleto
+ * ligado e a nota foi autorizada há menos de 3 dias. Passado o prazo, vai sem o boleto (e o escritório é avisado).
+ */
+export function esperaBoleto(n: { autorizada_em: string; recorrencia: { esperar_boleto?: boolean } | null }, temBoleto: boolean, agora = Date.now()): boolean {
+  return Boolean(n.recorrencia?.esperar_boleto) && !temBoleto && agora - new Date(n.autorizada_em).getTime() < ESPERA_BOLETO_MS;
+}
+
+/**
+ * Envio automático por e-mail das notas agendadas autorizadas nos últimos 4 dias, uma vez por nota (o envio,
+ * certo ou com erro, fica em envio_nota). Sem e-mail no tomador ou com o envio desligado, não manda. Agendamento
+ * com boleto: espera o boleto do mês por até 3 dias e manda junto.
  */
 export async function enviarEmailsRecorrentes(db: SupabaseClient, base: string, maximo = 3): Promise<number> {
-  const desde = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  const { data, error } = await db
+  const desde = new Date(Date.now() - 4 * 86_400_000).toISOString();
+  const consulta = (colunasRec: string) => db
     .from("nota")
-    .select("id, empresa_id, situacao, numero_nfse, valor_servico, competencia, documento_id, empresa:empresa_id(razao_social, email), tomador:tomador(nome, email, telefone), recorrencia:nota_recorrente!nota_recorrencia_fk(enviar_email)")
+    .select(`id, empresa_id, situacao, numero_nfse, valor_servico, competencia, documento_id, recorrencia_id, autorizada_em, empresa:empresa_id(razao_social, email), tomador:tomador(nome, email, telefone), recorrencia:nota_recorrente!nota_recorrencia_fk(${colunasRec})`)
     .not("recorrencia_id", "is", null)
     .eq("situacao", "autorizada")
     .gte("autorizada_em", desde)
     .order("autorizada_em")
     .limit(50);
+  // banco ainda sem o 0038 (sem esperar_boleto): segue como antes
+  let { data, error } = await consulta("enviar_email, esperar_boleto");
+  if (error?.code === "42703" || error?.code === "PGRST200") ({ data, error } = await consulta("enviar_email"));
   if (error) throw new Error(`e-mails das recorrentes: ${error.message}`);
   const notas = ((data ?? []) as unknown as NotaAutorizada[]).filter((n) => n.recorrencia?.enviar_email && n.tomador?.email);
   if (notas.length === 0) return 0;
   const { data: envios } = await db.from("envio_nota").select("nota_id").eq("canal", "email").in("nota_id", notas.map((n) => n.id));
   const jaEnviadas = new Set((envios ?? []).map((e) => String(e.nota_id)));
   let enviados = 0;
-  for (const n of notas.filter((x) => !jaEnviadas.has(x.id)).slice(0, maximo)) {
+  let feitos = 0;
+  for (const n of notas.filter((x) => !jaEnviadas.has(x.id))) {
+    if (feitos >= maximo) break;
+    let boletos = 0;
+    if (n.recorrencia?.esperar_boleto) {
+      boletos = (await boletosDaNota(db, n)).length;
+      if (esperaBoleto(n, boletos > 0)) continue;
+    }
+    feitos++;
     const lidos = lerEmails(n.tomador!.email!);
     if ("erro" in lidos) {
       await db.from("envio_nota").insert({ empresa_id: n.empresa_id, nota_id: n.id, canal: "email", destinatario: n.tomador!.email!.slice(0, 300), situacao: "falhou", erro: lidos.erro });
@@ -192,7 +216,12 @@ export async function enviarEmailsRecorrentes(db: SupabaseClient, base: string, 
       continue;
     }
     const r = await enviarEmailDaNota(db, n, lidos.emails, { base, criadoPor: null });
-    if ("ok" in r) enviados++;
+    if ("ok" in r) {
+      enviados++;
+      if (n.recorrencia?.esperar_boleto && boletos === 0) {
+        await avisar(db, n.empresa_id, n.id, `A nota agendada de ${n.tomador!.nome} (${n.competencia ? `${n.competencia.slice(5, 7)}/${n.competencia.slice(0, 4)}` : ""}) foi por e-mail SEM o boleto: ele não foi anexado em 3 dias. Anexe o boleto na nota e envie de novo pelo botão de e-mail.`);
+      }
+    }
     else if (r.registrado) await avisar(db, n.empresa_id, n.id, `A nota agendada de ${n.tomador!.nome} não foi por e-mail: ${r.erro}`);
     else console.error(JSON.stringify({ acao: "email_recorrente", nota: n.id, erro: r.erro }));
   }

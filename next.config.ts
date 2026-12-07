@@ -37,6 +37,8 @@ const nextConfig: NextConfig = {
   // node-forge e xml-crypto usam APIs do Node; ficam fora do bundle do servidor.
   serverExternalPackages: ["node-forge", "xml-crypto", "@xmldom/xmldom", "exceljs"],
   poweredByHeader: false,
+  // boleto em PDF (0038) vai um por envio, até 2,5 MB; o padrão de 1 MB recusava boleto com imagem
+  experimental: { serverActions: { bodySizeLimit: "3mb" } },
   async headers() {
     return [{ source: "/:path*", headers: cabecalhos }];
   },

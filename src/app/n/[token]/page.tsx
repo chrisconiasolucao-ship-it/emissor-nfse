@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { ipDe } from "@/lib/auditoria/audit";
 import { arquivosDaNota, dadosDaNota, lerNotaParaEnvio, registrarAcesso, segredoDoLink } from "@/lib/envio/arquivos";
 import { eRobo, lerToken } from "@/lib/envio/link";
+import { boletosDaNota, nomeDoBoleto } from "@/lib/boletos/guardar";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,8 @@ export default async function NotaPublica({ params }: { params: Promise<{ token:
   const nota = "notaId" in lido ? await lerNotaParaEnvio(supabaseAdmin(), lido.notaId) : null;
   const arquivos = nota ? await arquivosDaNota(supabaseAdmin(), nota) : [];
   const d = nota ? dadosDaNota(nota) : null;
+  // boleto só enquanto a nota vale (cancelada não cobra)
+  const boletos = nota && nota.situacao === "autorizada" ? await boletosDaNota(supabaseAdmin(), nota) : [];
   const h = await headers();
   const navegador = h.get("user-agent");
   // a prévia que o WhatsApp monta sozinho não conta como abertura do tomador
@@ -43,7 +46,13 @@ export default async function NotaPublica({ params }: { params: Promise<{ token:
                   {a.tipo === "danfse" ? "Baixar PDF (DANFSe)" : "Baixar XML"}
                 </a>
               ))}
+              {boletos.map((b, i) => (
+                <a key={b.id} className="botao" href={`/n/${token}/arquivo?tipo=boleto&b=${b.id}`}>
+                  {boletos.length > 1 ? `Baixar boleto ${i + 1}` : "Baixar boleto"}{b.vencimento ? ` (vence ${b.vencimento.split("-").reverse().join("/")})` : ""}
+                </a>
+              ))}
             </div>
+            {boletos.length > 0 && <p className="suave" style={{ margin: "8px 0 0", fontSize: 13 }}>{boletos.map((b, i) => nomeDoBoleto(b, i, boletos.length)).join(", ")}</p>}
             {"validoAte" in lido && <p className="suave" style={{ margin: "12px 0 0", fontSize: 13 }}>Link válido até {lido.validoAte.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}.</p>}
           </>
         )}

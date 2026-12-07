@@ -4,6 +4,7 @@ import { EnviarNota, type EnvioFeito } from "@/components/enviar-nota";
 import { baseUrl, dadosDaNota, lerNotaComErro, segredoDoLink } from "@/lib/envio/arquivos";
 import { criarToken, DIAS_LINK } from "@/lib/envio/link";
 import { textoWhatsApp } from "@/lib/envio/mensagens";
+import { boletosDaNota } from "@/lib/boletos/guardar";
 import { supabaseServidor } from "@/lib/supabase/server";
 
 const quando = (d: string) => new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -14,9 +15,10 @@ export async function EnvioDaNota({ notaId }: { notaId: string }) {
   const { nota, erro } = await lerNotaComErro(db, notaId);
   if (!nota) return <div className="msg erro">O envio ao tomador não pôde ser carregado{erro ? `: ${erro}` : "."}</div>;
   if (nota.situacao !== "autorizada") return null;
-  const [{ data: envios }, { data: acessos }] = await Promise.all([
+  const [{ data: envios }, { data: acessos }, boletos] = await Promise.all([
     db.from("envio_nota").select("id, canal, destinatario, situacao, erro, criado_em").eq("empresa_id", nota.empresa_id).eq("nota_id", notaId).order("criado_em", { ascending: false }).limit(20),
     db.from("envio_acesso").select("envio_id, tipo, criado_em").eq("empresa_id", nota.empresa_id).eq("nota_id", notaId).order("criado_em", { ascending: true }).limit(500),
+    boletosDaNota(db, nota),
   ]);
   // o próximo envio por WhatsApp já nasce com id, que vai dentro do link
   const envioWhatsApp = randomUUID();
@@ -29,7 +31,7 @@ export async function EnvioDaNota({ notaId }: { notaId: string }) {
     };
     return {
       canal: e.canal, destinatario: e.destinatario, situacao: e.situacao, erro: e.erro, quando: quando(e.criado_em),
-      abriuEmail: resumo("abriu_email"), abriuLink: resumo("abriu_link"), baixouPdf: resumo("baixou_danfse"), baixouXml: resumo("baixou_xml"),
+      abriuEmail: resumo("abriu_email"), abriuLink: resumo("abriu_link"), baixouPdf: resumo("baixou_danfse"), baixouXml: resumo("baixou_xml"), baixouBoleto: resumo("baixou_boleto"),
     };
   });
   return (
@@ -38,7 +40,7 @@ export async function EnvioDaNota({ notaId }: { notaId: string }) {
       envioWhatsApp={envioWhatsApp}
       email={nota.tomador?.email ?? null}
       telefone={nota.tomador?.telefone ?? null}
-      textoWhatsApp={textoWhatsApp(dadosDaNota(nota), link, DIAS_LINK)}
+      textoWhatsApp={textoWhatsApp(dadosDaNota(nota), link, DIAS_LINK, boletos.length)}
       envios={lista}
     />
   );

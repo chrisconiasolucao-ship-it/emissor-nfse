@@ -43,6 +43,14 @@ export const NOVIDADES: Novidade[] = [
     texto: "Tem uma lista de clientes com CPF, nome e valor (ex.: mensalidades de academia)? Em **Importar › Planilha de clientes**, envie a planilha, escolha o serviço uma vez para todas e importe: os clientes novos são cadastrados sozinhos e cada linha vira um rascunho. Depois é só **emitir em lote** ou agendar para todo mês.",
     link: (p) => (temModulo(p, "emissor") ? "/notas/planilha" : null),
   },
+  {
+    id: "2026-12-boletos",
+    data: "2026-12-07",
+    titulo: "Boleto junto com a nota",
+    icone: "🧾",
+    texto: "Agora o boleto pode ir junto com a nota no e-mail e no link de baixar. Anexe o PDF no **agendamento** ou na **nota**, ou vincule vários de uma vez (PDFs ou um ZIP) pelo botão **Vincular boletos** em Agendar notas ou em Notas: o sistema lê o CPF/CNPJ do pagador e o valor e liga cada boleto à nota certa do mês. O que não casar fica em **Boletos para conferir**.",
+    link: (p) => (!temModulo(p, "emissor") ? null : eEscritorio(p) ? "/agendadas/acompanhar" : "/agendadas?boletos=1"),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string };

@@ -242,7 +242,12 @@ async function Kanban({ db, empresaFiltro, col, cabecalho }: { db: Db; empresaFi
     qRecs = qRecs.eq("empresa_id", empresaFiltro);
     qNotas = qNotas.eq("empresa_id", empresaFiltro);
   }
-  const [{ data: recs, error }, { data: notas }] = await Promise.all([qRecs, qNotas]);
+  // boletos ligados (0038): selo "boleto" no cartão da competência da próxima nota; sem o SQL, sem selo
+  let qBol = db.from("boleto").select("recorrencia_id, competencia").eq("situacao", "ligado").not("recorrencia_id", "is", null).gte("competencia", desde).limit(5000);
+  if (empresaFiltro) qBol = qBol.eq("empresa_id", empresaFiltro);
+  const [{ data: recs, error }, { data: notas }, { data: bols }] = await Promise.all([qRecs, qNotas, qBol]);
+  const comBoleto = new Set((bols ?? []).map((b) => `${b.recorrencia_id}|${b.competencia}`));
+  const compDe = (r: { proxima_em: string | null }) => (r.proxima_em ? competenciaDe(new Date(r.proxima_em)) : competenciaDe(new Date()));
   if (error) {
     return (
       <>
@@ -278,7 +283,7 @@ async function Kanban({ db, empresaFiltro, col, cabecalho }: { db: Db; empresaFi
                 {mostrar.map(({ r, s }) => (
                   <article key={r.id} className={`kanban-cartao ${c.cor}`}>
                     <span className="kanban-empresa">{r.empresa?.razao_social ?? "—"}</span>
-                    <strong className="kanban-cliente">{r.tomador?.nome ?? "—"}</strong>
+                    <strong className="kanban-cliente">{r.tomador?.nome ?? "—"}{comBoleto.has(`${r.id}|${compDe(r)}`) && <span className="selo-boleto" title={`Boleto de ${mes(compDe(r))} anexado`}>boleto</span>}</strong>
                     <div className="kanban-linha"><span className="suave">{textoAgenda(r.dia, r.hora)}</span><b>{reais(r.valor_servico)}</b></div>
                     {s.detalhe && <p className={`kanban-detalhe${c.cor === "vermelho" ? " erro" : ""}`}>{s.rotulo === "Pausado" ? `pausado desde ${quando(r.atualizado_em).slice(0, 10)}` : s.detalhe}</p>}
                     {!s.detalhe && s.rotulo === "Pausado" && <p className="kanban-detalhe">pausado desde {quando(r.atualizado_em).slice(0, 10)}</p>}
