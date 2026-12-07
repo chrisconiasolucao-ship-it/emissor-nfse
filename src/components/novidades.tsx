@@ -49,7 +49,10 @@ export function JanelaNovidades({ novidades }: { novidades: NovidadeTela[] }) {
             <div>
               <h3>{n.titulo} <span className="novidade-dia">{dia(n.data)}</span></h3>
               <Texto t={n.texto} />
-              <button type="button" onClick={() => fechar(n.link)}>Acessar</button>
+              <div className="acoes">
+                <button type="button" onClick={() => fechar(n.link)}>Acessar</button>
+                <button type="button" className="secundario" onClick={() => fechar(`/ajuda#${n.ajuda}`)}>Ver o passo a passo</button>
+              </div>
             </div>
           </div>
         ))}
