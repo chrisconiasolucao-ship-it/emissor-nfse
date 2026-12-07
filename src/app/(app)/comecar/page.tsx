@@ -6,6 +6,7 @@ import { documento } from "@/lib/formato";
 import { trilhaBusca, type EmpresaTrilha } from "@/lib/trilha-busca";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { linkSuporte } from "@/lib/suporte";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +71,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
           <p>O seu acesso é para buscar no ADN da Receita as notas de serviço das suas empresas (prestadas e tomadas), conferir nos relatórios e baixar os XMLs em lote para o seu sistema. Emitir e cancelar notas não fazem parte dele.</p>
         </div>
       </div>
-      {sem === "emissor" && <div className="msg alerta" role="status">Emitir, cancelar e cadastrar tomadores e serviços não estão liberados para a sua conta. Para liberar, fale com o suporte do Teu Emissor.</div>}
+      {sem === "emissor" && <div className="msg alerta" role="status">Emitir, cancelar e cadastrar tomadores e serviços não estão liberados para a sua conta. Para liberar, <a href={linkSuporte("Olá! Quero liberar a emissão de notas na minha conta.")} target="_blank" rel="noopener noreferrer">fale com o suporte no WhatsApp</a>.</div>}
 
       <section className="cartao trilha" aria-labelledby="t-trilha">
         <div className="trilha-cab">
