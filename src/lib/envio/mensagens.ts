@@ -32,12 +32,12 @@ export function telefoneWhatsApp(entrada: string | null | undefined): string | n
 
 const titulo = (n: DadosNota) => `NFS-e${n.numero ? ` nº ${n.numero}` : ""}`;
 
-export function textoWhatsApp(n: DadosNota, link: string, dias: number): string {
+export function textoWhatsApp(n: DadosNota, link: string, dias: number, boletos = 0): string {
   const ola = n.tomador ? `Olá, ${n.tomador}!` : "Olá!";
   return [
     ola,
     `Segue a ${titulo(n)} emitida por ${n.empresa}, no valor de ${n.valor}${n.competencia ? `, competência ${n.competencia}` : ""}.`,
-    `Baixe o PDF (DANFSe) e o XML neste link, válido por ${dias} dias:`,
+    `Baixe o PDF (DANFSe)${boletos ? `, o XML e ${boletos > 1 ? "os boletos" : "o boleto"}` : " e o XML"} neste link, válido por ${dias} dias:`,
     link,
   ].join("\n");
 }
@@ -55,13 +55,13 @@ export function remetente(empresa: string, email: string): string {
 }
 
 /** links: botão de download (o mesmo link do WhatsApp, rastreável) e imagem invisível da provável abertura. */
-export function montarEmail(n: DadosNota, mensagem?: string | null, links?: { baixar: string; abertura: string } | null): { assunto: string; html: string; texto: string } {
+export function montarEmail(n: DadosNota, mensagem?: string | null, links?: { baixar: string; abertura: string } | null, boletos = 0): { assunto: string; html: string; texto: string } {
   const assunto = `${titulo(n)} · ${n.empresa}`;
   const extra = mensagem?.trim() ? mensagem.trim().slice(0, 1000) : null;
   const linhas = [
     n.tomador ? `Olá, ${n.tomador}.` : "Olá.",
     `Segue a ${titulo(n)} emitida por ${n.empresa}, no valor de ${n.valor}${n.competencia ? `, competência ${n.competencia}` : ""}.`,
-    "O PDF (DANFSe) e o XML da nota estão em anexo.",
+    boletos ? `O PDF (DANFSe), o XML da nota e ${boletos > 1 ? "os boletos para pagamento estão" : "o boleto para pagamento está"} em anexo.` : "O PDF (DANFSe) e o XML da nota estão em anexo.",
   ];
   const baixar = links ? [`Se preferir, baixe o PDF e o XML por este link (válido por 7 dias): ${links.baixar}`] : [];
   const texto = [...linhas, ...(extra ? ["", extra] : []), ...(links ? ["", ...baixar] : []), "", `Atenciosamente,`, n.empresa].join("\n");

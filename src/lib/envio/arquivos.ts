@@ -14,6 +14,8 @@ export type NotaParaEnvio = {
   valor_servico: string;
   competencia: string | null;
   documento_id: string | null;
+  /** agendamento de onde veio (boletos do agendamento na competência vão junto) */
+  recorrencia_id?: string | null;
   empresa: { razao_social: string; email: string | null };
   tomador: { nome: string; email: string | null; telefone: string | null } | null;
 };
@@ -29,7 +31,7 @@ export async function lerNotaParaEnvio(db: SupabaseClient, id: string): Promise<
 export async function lerNotaComErro(db: SupabaseClient, id: string): Promise<{ nota: NotaParaEnvio | null; erro: string | null }> {
   const { data, error } = await db
     .from("nota")
-    .select("id, empresa_id, situacao, numero_nfse, valor_servico, competencia, documento_id, empresa:empresa_id(razao_social, email), tomador:tomador(nome, email, telefone)")
+    .select("id, empresa_id, situacao, numero_nfse, valor_servico, competencia, documento_id, recorrencia_id, empresa:empresa_id(razao_social, email), tomador:tomador(nome, email, telefone)")
     .eq("id", id)
     .maybeSingle();
   if (error) console.error("lerNotaParaEnvio", id, error);
@@ -117,7 +119,7 @@ export function baseUrl(h: Headers): string {
   return `${proto}://${host}`;
 }
 
-export type TipoAcesso = "abriu_link" | "baixou_danfse" | "baixou_xml" | "abriu_email";
+export type TipoAcesso = "abriu_link" | "baixou_danfse" | "baixou_xml" | "abriu_email" | "baixou_boleto";
 
 /** Grava o acesso do tomador. Nunca derruba a resposta: falha de registro só vai para o log. */
 export async function registrarAcesso(admin: SupabaseClient, a: { empresaId: string; notaId: string; envioId: string | null; tipo: TipoAcesso; ip: string | null; navegador: string | null }): Promise<void> {

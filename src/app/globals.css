@@ -535,3 +535,9 @@ button.janela-x { background: none; border: 0; cursor: pointer; }
 .tabela-compacta td select { font-size: 13px; padding: 4px 8px; }
 .tabela-compacta td strong .etiqueta { font-size: 10px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
 .tabela-compacta td > .suave { font-size: 12px; }
+
+/* Boletos ligados às notas (0038) */
+.lista-boletos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.lista-boletos li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.selo-boleto { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--ok-claro); color: var(--ok); white-space: nowrap; }
+.selo-boleto.falta { background: var(--alerta-claro); color: var(--alerta); }

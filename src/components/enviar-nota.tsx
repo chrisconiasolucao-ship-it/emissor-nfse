@@ -8,7 +8,7 @@ import { linkWhatsApp, telefoneWhatsApp } from "@/lib/envio/mensagens";
 type Acesso = { primeiro: string; vezes: number } | null;
 export type EnvioFeito = {
   canal: string; destinatario: string; situacao: string; erro: string | null; quando: string;
-  abriuEmail: Acesso; abriuLink: Acesso; baixouPdf: Acesso; baixouXml: Acesso;
+  abriuEmail: Acesso; abriuLink: Acesso; baixouPdf: Acesso; baixouXml: Acesso; baixouBoleto?: Acesso;
 };
 
 /** "PDF baixado em 27/11 10:02 (2x)" etc.; o que não aconteceu não aparece. */
@@ -18,6 +18,7 @@ function Acessos({ e }: { e: EnvioFeito }) {
     ["Abriu o link", e.abriuLink],
     ["Baixou o PDF", e.baixouPdf],
     ["Baixou o XML", e.baixouXml],
+    ["Baixou o boleto", e.baixouBoleto ?? null],
   ];
   const feitos = itens.filter(([, a]) => a);
   if (e.situacao === "falhou") return null;

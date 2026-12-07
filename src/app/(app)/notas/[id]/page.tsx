@@ -5,10 +5,11 @@ import { codigoServico, documento } from "@/lib/formato";
 import { notFound } from "next/navigation";
 import { AcompanharNota } from "@/components/acompanhar-nota";
 import { Formulario } from "@/components/formulario";
-import { podeCancelarOuSubstituir } from "@/lib/auth/permissoes";
+import { podeCancelarOuSubstituir, podeEmitir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { cancelarNota, emitirRascunho, excluirRascunho } from "../actions";
+import { BoletosDaNota } from "./boletos";
 import { EnvioDaNota } from "./envio";
 
 const ROTULO: Record<string, string> = { rascunho: "Rascunho", na_fila: "Na fila", enviando: "Enviando", autorizada: "Autorizada", rejeitada: "Rejeitada", cancelada: "Cancelada", substituida: "Substituída" };
@@ -122,6 +123,8 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
           </form>
         </div>
       )}
+
+      <BoletosDaNota nota={{ id, empresa_id: n.empresa_id, recorrencia_id: n.recorrencia_id ?? null, competencia: n.competencia ?? null, situacao: n.situacao }} pode={podeEmitir(perfil, n.empresa_id)} />
 
       {n.situacao === "autorizada" && <EnvioDaNota notaId={id} />}
 
