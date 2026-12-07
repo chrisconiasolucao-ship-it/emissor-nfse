@@ -48,7 +48,7 @@ export async function enviarBoleto(form: FormData): Promise<Recebido | { erro: s
     destino,
     criadoPor: perfil.usuarioId,
   });
-  revalidatePath("/boletos");
+  revalidatePath("/notas");
   revalidatePath("/agendadas");
   return r;
 }
@@ -78,7 +78,7 @@ export async function ligarBoleto(_: Estado, form: FormData): Promise<Estado> {
     .eq("id", boleto.id);
   if (error) return { erro: error.message };
   if (destino.tipo === "recorrencia") await admin.from("nota_recorrente").update({ esperar_boleto: true }).eq("empresa_id", empresaId).eq("id", destino.id);
-  revalidatePath("/boletos");
+  revalidatePath("/notas");
   revalidatePath("/agendadas");
   return { ok: true, mensagem: "Boleto ligado." };
 }
@@ -89,7 +89,7 @@ export async function descartarBoleto(form: FormData): Promise<void> {
   if (boleto) {
     await supabaseAdmin().from("boleto").update({ situacao: "descartado" }).eq("empresa_id", empresaId).eq("id", boleto.id);
   }
-  revalidatePath("/boletos");
+  revalidatePath("/notas");
   revalidatePath("/agendadas");
   const nota = form.get("nota_id");
   if (typeof nota === "string" && z.uuid().safeParse(nota).success) revalidatePath(`/notas/${nota}`);

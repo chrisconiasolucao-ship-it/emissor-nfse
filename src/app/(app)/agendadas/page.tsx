@@ -14,6 +14,7 @@ import { supabaseServidor } from "@/lib/supabase/server";
 import { EnviarBoletos } from "@/components/enviar-boletos";
 import { COLUNAS_BOLETO, type BoletoLinha } from "@/lib/boletos/guardar";
 import { descartarBoleto, esperarBoleto } from "../boletos/actions";
+import { boletosParaConferir, PainelBoletos } from "../boletos/painel";
 import { EscolherEmpresaAgendar } from "./escolher-empresa";
 import { emitirAgora, excluirRecorrencia, pausarOuRetomar, salvarRecorrencia } from "./actions";
 
@@ -35,7 +36,7 @@ type Rec = Record<string, unknown> & {
  * dia e hora marcados (horário de Brasília) e, autorizada, manda por e-mail ao tomador. Valor fixo; a competência é
  * o mês do dia da emissão.
  */
-export default async function Agendadas({ searchParams }: { searchParams: Promise<{ nova?: string; editar?: string; excluir?: string; agora?: string; detalhes?: string }> }) {
+export default async function Agendadas({ searchParams }: { searchParams: Promise<{ nova?: string; editar?: string; excluir?: string; agora?: string; detalhes?: string; boletos?: string }> }) {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);
   if (!empresa) {
@@ -90,6 +91,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
   const situacao = (r: Rec) => situacaoAgendamento(r, ultimaNota.get(r.id));
   const comProblema = lista.filter((r) => situacao(r).cor === "vermelho").length;
   const issFixo = emp?.regime_iss === "sociedade_profissionais";
+  const aConferir = pode ? await boletosParaConferir(empresa.id) : 0;
 
   let form: null | { rec: Rec | null; tomadores: { id: string; nome: string; documento: string }[]; servicos: { id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string }[] } = null;
   if (pode && (busca.nova || busca.editar)) {
@@ -114,7 +116,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
         </div>
         <div className="acoes">
           {eEscritorio(perfil) && <Link className="botao secundario" href="/agendadas/acompanhar">Acompanhar todas as empresas</Link>}
-          {pode && <Link className="botao secundario" href="/boletos">Enviar boletos</Link>}
+          {pode && <Link className="botao secundario" href="/agendadas?boletos=1" scroll={false}>Vincular boletos{aConferir ? ` (${aConferir} para conferir)` : ""}</Link>}
           {pode && <Link className="botao secundario" href="/notas/repetir?agendar=1">Repetir mês anterior e agendar</Link>}
           {pode && <Link className="botao" href="/agendadas?nova=1" scroll={false}>+ Agendar</Link>}
         </div>
@@ -268,6 +270,12 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
       </Janela>
         );
       })()}
+
+      {pode && busca.boletos && (
+        <Janela titulo="Vincular boletos" fechar="/agendadas">
+          <PainelBoletos empresaId={empresa.id} pode aqui="/agendadas?boletos=1" />
+        </Janela>
+      )}
 
       {emitindo && (
         <Janela titulo="Emitir agora" fechar="/agendadas">

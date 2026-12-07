@@ -30,7 +30,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/notas", rotulo: "Notas" },
     { href: "/notas/nova", rotulo: "Nova nota" },
     { href: "/agendadas", rotulo: "Agendar notas" },
-    { href: "/boletos", rotulo: "Boletos" },
     { href: "/tomadores", rotulo: "Tomadores (clientes)" },
     { href: "/servicos", rotulo: "Serviços" },
     { href: "/importar", rotulo: "Importar" },

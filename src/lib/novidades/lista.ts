@@ -48,8 +48,8 @@ export const NOVIDADES: Novidade[] = [
     data: "2026-12-07",
     titulo: "Boleto junto com a nota",
     icone: "🧾",
-    texto: "Agora o boleto pode ir junto com a nota no e-mail e no link de baixar. Anexe o PDF no **agendamento** ou na **nota**, ou mande vários de uma vez (PDFs ou um ZIP) em **Boletos**: o sistema lê o CPF/CNPJ do pagador e o valor e liga cada boleto à nota certa do mês. O que não casar fica em **Boletos para conferir**.",
-    link: (p) => (temModulo(p, "emissor") ? "/boletos" : null),
+    texto: "Agora o boleto pode ir junto com a nota no e-mail e no link de baixar. Anexe o PDF no **agendamento** ou na **nota**, ou vincule vários de uma vez (PDFs ou um ZIP) pelo botão **Vincular boletos** em Agendar notas ou em Notas: o sistema lê o CPF/CNPJ do pagador e o valor e liga cada boleto à nota certa do mês. O que não casar fica em **Boletos para conferir**.",
+    link: (p) => (!temModulo(p, "emissor") ? null : eEscritorio(p) ? "/agendadas/acompanhar" : "/agendadas?boletos=1"),
   },
 ];
 

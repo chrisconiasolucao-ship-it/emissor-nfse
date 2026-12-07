@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { AcompanharNota } from "@/components/acompanhar-nota";
-import { eEscritorio } from "@/lib/auth/permissoes";
+import { Janela } from "@/components/janela";
+import { eEscritorio, podeEmitir } from "@/lib/auth/permissoes";
+import { boletosParaConferir, PainelBoletos } from "../boletos/painel";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
@@ -14,7 +16,7 @@ const FILTROS: [string, string][] = [["", "Todas"], ["autorizada", "Autorizadas"
 const TIPOS: [string, string][] = [["", "Prestadas (emitidas e importadas)"], ["tomada", "Tomadas (importadas)"], ["todas", "Prestadas e tomadas"]];
 const LIMITE = 500;
 
-type Filtro = { empresa?: string; situacao?: string; competencia?: string; de?: string; ate?: string; tipo?: string; todas?: string };
+type Filtro = { empresa?: string; situacao?: string; competencia?: string; de?: string; ate?: string; tipo?: string; todas?: string; boletos?: string };
 
 type Linha = {
   id: string;
@@ -119,6 +121,9 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
   const faturamento = faturadas.length ? somar(...faturadas.map((l) => String(l.valor))) : "0.00";
   const tomadas = linhas.filter((l) => l.papel === "tomada" && l.valor != null);
   const nomeEmpresa = (empresas ?? []).find((e) => e.id === f.empresa)?.razao_social;
+  // Vincular boletos (0038): só com a empresa aberta e para quem emite
+  const vincula = daAberta && podeEmitir(perfil, aberta!.id);
+  const aConferir = vincula ? await boletosParaConferir(aberta!.id) : 0;
   const textoPeriodo = de && ate ? (de === ate ? `competência ${mesAno(de)}` : `competências ${mesAno(de)} a ${mesAno(ate)}`) : de ? `desde ${mesAno(de)}` : ate ? `até ${mesAno(ate)}` : "todos os meses";
 
   return (
@@ -128,7 +133,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
           <h1>Notas</h1>
           <p>{nomeEmpresa ?? "Todas as empresas"} · {textoPeriodo} · {linhas.length} {linhas.length === 1 ? "nota" : "notas"}</p>
         </div>
-        <div className="acoes">{daAberta && <Link className="botao secundario" href="/notas/repetir">↻ Repetir mês anterior</Link>}{daAberta && <Link className="botao secundario" href="/notas/planilha">Importar planilha</Link>}{daAberta && <Link className="botao secundario" href={`/baixar?de=${de ?? ""}&ate=${ate ?? ""}&tipo=${tipo === "tomada" ? "tomadas" : tipo === "todas" ? "ambas" : "prestadas"}`}>Baixar em lote</Link>}<Link className="botao" href={daAberta ? "/notas/nova" : f.empresa ? `/api/empresa-atual?id=${f.empresa}&para=/notas/nova` : "/empresas"}>+ Nova nota</Link></div>
+        <div className="acoes">{daAberta && <Link className="botao secundario" href="/notas/repetir">↻ Repetir mês anterior</Link>}{daAberta && <Link className="botao secundario" href="/notas/planilha">Importar planilha</Link>}{vincula && <Link className="botao secundario" href="/notas?boletos=1" scroll={false}>Vincular boletos{aConferir ? ` (${aConferir} para conferir)` : ""}</Link>}{daAberta && <Link className="botao secundario" href={`/baixar?de=${de ?? ""}&ate=${ate ?? ""}&tipo=${tipo === "tomada" ? "tomadas" : tipo === "todas" ? "ambas" : "prestadas"}`}>Baixar em lote</Link>}<Link className="botao" href={daAberta ? "/notas/nova" : f.empresa ? `/api/empresa-atual?id=${f.empresa}&para=/notas/nova` : "/empresas"}>+ Nova nota</Link></div>
       </div>
 
       {(naFila ?? 0) > 0 && <AcompanharNota texto={`${naFila} ${naFila === 1 ? "nota na fila ou enviando" : "notas na fila ou enviando"} para a Receita. A lista atualiza sozinha.`} />}
@@ -204,6 +209,11 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
         <div className="cartao suave">Nenhuma nota com estes filtros. <Link href={`/notas?de=&ate=${f.todas ? "&todas=1" : ""}`}>Ver todos os meses</Link>{daAberta && <> ou <Link href="/notas/nova">emitir uma nota</Link></>}.</div>
       )}
       {linhas.length >= LIMITE && <p className="suave">Mostrando as {LIMITE} mais recentes de cada origem. Use os filtros para ver as demais.</p>}
+      {vincula && busca.boletos && (
+        <Janela titulo="Vincular boletos" fechar="/notas">
+          <PainelBoletos empresaId={aberta!.id} pode aqui="/notas?boletos=1" />
+        </Janela>
+      )}
     </>
   );
 }

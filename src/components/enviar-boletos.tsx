@@ -12,7 +12,7 @@ type Resultado = { nome: string; tipo: "ligado" | "conferir" | "erro"; texto: st
  * sistema cruza cada boleto com a nota da competência escolhida. Com destino ("Anexar boleto" no agendamento
  * ou na nota): liga direto. Os arquivos vão um por vez, para caber no limite de envio do servidor.
  */
-export function EnviarBoletos({ empresaId, competencia, competenciaFixa, destino, rotulo = "Enviar boletos" }: {
+export function EnviarBoletos({ empresaId, competencia, competenciaFixa, destino, rotulo = "Vincular boletos" }: {
   empresaId: string;
   /** "AAAA-MM" */
   competencia: string;
