@@ -10,6 +10,7 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { documento } from "@/lib/formato";
 import { cookies } from "next/headers";
+import { linkSuporte } from "@/lib/suporte";
 import { COOKIE_MODULO, MENU_MODULO, MODULOS, type Modulo } from "@/lib/modulos";
 
 export const dynamic = "force-dynamic";
@@ -126,10 +127,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           ))}
           <ItensMenu grupos={soBusca ? gruposBusca : grupos} modulos={modulos} porModulo={porModulo} ultimo={((await cookies()).get(COOKIE_MODULO)?.value as Modulo | undefined) ?? null} />
           <Link href="/ajuda" className="ajuda-link">Ajuda: manual e vídeo</Link>
+          <a href={linkSuporte()} className="ajuda-link suporte-link" target="_blank" rel="noopener noreferrer">Suporte no WhatsApp</a>
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
           <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>
         </aside>
-        <main>{avisoConta && <div className="msg erro" role="status">{avisoConta}</div>}{children}</main>
+        <main>{avisoConta && <div className="msg erro" role="status">{avisoConta} <a href={linkSuporte()} target="_blank" rel="noopener noreferrer">Falar com o suporte no WhatsApp</a></div>}{children}</main>
       </div>
     </>
   );

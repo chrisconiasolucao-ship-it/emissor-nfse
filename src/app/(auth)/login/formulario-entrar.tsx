@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { linkSuporte, SUPORTE_TELEFONE } from "@/lib/suporte";
 
 export function FormularioEntrar() {
   const router = useRouter();
@@ -34,6 +35,7 @@ export function FormularioEntrar() {
       <button type="submit" disabled={pendente}>{pendente ? "Entrando…" : "Entrar"}</button>
       <p className="entrar-rodape">Depois de 3 senhas erradas o acesso fica bloqueado por 15 minutos.</p>
       <p className="suave"><a href="/esqueci">Esqueci a senha</a> · Ainda não tem acesso? <a href="/cadastro">Pedir acesso</a></p>
+      <p className="suave">Precisa de ajuda? <a href={linkSuporte()} target="_blank" rel="noopener noreferrer">Suporte no WhatsApp {SUPORTE_TELEFONE}</a></p>
     </form>
   );
 }
