@@ -541,3 +541,8 @@ button.janela-x { background: none; border: 0; cursor: pointer; }
 .lista-boletos li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .selo-boleto { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--ok-claro); color: var(--ok); white-space: nowrap; }
 .selo-boleto.falta { background: var(--alerta-claro); color: var(--alerta); }
+
+/* Contas e acessos: adicionar pessoa ao escritório (11/12/2026) */
+details.mais-usuario { margin: 10px 0 14px; }
+details.mais-usuario > summary { cursor: pointer; font-weight: 600; color: var(--primaria); }
+details.mais-usuario[open] > summary { margin-bottom: 6px; }
