@@ -18,6 +18,7 @@ import { LOGO_TAMANHO_MAX, tipoDaImagem } from "@/lib/empresa/logo";
 import { abrirTrocaEscritorio, concluirTrocasDaOrigem } from "@/lib/empresa/troca";
 import { consultarCnpj, EmpresaForaDoEscopo, sugerirEmpresa, type EmpresaSugerida } from "@/lib/empresa/consulta-cnpj";
 import { cnpjValido } from "@/lib/importacao/planilha";
+import { podeGerirUsuariosDaConta } from "@/lib/auth/usuarios-conta";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import type { Estado } from "../notas/actions";
@@ -383,6 +384,8 @@ export async function criarUsuario(_: Estado, form: FormData): Promise<Estado> {
   const d = r.data;
   const empresaId = d.papel.startsWith("cliente") ? (d.empresa_id ?? null) : null;
   if (!podeCriarUsuario(perfil, empresaId, d.papel as Papel)) return { erro: "Você não pode criar este usuário." };
+  // usuário do escritório: por enquanto só o dono do produto, em Contas e acessos (11/12/2026)
+  if (!empresaId && !podeGerirUsuariosDaConta(perfil, perfil.contaId)) return { erro: "Usuários do escritório são liberados pelo suporte do Teu Emissor." };
   const admin = supabaseAdmin();
   const senhaInicial = randomBytes(12).toString("base64url");
   const { data: u, error } = await admin.auth.admin.createUser({ email: d.email, password: senhaInicial, email_confirm: true, user_metadata: { nome: d.nome } });
