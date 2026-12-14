@@ -2,6 +2,7 @@ import Link from "next/link";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { novidadesDoPerfil } from "@/lib/novidades/lista";
 import { MANUAL_HTML, SUMARIO } from "./conteudo";
+import { linkSuporte, SUPORTE_TELEFONE } from "@/lib/suporte";
 
 export const metadata = { title: "Ajuda · Teu Emissor" };
 
@@ -21,6 +22,14 @@ export default async function Ajuda() {
           <p>Aprenda o passo a passo do Teu Emissor, do pedido de acesso até a nota emitida, e de cada função nova.</p>
         </div>
       </div>
+
+      <section className="cartao suporte-cartao" style={{ marginBottom: 18 }} aria-labelledby="t-suporte-topo">
+        <div>
+          <h2 id="t-suporte-topo" style={{ margin: 0 }}>Precisa de ajuda? Fale com o suporte</h2>
+          <p className="suave" style={{ margin: "4px 0 0" }}>Não achou a resposta no manual? Chame o suporte do Teu Emissor no WhatsApp: <b>{SUPORTE_TELEFONE}</b>.</p>
+        </div>
+        <a className="botao" href={linkSuporte()} target="_blank" rel="noopener noreferrer">Chamar no WhatsApp</a>
+      </section>
 
       {novidades.length > 0 && (
         <section className="cartao" style={{ marginBottom: 18 }} id="novidades">
