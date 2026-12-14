@@ -7,6 +7,7 @@ import { auditar } from "@/lib/auditoria/audit";
 import { eDono, exigir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { conferirMudanca, podeGerirUsuariosDaConta, type Mudanca } from "@/lib/auth/usuarios-conta";
 import { enviarEmailDoSistema, FalhaNoEnvio, montarEmailAcesso } from "@/lib/envio/acesso";
 import type { Estado } from "../notas/actions";
 
@@ -244,4 +245,66 @@ export async function decidirTroca(_: Estado, form: FormData): Promise<Estado> {
   await auditar(admin, { empresaId: null, acao: passar ? "troca_escritorio_passar" : "troca_escritorio_manter", entidade: "troca_escritorio", entidadeId: id, quem: perfil.usuarioId });
   revalidatePath("/contas");
   return { ok: true, mensagem: passar ? "A emissão passou para o escritório novo." : "A emissão continua no escritório antigo; o novo só consulta." };
+}
+
+const pessoaSchema = z.object({
+  conta_id: z.uuid(),
+  nome: z.string().trim().min(2, "informe o nome da pessoa").max(200),
+  email: z.email("e-mail inválido").transform((v) => v.trim().toLowerCase()),
+  papel: z.enum(["escritorio_admin", "escritorio_operador"]),
+});
+
+/**
+ * Mais uma pessoa no escritório (11/12/2026): entra na mesma conta, vê todas as empresas dela e recebe
+ * por e-mail o link para criar a senha (o mesmo convite da conta nova).
+ */
+export async function adicionarUsuarioConta(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const r = pessoaSchema.safeParse(Object.fromEntries(form));
+  if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
+  const d = r.data;
+  exigir(podeGerirUsuariosDaConta(perfil, d.conta_id), "Só o dono do produto adiciona usuários ao escritório.");
+  const admin = supabaseAdmin();
+  const { data: conta } = await admin.from("conta").select("id, nome").eq("id", d.conta_id).maybeSingle();
+  if (!conta) return { erro: "Conta não encontrada." };
+  const { count } = await admin.from("perfil_usuario").select("usuario_id", { count: "exact", head: true }).ilike("email", d.email.replace(/[\\%_]/g, (c) => `\\${c}`));
+  if ((count ?? 0) > 0) return { erro: "Este e-mail já tem acesso ao emissor. Cada pessoa entra com um e-mail próprio." };
+  const l = await linkDeAcesso(d.email, d.nome, true);
+  if ("erro" in l) return l;
+  const p = await admin.from("perfil_usuario").insert({ usuario_id: l.usuarioId, conta_id: d.conta_id, empresa_id: null, papel: d.papel, nome: d.nome, email: d.email, criado_por: perfil.usuarioId });
+  if (p.error) {
+    if (l.link.includes("tipo=invite")) await admin.auth.admin.deleteUser(l.usuarioId);
+    return { erro: p.error.message };
+  }
+  await auditar(admin, { empresaId: null, acao: "criar_usuario_escritorio", entidade: "perfil_usuario", entidadeId: l.usuarioId, depois: { conta_id: d.conta_id, email: d.email, papel: d.papel }, quem: perfil.usuarioId });
+  revalidatePath("/contas");
+  const aviso = await entregarLink({ email: d.email, nome: d.nome, link: l.link, tipo: "convite", respostaPara: perfil.email });
+  return { ok: true, mensagem: `${d.nome} agora faz parte de ${conta.nome}. ${aviso}` };
+}
+
+/** Trocar o papel (administrador ou operador), desativar ou reativar uma pessoa da conta. Nada é apagado. */
+export async function alterarUsuarioConta(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const usuarioId = z.uuid().parse(form.get("usuario_id"));
+  const admin = supabaseAdmin();
+  const { data: alvo } = await admin.from("perfil_usuario").select("usuario_id, conta_id, papel, ativo, nome, email").eq("usuario_id", usuarioId).maybeSingle();
+  if (!alvo) return { erro: "Usuário não encontrado." };
+  exigir(podeGerirUsuariosDaConta(perfil, alvo.conta_id), "Só o dono do produto muda os usuários do escritório.");
+  const acao = form.get("acao");
+  const m: Mudanca | null = acao === "papel"
+    ? { tipo: "papel", papel: z.enum(["escritorio_admin", "escritorio_operador"]).parse(form.get("papel")) }
+    : acao === "desativar" ? { tipo: "ativo", ativo: false } : acao === "reativar" ? { tipo: "ativo", ativo: true } : null;
+  if (!m) return { erro: "Ação inválida." };
+  if (m.tipo === "papel" && m.papel === alvo.papel) return { ok: true, mensagem: "O papel já era esse." };
+  const { data: daConta } = await admin.from("perfil_usuario").select("usuario_id, papel, ativo").eq("conta_id", alvo.conta_id);
+  const erro = conferirMudanca(perfil.usuarioId, alvo, daConta ?? [], m);
+  if (erro) return { erro };
+  const campos = m.tipo === "papel" ? { papel: m.papel } : { ativo: m.ativo };
+  const { error } = await admin.from("perfil_usuario").update(campos).eq("usuario_id", usuarioId);
+  if (error) return { erro: error.message };
+  await auditar(admin, { empresaId: null, acao: m.tipo === "papel" ? "papel_usuario" : m.ativo ? "reativar_usuario" : "desativar_usuario", entidade: "perfil_usuario", entidadeId: usuarioId, antes: { papel: alvo.papel, ativo: alvo.ativo }, depois: campos, quem: perfil.usuarioId });
+  revalidatePath("/contas");
+  const quem = alvo.nome || alvo.email || "A pessoa";
+  if (m.tipo === "papel") return { ok: true, mensagem: `${quem} agora é ${m.papel === "escritorio_admin" ? "administrador" : "operador"} do escritório.` };
+  return { ok: true, mensagem: m.ativo ? `${quem} voltou a ter acesso.` : `${quem} não entra mais no emissor. O que essa pessoa fez continua guardado.` };
 }

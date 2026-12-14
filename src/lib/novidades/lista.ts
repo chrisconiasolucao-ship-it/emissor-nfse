@@ -64,7 +64,7 @@ export const NOVIDADES: Novidade[] = [
   {
     id: "2026-12-suporte-whatsapp",
     ajuda: "suporte",
-    data: "2026-12-07",
+    data: "2026-12-14",
     titulo: "Suporte pelo WhatsApp",
     icone: "💬",
     texto: "Ficou com dúvida? Agora o suporte do Teu Emissor atende pelo **WhatsApp (55) 99922-9619**. O botão **Suporte no WhatsApp** fica no canto de baixo do menu e abre a conversa com a mensagem pronta.",

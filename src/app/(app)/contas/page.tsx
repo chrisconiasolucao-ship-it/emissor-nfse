@@ -6,7 +6,8 @@ import { documento } from "@/lib/formato";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { MODULOS } from "@/lib/modulos";
 import { telefoneWhatsApp } from "@/lib/envio/mensagens";
-import { alterarModulos, alterarSituacao, criarConta, decidirPedido, decidirTroca, novoLink } from "./actions";
+import { PAPEL_ESCRITORIO } from "@/lib/auth/usuarios-conta";
+import { adicionarUsuarioConta, alterarModulos, alterarSituacao, alterarUsuarioConta, criarConta, decidirPedido, decidirTroca, novoLink } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,8 @@ function Fone({ numero }: { numero: string | null }) {
   const wa = telefoneWhatsApp(numero);
   return wa ? <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="Abrir no WhatsApp">{numero}</a> : <>{numero}</>;
 }
+const papelDe = (papel: string) =>
+  PAPEL_ESCRITORIO[papel as keyof typeof PAPEL_ESCRITORIO] ?? (papel === "cliente_admin" ? "Administrador de uma empresa" : "Usuário de uma empresa");
 const trintaDiasAtras = () => new Date(Date.now() - 30 * 86400_000).toISOString();
 const hoje = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
@@ -58,6 +61,7 @@ export default async function Contas() {
         <div>
           <h1>Contas e acessos</h1>
           <p>Cada conta é um escritório ou um empresário, e só enxerga as próprias empresas. Conta em cortesia emite até a data de fim. Suspensa entra, vê e baixa as notas, mas não emite. Encerrada não entra. Cada conta só vê os módulos marcados; RAD e DAS ainda são ligados empresa por empresa no cadastro da empresa. TEU BUSCA ADN é o acesso só para buscar no ADN e baixar em lote: marque ele e desmarque o Emissor (com o Emissor marcado, a busca já vem junto).</p>
+          <p>Cada conta pode ter mais de uma pessoa do escritório: use <strong>+ Adicionar pessoa ao escritório</strong> dentro da conta. <strong>Operador</strong> emite, cancela, importa e baixa as notas de todas as empresas da conta. <strong>Administrador</strong> faz o mesmo e ainda cria usuários dentro das empresas e o cadastro do contador. <strong>Desativar</strong> tira o acesso na hora, sem apagar nada; a conta sempre fica com pelo menos um administrador ativo. Só você vê estas opções.</p>
         </div>
       </div>
 
@@ -183,17 +187,51 @@ export default async function Contas() {
                   {pessoas.map((u) => (
                     <tr key={u.usuario_id}>
                       <td>{u.nome ?? "—"}<span className="suave">{u.email}{telefoneDe(u) && <> · <Fone numero={telefoneDe(u)} /></>}{u.ativo ? "" : " · inativo"}</span></td>
-                      <td>{u.papel.startsWith("escritorio") ? "administra a conta" : "usuário de empresa"}</td>
+                      <td>
+                        {u.papel.startsWith("escritorio") && u.usuario_id !== perfil.usuarioId ? (
+                          <Formulario acao={alterarUsuarioConta} className="em-linha" botao={<button type="submit" className="mini secundario">Trocar</button>}>
+                            <input type="hidden" name="usuario_id" value={u.usuario_id} />
+                            <input type="hidden" name="acao" value="papel" />
+                            <select name="papel" defaultValue={u.papel} aria-label={`Papel de ${u.nome ?? u.email}`}>
+                              <option value="escritorio_admin">{PAPEL_ESCRITORIO.escritorio_admin}</option>
+                              <option value="escritorio_operador">{PAPEL_ESCRITORIO.escritorio_operador}</option>
+                            </select>
+                          </Formulario>
+                        ) : papelDe(u.papel)}
+                      </td>
                       <td className="num">
-                        <Formulario acao={novoLink} className="em-linha" botao={<button type="submit" className="mini secundario">Gerar link de senha</button>}>
-                          <input type="hidden" name="usuario_id" value={u.usuario_id} />
-                        </Formulario>
+                        {u.ativo && (
+                          <Formulario acao={novoLink} className="em-linha" botao={<button type="submit" className="mini secundario">Gerar link de senha</button>}>
+                            <input type="hidden" name="usuario_id" value={u.usuario_id} />
+                          </Formulario>
+                        )}
+                        {u.usuario_id !== perfil.usuarioId && (
+                          <Formulario acao={alterarUsuarioConta} className="em-linha" botao={<button type="submit" className="mini secundario">{u.ativo ? "Desativar" : "Reativar"}</button>}>
+                            <input type="hidden" name="usuario_id" value={u.usuario_id} />
+                            <input type="hidden" name="acao" value={u.ativo ? "desativar" : "reativar"} />
+                          </Formulario>
+                        )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <details className="mais-usuario">
+              <summary>+ Adicionar pessoa ao escritório</summary>
+              <p className="suave">A pessoa entra nesta conta, vê todas as empresas dela e recebe por e-mail o link para criar a senha. Cada pessoa precisa de um e-mail próprio.</p>
+              <Formulario acao={adicionarUsuarioConta} className="grade" botao={<button type="submit">Adicionar e mandar o link</button>}>
+                <input type="hidden" name="conta_id" value={c.id} />
+                <label>Nome<input name="nome" required placeholder="Nome da pessoa" /></label>
+                <label>E-mail de acesso<input name="email" type="email" required /></label>
+                <label>Papel
+                  <select name="papel" defaultValue="escritorio_operador">
+                    <option value="escritorio_operador">Operador: emite, importa e baixa notas de todas as empresas</option>
+                    <option value="escritorio_admin">Administrador: tudo do operador, mais criar usuários de empresa e o cadastro do contador</option>
+                  </select>
+                </label>
+              </Formulario>
+            </details>
             <Formulario acao={alterarModulos} className="grade" botao={<button type="submit" className="secundario">Salvar módulos</button>}>
               <input type="hidden" name="conta_id" value={c.id} />
               {MODULOS.map((m) => {

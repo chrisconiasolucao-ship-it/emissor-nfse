@@ -22,7 +22,8 @@ describe("novidades", () => {
     expect(ids({ ...base, modulos: ["busca"] })).toEqual(["2026-12-suporte-whatsapp", "2026-12-empresa-outro-escritorio"]);
   });
   it("usuário criado depois da novidade não vê", () => {
-    expect(ids(base, "2026-12-08T12:00:00Z")).toEqual([]);
+    expect(ids(base, "2026-12-15T12:00:00Z")).toEqual([]);
+    expect(ids(base, "2026-12-08T12:00:00Z")).toEqual(["2026-12-suporte-whatsapp"]);
     expect(ids(base, "2026-12-05T12:00:00Z")).toEqual(["2026-12-suporte-whatsapp", "2026-12-boletos", "2026-12-planilha-clientes"]);
     expect(ids(base, "2026-12-04T23:00:00Z")).toHaveLength(5); // 20h em Brasília, mesmo dia
   });
