@@ -70,6 +70,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "Ficou com dúvida? Agora o suporte do Teu Emissor atende pelo **WhatsApp (55) 99922-9619**. O botão **Suporte no WhatsApp** fica no canto de baixo do menu e abre a conversa com a mensagem pronta.",
     link: () => "/ajuda#suporte",
   },
+  {
+    id: "2026-12-repetir-pesquisa",
+    ajuda: "s9",
+    data: "2026-12-15",
+    titulo: "Pesquisa e ordem no Repetir mês anterior",
+    icone: "🔎",
+    texto: "No **Repetir mês anterior**, a lista de notas agora vem em **ordem alfabética pelo tomador** e tem uma caixa de **pesquisa** (nome, CPF/CNPJ, serviço ou descrição). Clique no título de uma coluna para ordenar por ela. As marcadas que a pesquisa esconde continuam marcadas.",
+    link: (p) => (temModulo(p, "emissor") ? "/notas/repetir" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

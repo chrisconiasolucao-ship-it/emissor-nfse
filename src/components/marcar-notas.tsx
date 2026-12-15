@@ -7,14 +7,17 @@ function caixas(form: HTMLFormElement | null | undefined, nome: string): HTMLInp
   return form ? [...form.querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${nome}"]:not(:disabled)`)] : [];
 }
 
-/** Caixa do cabeçalho da tabela que marca ou desmarca todas as linhas. */
+/** Caixas que aparecem na tela: linhas escondidas por uma pesquisa (atributo hidden) ficam de fora. */
+const visiveis = (cx: HTMLInputElement[]) => cx.filter((c) => !c.closest("[hidden]"));
+
+/** Caixa do cabeçalho da tabela que marca ou desmarca todas as linhas que aparecem (as escondidas pela pesquisa ficam como estão). */
 export function MarcarTodas({ nome, rotulo = "Marcar todas" }: { nome: string; rotulo?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const form = ref.current?.form;
     if (!form) return;
     const atualizar = () => {
-      const cx = caixas(form, nome);
+      const cx = visiveis(caixas(form, nome));
       const marcadas = cx.filter((c) => c.checked).length;
       if (!ref.current) return;
       ref.current.checked = cx.length > 0 && marcadas === cx.length;
@@ -31,7 +34,7 @@ export function MarcarTodas({ nome, rotulo = "Marcar todas" }: { nome: string; r
       aria-label={rotulo}
       title={rotulo}
       onChange={(e) => {
-        for (const c of caixas(e.currentTarget.form, nome)) c.checked = e.currentTarget.checked;
+        for (const c of visiveis(caixas(e.currentTarget.form, nome))) c.checked = e.currentTarget.checked;
         e.currentTarget.form?.dispatchEvent(new Event("change", { bubbles: true }));
       }}
     />
