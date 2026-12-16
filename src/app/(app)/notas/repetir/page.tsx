@@ -13,6 +13,7 @@ import { EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { textoAgenda } from "@/lib/recorrentes/agenda";
+import { EscolherNotas } from "./escolher";
 import { apagarRascunhoRepetido, emitirOuAgendarLote, repetirMesAnterior, salvarRascunhoRapido } from "../actions";
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -100,33 +101,23 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
             {modoAgendar && <input type="hidden" name="agendar" value="1" />}
             <input type="hidden" name="empresa_id" value={empresa.id} />
             <input type="hidden" name="competencia" value={para.slice(0, 7)} />
-            <div className="tabela largo">
-              <table>
-                <thead><tr><th style={{ width: 36 }}>{livres.length > 0 && <MarcarTodas nome="chave" />}</th><th>Tomador</th><th>Serviço</th><th>Descrição</th><th className="num">Valor</th><th>Origem</th></tr></thead>
-                <tbody>
-                  {candidatas.map((c) => {
-                    const bloqueada = c.jaRepetida || Boolean(c.impedimento) || !pode;
-                    return (
-                      <tr key={c.chave}>
-                        <td><input type="checkbox" name="chave" value={c.chave} defaultChecked={!bloqueada} disabled={bloqueada} aria-label={`Repetir ${c.tomadorNome}`} /></td>
-                        <td>
-                          <strong>{c.tomadorNome}</strong>
-                          <span className="suave">{c.tomadorDocumento ? documento(c.tomadorDocumento) : ""}</span>
-                        </td>
-                        <td className="nowrap">{c.codigoTributacaoNacional ? codigoServico(c.codigoTributacaoNacional) : "—"}</td>
-                        <td>
-                          <span style={{ whiteSpace: "pre-line" }}>{c.descricao || "—"}</span>
-                          {c.jaRepetida && <span className="suave"> · já repetida em {curto(para)}</span>}
-                          {c.impedimento && <span className="suave" style={{ color: "var(--erro)", display: "block" }}>Não dá para repetir: {c.impedimento}</span>}
-                        </td>
-                        <td className="num"><b>{reais(c.valor)}</b></td>
-                        <td className="nowrap">{c.origem === "sistema" ? <span className="etiqueta">emitida aqui{c.numero ? ` nº ${c.numero}` : ""}</span> : <span className="etiqueta adn">ADN{c.numero ? ` nº ${c.numero}` : ""}</span>}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <EscolherNotas
+              mes={curto(para)}
+              linhas={candidatas.map((c) => ({
+                chave: c.chave,
+                tomadorNome: c.tomadorNome,
+                tomadorDocumento: c.tomadorDocumento ? documento(c.tomadorDocumento) : "",
+                servico: c.codigoTributacaoNacional ? codigoServico(c.codigoTributacaoNacional) : "",
+                descricao: c.descricao,
+                valor: Number(c.valor) || 0,
+                valorTexto: reais(c.valor),
+                origemSistema: c.origem === "sistema",
+                origemTexto: c.origem === "sistema" ? `emitida aqui${c.numero ? ` nº ${c.numero}` : ""}` : `ADN${c.numero ? ` nº ${c.numero}` : ""}`,
+                jaRepetida: c.jaRepetida,
+                impedimento: c.impedimento,
+                bloqueada: c.jaRepetida || Boolean(c.impedimento) || !pode,
+              }))}
+            />
             {pode && livres.length > 0 && <BarraLote nome="chave" total={livres.length} botao={{ um: `Criar 1 rascunho em ${curto(para)}`, varios: `Criar {n} rascunhos em ${curto(para)}` }} />}
             {livres.length === 0 && <p className="suave largo" style={{ margin: "8px 0 0" }}>Todas as notas de {curto(de)} já foram repetidas ou não podem ser repetidas.</p>}
           </Formulario>

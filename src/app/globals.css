@@ -548,3 +548,12 @@ button.janela-x { background: none; border: 0; cursor: pointer; }
 details.mais-usuario { margin: 10px 0 14px; }
 details.mais-usuario > summary { cursor: pointer; font-weight: 600; color: var(--primaria); }
 details.mais-usuario[open] > summary { margin-bottom: 6px; }
+
+/* Repetir mês anterior: pesquisa e ordem no passo 1 (pedido do José, 15/12/2026) */
+.busca-repetir { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.busca-repetir input[type="search"] { flex: 1; min-width: 240px; padding-left: 36px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235f6b7a' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M11 11l4 4'/%3E%3C/svg%3E") no-repeat 12px center; }
+th button.ordenar { all: unset; cursor: pointer; font: inherit; color: inherit; white-space: nowrap; }
+th button.ordenar:hover { text-decoration: underline; }
+th button.ordenar:focus-visible { outline: 2px solid var(--primaria, #2563eb); outline-offset: 2px; border-radius: 3px; }
+th button.ordenar .seta { color: var(--suave); font-size: 11px; }
+th button.ordenar .seta.ativa { color: inherit; }
