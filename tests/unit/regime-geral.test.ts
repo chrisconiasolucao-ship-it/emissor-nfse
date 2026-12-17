@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ehRegimeGeral, opSimpNacDoRegime, pisCofinsProprio, rotuloRegime } from "@/lib/empresa/regime";
 import { ErroCadastroDps, montarDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
-import { modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+import { correlacaoVigente, modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
 
 const XSD = resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd");
 function validarXsd(xml: string): { ok: boolean; saida: string } {
@@ -128,5 +128,23 @@ describe("IBS/CBS por regime", () => {
   });
   it("Regime Normal nunca leva campos do Simples (regApIBSCBSSN, cAtvSN)", () => {
     expect(resolverIbsCbs("completo", entrada)).toEqual({ cIndOp: "100301", cst: "000", cClassTrib: "000001", regApIBSCBSSN: null, cAtvSN: null });
+  });
+});
+
+describe("correlação oficial do IBS/CBS por competência", () => {
+  const v1 = { indOp: "100301", cClassTrib: "000001", inicioVigencia: "2026-12-07" };
+  const v2 = { indOp: "100301", cClassTrib: "200052", inicioVigencia: "2027-03-01" };
+  it("competência 12/2026 usa a tabela de 07/12 (antes ficava vazia e a nota parava pedindo cClassTrib)", () => {
+    expect(correlacaoVigente([v1], "2026-12-01")).toEqual([{ indOp: "100301", cClassTrib: "000001" }]);
+  });
+  it("competência anterior à primeira tabela usa a primeira", () => {
+    expect(correlacaoVigente([v1, v2], "2026-10-01")).toEqual([{ indOp: "100301", cClassTrib: "000001" }]);
+  });
+  it("vale a versão mais nova até o fim do mês", () => {
+    expect(correlacaoVigente([v1, v2], "2027-03-01")).toEqual([{ indOp: "100301", cClassTrib: "200052" }]);
+    expect(correlacaoVigente([v1, v2], "2027-02-01")).toEqual([{ indOp: "100301", cClassTrib: "000001" }]);
+  });
+  it("sem linhas, vazio", () => {
+    expect(correlacaoVigente([], "2026-12-01")).toEqual([]);
   });
 });

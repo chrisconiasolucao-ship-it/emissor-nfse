@@ -34,7 +34,7 @@ export function CamposIbsCbsServico({ codigo, nbs, valores }: { codigo: string; 
 
   return (
     <fieldset className="largo">
-      <legend>IBS e CBS (a partir de 2027)</legend>
+      <legend>IBS e CBS</legend>
       <p className="suave">
         {corr.length
           ? `A tabela oficial da Receita tem ${new Set(corr.map((c) => c.cClassTrib)).size} classificação(ões) para este código e NBS.`

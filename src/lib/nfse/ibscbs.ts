@@ -52,6 +52,25 @@ export function modoIbsCbsDaEmpresa(modoSimples: ModoIbsCbs | undefined, opSimpN
   return opSimpNac === 1 ? "grupo" : (modoSimples ?? "desligado");
 }
 
+/**
+ * Linhas da correlação oficial (código + NBS → cClassTrib/cIndOp) que valem para a competência.
+ * A data de início da tabela é a da versão publicada (a primeira é 07/12/2026), não o início da obrigação:
+ * vale a versão mais nova que começou até o fim do mês da competência; competência anterior à primeira
+ * versão usa a primeira (a obrigação do regime regular é de 10/2026, antes da tabela sair).
+ */
+export function correlacaoVigente(
+  linhas: { indOp: string; cClassTrib: string; inicioVigencia: string }[],
+  competencia: string,
+): { indOp: string; cClassTrib: string }[] {
+  if (!linhas.length) return [];
+  const [a, m] = competencia.slice(0, 7).split("-").map(Number) as [number, number];
+  const fimDoMes = `${competencia.slice(0, 7)}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`;
+  const datas = [...new Set(linhas.map((l) => l.inicioVigencia.slice(0, 10)))].sort();
+  const ate = datas.filter((d) => d <= fimDoMes);
+  const versao = ate.length ? ate[ate.length - 1]! : datas[0]!;
+  return linhas.filter((l) => l.inicioVigencia.slice(0, 10) === versao).map(({ indOp, cClassTrib }) => ({ indOp, cClassTrib }));
+}
+
 /** Decide os códigos de IBS/CBS da nota. null quando desligado. Lança ErroCadastroDps quando falta escolha no cadastro. */
 export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undefined): IbsCbsDps | null {
   if (modo === "desligado") return null;

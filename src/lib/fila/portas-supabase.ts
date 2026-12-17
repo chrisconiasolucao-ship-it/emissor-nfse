@@ -8,7 +8,7 @@ import { chaveMestra, decifrarArquivo, decifrarTexto, type Cifrado, type MetaCif
 import { abrirPfx, exigirValido } from "@/lib/crypto/pfx";
 import { logoDaEmpresa } from "@/lib/empresa/logo";
 import { itensDoCodigo } from "@/lib/catalogo";
-import { modoIbsCbsDaEmpresa, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+import { correlacaoVigente, modoIbsCbsDaEmpresa, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
 import { opSimpNacDoRegime } from "@/lib/empresa/regime";
 import { guardarValoresNfse } from "@/lib/nfse/adn-eventos";
 import { SefinClient, agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
@@ -64,12 +64,14 @@ export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 
   if (nota.codigo_nbs) {
     const { data: cr, error: e3 } = await db
       .from("correlacao_ibscbs")
-      .select("ind_op, cclasstrib")
+      .select("ind_op, cclasstrib, inicio_vigencia")
       .in("item", itensDoCodigo(String(nota.codigo_tributacao_nacional)))
-      .eq("nbs", String(nota.codigo_nbs))
-      .lte("inicio_vigencia", String(nota.competencia));
+      .eq("nbs", String(nota.codigo_nbs));
     if (e3) throw new Error(`não leu a correlação do IBS/CBS: ${e3.message}`);
-    correlacao = (cr ?? []).map((c) => ({ indOp: String(c.ind_op), cClassTrib: String(c.cclasstrib) }));
+    correlacao = correlacaoVigente(
+      (cr ?? []).map((c) => ({ indOp: String(c.ind_op), cClassTrib: String(c.cclasstrib), inicioVigencia: String(c.inicio_vigencia) })),
+      String(nota.competencia),
+    );
   }
   const codigos = [...new Set([...correlacao.map((c) => c.cClassTrib), ...(servico?.cClassTrib ? [servico.cClassTrib] : [])])];
   const cstDoCclasstrib: Record<string, string> = {};
