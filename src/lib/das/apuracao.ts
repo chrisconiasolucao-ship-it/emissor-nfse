@@ -65,21 +65,24 @@ export type Apuracao = ResultadoApuracao & {
  * como no PGDAS-D). issFixo: sociedade de profissionais (ISS em valor fixo pago ao município, fora do DAS).
  */
 export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: string | null, issFixo: boolean): { receitas: Receita[]; avisos: string[] } {
-  const grupos = new Map<string, { estab: string; anexo: AnexoAtividade; tipo: TipoIss; valor: Decimal }>();
+  const grupos = new Map<string, { estab: string; anexo: AnexoAtividade; tipo: TipoIss; semIss: boolean; valor: Decimal }>();
   const avisos: string[] = [];
   let semAtividade = 0;
   let outroMunicipio = 0;
   const estabs = new Set(notas.map((n) => n.estabelecimento ?? ""));
   for (const n of notas) {
-    let anexo = anexoDoCAtv(n.cativ_sn ?? n.cativEmpresa ?? cativEmpresa);
+    const codigo = n.cativ_sn ?? n.cativEmpresa ?? cativEmpresa;
+    let anexo = anexoDoCAtv(codigo);
+    // atividade 11 (locação de bens móveis e intangíveis): Anexo III sem a parcela do ISS (LC 123, art. 18, § 5º-B, VI e § 5º-I)
+    const semIss = codigo === "11";
     if (anexo === "fora") continue;
     if (anexo === null) { anexo = "III"; semAtividade++; }
     const outro = Boolean(n.municipioIncidencia && n.municipioEstabelecimento && n.municipioIncidencia !== n.municipioEstabelecimento);
     const tipo: TipoIss = n.iss_retido || issFixo ? "retido" : outro ? "outro_municipio" : "proprio";
     if (tipo === "outro_municipio") outroMunicipio++;
     const estab = n.estabelecimento ?? "";
-    const chave = `${estab}|${anexo}|${tipo}`;
-    const g = grupos.get(chave) ?? { estab, anexo, tipo, valor: new Decimal(0) };
+    const chave = `${estab}|${anexo}|${tipo}|${semIss ? 1 : 0}`;
+    const g = grupos.get(chave) ?? { estab, anexo, tipo, semIss, valor: new Decimal(0) };
     g.valor = g.valor.plus(lerValor(String(n.valor_servico)));
     grupos.set(chave, g);
   }
@@ -87,12 +90,13 @@ export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: stri
   if (outroMunicipio > 0) avisos.push(`${outroMunicipio} ${outroMunicipio === 1 ? "nota com" : "notas com"} ISS devido a outro município: confira o município de incidência antes de declarar.`);
   const doc = (c: string) => (c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c);
   const receitas = [...grupos.values()]
-    .sort((a, b) => `${a.estab}|${a.anexo}|${a.tipo}`.localeCompare(`${b.estab}|${b.anexo}|${b.tipo}`))
-    .map((g) => ({
+    .sort((a, b) => `${a.estab}|${a.anexo}|${a.tipo}|${a.semIss}`.localeCompare(`${b.estab}|${b.anexo}|${b.tipo}|${b.semIss}`))
+    .map((g): Receita => ({
       anexo: g.anexo,
       issRetido: g.tipo === "retido",
+      ...(g.semIss ? { semTributos: ["ISS"] as const } : {}),
       valor: g.valor.toFixed(2),
-      descricao: `${estabs.size > 1 && g.estab ? `${doc(g.estab)} · ` : ""}Anexo ${g.anexo === "V_fator_r" ? "III ou V (fator R)" : g.anexo} · ${issFixo && g.tipo === "retido" ? "ISS fixo" : ROTULO_ISS[g.tipo]}`,
+      descricao: `${estabs.size > 1 && g.estab ? `${doc(g.estab)} · ` : ""}Anexo ${g.anexo === "V_fator_r" ? "III ou V (fator R)" : g.anexo} · ${g.semIss ? "sem ISS (locação e intangíveis)" : issFixo && g.tipo === "retido" ? "ISS fixo" : ROTULO_ISS[g.tipo]}`,
     }));
   return { receitas, avisos };
 }

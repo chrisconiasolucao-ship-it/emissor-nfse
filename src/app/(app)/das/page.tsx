@@ -12,8 +12,11 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { carregarApuracao } from "./dados";
 import { importarExtratos, preencherComNotas, salvarHistorico, salvarInicioAtividade, usarAliquota } from "./actions";
+import { DeclararNaReceita } from "./declarar-receita";
 
 export const dynamic = "force-dynamic";
+// conferir, transmitir e gerar DAS esperam a resposta da Receita
+export const maxDuration = 60;
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const nomeMes = (c: string) => `${MESES[Number(c.slice(5, 7)) - 1]}/${c.slice(0, 4)}`;
@@ -92,6 +95,7 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
         )}
       </section>
 
+      <DeclararNaReceita perfil={perfil} empresa={{ id: empresa.id, cnpj: empresa.cnpj }} competencia={competencia} edita={edita} />
 
       <section className="cartao">
         <div className="cartao-cab">

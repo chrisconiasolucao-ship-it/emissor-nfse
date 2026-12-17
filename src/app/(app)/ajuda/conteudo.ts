@@ -241,6 +241,33 @@ const NOVAS: Secao[] = [
 <p>O <strong>TEU DAS</strong> não vale para essas empresas: elas não pagam DAS.</p>
 <p><strong>A Receita recusou?</strong> Leia o motivo na tela da nota. Os mais comuns são a classificação do IBS/CBS do serviço e o endereço do tomador (CEP e município precisam bater com o cadastro dele na Receita). Corrija e clique em <strong>Corrigir e reenviar</strong>.</p>`,
   },
+  {
+    id: "das-receita",
+    titulo: "20. TEU DAS: declarar e gerar o DAS pela Receita",
+    html: `<p>A partir do período de apuração de <strong>janeiro de 2027</strong>, o TEU DAS fala direto com o PGDAS-D pela API gratuita da Receita: confere o cálculo, transmite a declaração e gera o DAS em PDF, sem abrir o portal. A Receita liga essa API em <strong>1º de fevereiro de 2027</strong>. Até dezembro de 2026, a declaração continua no portal.</p>
+<h4>Uma vez só: a credencial do escritório</h4>
+<ol>
+<li>Entre em <strong>consumo.tributos.gov.br</strong> com o gov.br do <strong>CNPJ do escritório</strong>.</li>
+<li>Abra <strong>Gerar Credencial de Acesso para API</strong> › <strong>Nova Credencial</strong> › <strong>Gerar Token</strong>. Dê um nome, escolha a validade (até 5 anos) e aceite os termos.</li>
+<li>Copie o <strong>Client ID</strong> e o <strong>Client Secret</strong>.</li>
+<li>No Teu Emissor, abra uma empresa, clique em <strong>Apuração do mês</strong> (menu do TEU DAS) e, no quadro <strong>Declarar na Receita</strong>, em <strong>Cadastrar a credencial</strong>: preencha o CNPJ do escritório, o Client ID, o Client Secret e a validade, e clique em <strong>Guardar credencial</strong>. O sistema já testa com a Receita e mostra se ela aceitou. Só o administrador do escritório faz isso, e vale para todas as empresas.</li>
+</ol>
+<h4>Uma vez por empresa: a procuração</h4>
+<p>Cada empresa precisa dar <strong>procuração eletrônica</strong> ao escritório no e-CAC (Portal de Serviços da Receita › Procurações), incluindo os serviços do Simples Nacional. Sem ela, a Receita recusa o pedido e o TEU DAS mostra o motivo.</p>
+<h4>Todo mês: conferir, transmitir e gerar o DAS</h4>
+<ol>
+<li>Abra a empresa, clique em <strong>Apuração do mês</strong>, escolha a <strong>Competência</strong> e clique em <strong>Ver mês</strong>.</li>
+<li>No quadro <strong>Declarar na Receita</strong>, confira a tabela <strong>Atividades que vão na declaração</strong>: cada nota entra na atividade do PGDAS-D 2027 do serviço (a mesma Atividade do Simples do cadastro), separada por estabelecimento, por município (quando o ISS é de outro município) e por ISS retido. Se aparecer um aviso vermelho (nota sem atividade, fator R sem folha do mês), corrija antes.</li>
+<li>Clique em <strong>Conferir com a Receita</strong>. Nada é entregue: a Receita só calcula e devolve os valores. Marque <strong>1º mês da empresa no Simples</strong> só se for o primeiro mês dela como optante.</li>
+<li>Veja a <strong>Comparação TEU DAS × Receita</strong>, tributo a tributo. Se bateu, aparece <strong>Bateu tributo a tributo</strong>. Se não bateu, confira atividades, RBT12 e folha; se a Receita estiver certa, marque <strong>Conferi a diferença</strong>.</li>
+<li>Marque <strong>Confirmo a transmissão</strong> e clique em <strong>Transmitir declaração</strong>. Atenção: a transmissão vai para a Receita e <strong>não tem volta</strong>; depois, só com retificadora. Se as notas mudarem depois da conferência, o sistema pede para conferir de novo.</li>
+<li>Baixe o <strong>Recibo</strong> e a <strong>Declaração</strong> em PDF. Se a declaração saiu fora do prazo, vêm também a notificação e o DARF da multa (MAED).</li>
+<li>Clique em <strong>Gerar DAS</strong> (para DAS em atraso, informe a data em que vai pagar) e depois em <strong>Baixar DAS</strong>.</li>
+</ol>
+<p><strong>Retificar</strong>: depois de transmitida, uma nova conferência já sai como <strong>Retificadora</strong>. Corrija as notas, confira de novo e transmita.</p>
+<p><strong>Declaração feita no portal</strong>: em <strong>Consultar uma declaração já feita</strong>, digite o número da declaração (17 dígitos) e clique em <strong>Consultar</strong> para guardar o recibo e a declaração em PDF.</p>
+<p>Tudo o que foi feito com a Receita no mês fica em <strong>Histórico com a Receita neste mês</strong>, com a hora, o resultado e os PDFs.</p>`,
+  },
 ];
 
 /** Ordem do manual: passos 1 a 9, passos 10 em diante e, no fim, as Dúvidas comuns. */
