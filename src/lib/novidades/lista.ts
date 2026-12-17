@@ -94,7 +94,7 @@ export const NOVIDADES: Novidade[] = [
     data: "2026-12-18",
     titulo: "Notas de aluguel",
     icone: "🏠",
-    texto: "Empresa que aluga imóveis já emite a **nota de aluguel**: marque **Aluga imóveis** no cadastro da empresa, cadastre os **Imóveis** (com o inquilino) e emita. A nota sai sem ISS, com o código 99.03 e o IBS/CBS com redução de 70%; IPTU, condomínio e o redutor social saem da base.",
+    texto: "Empresa que aluga imóveis já emite a **nota de aluguel**: marque **Atividade de locação** no cadastro da empresa, cadastre os **Imóveis** (com o inquilino) e emita. A nota sai sem ISS, com o código 99.03 e o IBS/CBS com redução de 70%; IPTU, condomínio e o redutor social saem da base.",
     link: (p) => (temModulo(p, "emissor") ? (eEscritorio(p) ? "/empresas" : "/imoveis") : null),
   },
 ];

@@ -1,5 +1,5 @@
 -- 0041 — notas de aluguel (locação, cessão onerosa e arrendamento de bens imóveis), pedido do José em 17/12/2026.
--- Na empresa marca "Aluga imóveis"; aí aparece o cadastro de Imóveis (com o inquilino ligado, se quiser) e, na
+-- Na empresa marca "Atividade de locação"; aí aparece o cadastro de Imóveis (com o inquilino ligado, se quiser) e, na
 -- Nova nota, a escolha do imóvel. A nota de aluguel sai com o código 99.03.xx, sem ISS (tribISSQN 4) e com o grupo
 -- IBSCBS/imovel do leiaute 1.02 (NT 009, Anexo VI v1.04.02). Os valores do aluguel ficam guardados na nota
 -- (nota.locacao), como foram na emissão.

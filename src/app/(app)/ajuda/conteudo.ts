@@ -276,7 +276,7 @@ const NOVAS: Secao[] = [
 <h4>1. Marcar a empresa</h4>
 <ol>
 <li>Abra a empresa e clique em <strong>Cadastro da empresa</strong>.</li>
-<li>Marque <strong>Aluga imóveis (notas de aluguel)</strong> e clique em <strong>Salvar</strong>. O item <strong>Imóveis</strong> aparece no menu.</li>
+<li>Marque <strong>Atividade de locação (notas de aluguel)</strong> e clique em <strong>Salvar</strong>. O item <strong>Imóveis</strong> aparece no menu.</li>
 </ol>
 <h4>2. Cadastrar os imóveis</h4>
 <ol>

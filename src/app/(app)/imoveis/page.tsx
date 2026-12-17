@@ -52,7 +52,7 @@ export default async function Imoveis({ searchParams }: { searchParams: Promise<
         <div className="acoes"><Link className="botao" href="/imoveis?novo=1" scroll={false}>+ Novo imóvel</Link></div>
       </div>
       {!emp?.locacao_imoveis && (
-        <p className="msg alerta">Esta empresa ainda não está marcada como &quot;Aluga imóveis&quot;. Marque no <Link href={`/empresas/${empresa.id}`}>cadastro da empresa</Link> para o item Imóveis ficar no menu.</p>
+        <p className="msg alerta">Esta empresa ainda não está marcada como &quot;Atividade de locação&quot;. Marque no <Link href={`/empresas/${empresa.id}`}>cadastro da empresa</Link> para o item Imóveis ficar no menu.</p>
       )}
       <section className="cartao lista-cadastro">
         <div className="busca-linha">
