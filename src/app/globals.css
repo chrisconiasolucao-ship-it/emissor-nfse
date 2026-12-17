@@ -557,3 +557,28 @@ th button.ordenar:hover { text-decoration: underline; }
 th button.ordenar:focus-visible { outline: 2px solid var(--primaria, #2563eb); outline-offset: 2px; border-radius: 3px; }
 th button.ordenar .seta { color: var(--suave); font-size: 11px; }
 th button.ordenar .seta.ativa { color: inherit; }
+
+/* TEU DAS: resumo do mês, alíquotas e quadros recolhíveis (17/12/2026) */
+.das-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.das-resumo > div { background: var(--cartao); border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.das-resumo span:first-child { font-size: 12.5px; color: var(--suave); font-weight: 500; }
+.das-resumo strong { font-size: 20px; }
+.das-resumo small { font-size: 12px; color: var(--suave); }
+.das-resumo .destaque { border-color: var(--primaria); background: var(--primaria-clara); }
+.das-resumo .destaque strong { font-size: 24px; color: var(--primaria-escura); }
+.das-resumo .selo { align-self: flex-start; }
+.das-aliquotas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; }
+.das-aliquotas > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px; border: 1px solid var(--borda); border-radius: var(--raio-p); }
+.das-aliquotas > div span { font-size: 12.5px; color: var(--suave); }
+.das-aliquotas > div strong { font-size: 20px; }
+details.recolhido > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+details.recolhido > summary::-webkit-details-marker { display: none; }
+details.recolhido > summary::before { content: "▸"; color: var(--suave); }
+details.recolhido[open] > summary::before { content: "▾"; }
+details.recolhido > summary h2 { margin: 0; }
+.das-passos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+.das-passos > div { border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.das-passos > div.feito { border-color: #b5dfc7; background: var(--ok-claro); }
+.das-passos > div.agora { border-color: var(--primaria); }
+.das-passos h3 { margin: 0; font-size: 14px; }
+.das-passos p { margin: 0; font-size: 13px; color: var(--suave); }

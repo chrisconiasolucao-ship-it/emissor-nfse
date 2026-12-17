@@ -65,7 +65,7 @@ export type Apuracao = ResultadoApuracao & {
  * como no PGDAS-D). issFixo: sociedade de profissionais (ISS em valor fixo pago ao município, fora do DAS).
  */
 export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: string | null, issFixo: boolean): { receitas: Receita[]; avisos: string[] } {
-  const grupos = new Map<string, { estab: string; anexo: AnexoAtividade; tipo: TipoIss; semIss: boolean; valor: Decimal }>();
+  const grupos = new Map<string, { estab: string; anexo: AnexoAtividade; tipo: TipoIss; semIss: boolean; atividade: string | null; valor: Decimal }>();
   const avisos: string[] = [];
   let semAtividade = 0;
   let outroMunicipio = 0;
@@ -81,8 +81,10 @@ export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: stri
     const tipo: TipoIss = n.iss_retido || issFixo ? "retido" : outro ? "outro_municipio" : "proprio";
     if (tipo === "outro_municipio") outroMunicipio++;
     const estab = n.estabelecimento ?? "";
-    const chave = `${estab}|${anexo}|${tipo}|${semIss ? 1 : 0}`;
-    const g = grupos.get(chave) ?? { estab, anexo, tipo, semIss, valor: new Decimal(0) };
+    // uma parcela por atividade (como no PGDAS-D), estabelecimento e tipo de ISS
+    const atividade = codigo && /^\d{2}$/.test(codigo) ? codigo : null;
+    const chave = `${estab}|${anexo}|${atividade ?? ""}|${tipo}|${semIss ? 1 : 0}`;
+    const g = grupos.get(chave) ?? { estab, anexo, tipo, semIss, atividade, valor: new Decimal(0) };
     g.valor = g.valor.plus(lerValor(String(n.valor_servico)));
     grupos.set(chave, g);
   }
@@ -90,9 +92,10 @@ export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: stri
   if (outroMunicipio > 0) avisos.push(`${outroMunicipio} ${outroMunicipio === 1 ? "nota com" : "notas com"} ISS devido a outro município: confira o município de incidência antes de declarar.`);
   const doc = (c: string) => (c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c);
   const receitas = [...grupos.values()]
-    .sort((a, b) => `${a.estab}|${a.anexo}|${a.tipo}|${a.semIss}`.localeCompare(`${b.estab}|${b.anexo}|${b.tipo}|${b.semIss}`))
+    .sort((a, b) => `${a.estab}|${a.anexo}|${a.atividade}|${a.tipo}|${a.semIss}`.localeCompare(`${b.estab}|${b.anexo}|${b.atividade}|${b.tipo}|${b.semIss}`))
     .map((g): Receita => ({
       anexo: g.anexo,
+      atividade: g.atividade,
       issRetido: g.tipo === "retido",
       ...(g.semIss ? { semTributos: ["ISS"] as const } : {}),
       valor: g.valor.toFixed(2),
