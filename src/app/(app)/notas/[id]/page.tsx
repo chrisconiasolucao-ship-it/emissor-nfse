@@ -1,4 +1,4 @@
-import { ROTULO_PARCELA, type DadosLocacao } from "@/lib/locacao/locacao";
+import { CCLASSTRIB_LOCACAO, CINDOP_LOCACAO, CST_LOCACAO, ROTULO_PARCELA, type DadosLocacao } from "@/lib/locacao/locacao";
 import Link from "next/link";
 import { reais } from "@/lib/money";
 import { ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
@@ -106,6 +106,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
       {loc && (
         <section className="cartao"><div className="cartao-cab"><h3>Aluguel</h3><span className="suave">IBS/CBS com redução de 70%; a Receita calcula os valores.</span></div>
           <dl>
+            <dt>IBS/CBS</dt><dd>CST {CST_LOCACAO} · cClassTrib {CCLASSTRIB_LOCACAO} (locação de imóvel, redução de 70%) · indicador da operação {CINDOP_LOCACAO}</dd>
             <dt>Imóvel</dt><dd>{loc.apelido ?? "—"} · {loc.residencial ? "residencial" : "não residencial"}{loc.cib ? ` · CIB ${loc.cib}` : ""}</dd>
             <dt>Valor total cobrado</dt><dd>{reais(loc.valorTotal)} · copropriedade {String(loc.copropriedade).replace(".", ",")}%{loc.vencimento ? ` · vencimento ${loc.vencimento.split("-").reverse().join("/")}` : ""}</dd>
             {loc.parcelas.length > 0 && <><dt>Fora da base do IBS/CBS</dt><dd>{loc.parcelas.map((x) => `${ROTULO_PARCELA[x.tipo]} ${reais(x.valor)}`).join(" · ")}</dd></>}

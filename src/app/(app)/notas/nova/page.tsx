@@ -20,7 +20,7 @@ import { codigoServico, documento } from "@/lib/formato";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { calcularNota, EXEMPLO_RETENCAO, lerPercentual, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { salvarNota } from "../actions";
-import { descricaoPadrao, nbsDoImovel, parcelasDoForm, previaLocacao, ROTULO_CODIGO_LOCACAO, valorDaParcela, type CodigoLocacao, type DadosLocacao } from "@/lib/locacao/locacao";
+import { CCLASSTRIB_LOCACAO, CINDOP_LOCACAO, CST_LOCACAO, descricaoPadrao, nbsDoImovel, parcelasDoForm, previaLocacao, ROTULO_CODIGO_LOCACAO, valorDaParcela, type CodigoLocacao, type DadosLocacao } from "@/lib/locacao/locacao";
 import { pisCofinsProprio } from "@/lib/empresa/regime";
 import { salvarTomador } from "../../cadastros/actions";
 
@@ -391,7 +391,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
               <input type="hidden" name="imovel_id" value={imovelId} />
               <input type="hidden" name="codigo_tributacao_nacional" value={v.codigo_tributacao_nacional} />
               <input type="hidden" name="codigo_nbs" value={v.codigo_nbs} />
-              <p className="largo" style={{ margin: 0 }}><strong>Nota de aluguel</strong> · código {codigoServico(v.codigo_tributacao_nacional ?? "")} · NBS {v.codigo_nbs === "110021000" ? "1.1002.10.00 (residencial)" : "1.1002.20.00 (não residencial)"} · sem ISS · IBS/CBS com redução de 70%
+              <p className="largo" style={{ margin: 0 }}><strong>Nota de aluguel</strong> · código {codigoServico(v.codigo_tributacao_nacional ?? "")} · NBS {v.codigo_nbs === "110021000" ? "1.1002.10.00 (residencial)" : "1.1002.20.00 (não residencial)"} · sem ISS · IBS/CBS: CST {CST_LOCACAO}, cClassTrib {CCLASSTRIB_LOCACAO} (redução de 70%), indicador da operação {CINDOP_LOCACAO}
                 {!travado && <> · <Link href={`/notas/nova?empresa=${emp?.id ?? ""}&imovel=nenhum${p.tomador ? `&tomador=${p.tomador}` : ""}`}>não é aluguel</Link></>}</p>
             </>
           ) : (
