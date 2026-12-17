@@ -1,3 +1,4 @@
+import { ROTULO_PARCELA, type DadosLocacao } from "@/lib/locacao/locacao";
 import Link from "next/link";
 import { reais } from "@/lib/money";
 import { ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
@@ -32,6 +33,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
   const empresa = n.empresa as unknown as { razao_social: string; cnpj: string };
   const tomador = n.tomador as unknown as { nome: string; documento: string } | null;
   const pode = podeCancelarOuSubstituir(perfil, n.empresa_id);
+  const loc = (n.locacao ?? null) as DadosLocacao | null;
   const docRotulo = (t: string) => (t === "danfse" ? "Baixar DANFSe" : t === "xml_autorizado" ? "XML autorizado" : t === "xml_evento" ? "XML do evento" : t);
   const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : null);
   const naFila = n.situacao === "na_fila" || n.situacao === "enviando";
@@ -85,7 +87,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
         <section className="cartao"><div className="cartao-cab"><h3>Valores</h3></div>
           <dl>
             <dt>Valor do serviço</dt><dd className="num" style={{ textAlign: "left" }}><b>{reais(n.valor_servico)}</b></dd>
-            <dt>ISS</dt><dd>{n.iss_retido ? `retido pelo tomador (${n.aliquota_iss}%)` : "não retido (recolhido no DAS)"}</dd>
+            <dt>ISS</dt><dd>{loc ? "não incide (aluguel)" : n.iss_retido ? `retido pelo tomador (${n.aliquota_iss}%)` : "não retido (recolhido no DAS)"}</dd>
             {TRIBUTOS_RETIDOS.some((t) => Number(n[`valor_ret_${t}`] ?? 0) > 0) && (
               <>
                 <dt>Retenções federais</dt>
@@ -100,6 +102,16 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
           </dl>
         </section>
       </div>
+
+      {loc && (
+        <section className="cartao"><div className="cartao-cab"><h3>Aluguel</h3><span className="suave">IBS/CBS com redução de 70%; a Receita calcula os valores.</span></div>
+          <dl>
+            <dt>Imóvel</dt><dd>{loc.apelido ?? "—"} · {loc.residencial ? "residencial" : "não residencial"}{loc.cib ? ` · CIB ${loc.cib}` : ""}</dd>
+            <dt>Valor total cobrado</dt><dd>{reais(loc.valorTotal)} · copropriedade {String(loc.copropriedade).replace(".", ",")}%{loc.vencimento ? ` · vencimento ${loc.vencimento.split("-").reverse().join("/")}` : ""}</dd>
+            {loc.parcelas.length > 0 && <><dt>Fora da base do IBS/CBS</dt><dd>{loc.parcelas.map((x) => `${ROTULO_PARCELA[x.tipo]} ${reais(x.valor)}`).join(" · ")}</dd></>}
+          </dl>
+        </section>
+      )}
 
       {(n.chave_acesso || n.id_dps) && (
         <section className="cartao"><div className="cartao-cab"><h3>Identificação na Receita</h3></div>

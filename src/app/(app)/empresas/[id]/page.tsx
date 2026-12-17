@@ -132,6 +132,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
             <label>Alíquota do Simples (%)<input name="aliquota_simples" inputMode="decimal" placeholder="ex.: 6,00" defaultValue={e.aliquota_simples ?? ""} /><span className="suave">ME/EPP: vai na nota como percentual aproximado de tributos.</span></label>
             <CamposTributosAproximados fed={e.p_trib_fed} est={e.p_trib_est} mun={e.p_trib_mun} />
             <label>Regime do ISS<select name="regime_iss" defaultValue={e.regime_iss ?? "normal"}><option value="normal">Normal (ISS pela alíquota, no DAS ou retido)</option><option value="sociedade_profissionais">ISS fixo · sociedade de profissionais</option></select><span className="suave">ISS fixo: a nota sai sem alíquota e sem ISS retido.</span></label>
+            <label>Aluga imóveis (notas de aluguel)<input name="locacao_imoveis" type="checkbox" defaultChecked={Boolean(e.locacao_imoveis)} /><span className="suave">Mostra Imóveis no menu e a nota de aluguel (sem ISS, IBS/CBS com redução de 70%).</span></label>
             <CamposIbsCbsEmpresa regime={e.regime_ibscbs_sn} cativSn={e.cativ_sn} />
           </Formulario>
         ) : (

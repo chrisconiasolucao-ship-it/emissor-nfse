@@ -13,9 +13,9 @@ describe("tabelas de referência (cTribNac, NBS, correlação)", () => {
     const nbs = new Set(catalogo.nbs.map(([c]) => c));
     expect(catalogo.correlacao.filter(([, n]) => !nbs.has(n))).toEqual([]);
   });
-  it("todo item da correlação casa com algum cTribNac, exceto 990201/990301/990401 (ausentes da tabela de serviços recebida)", () => {
+  it("todo item da correlação casa com algum cTribNac, exceto 990201/990401 (ausentes da tabela de serviços recebida; 99.03 entrou com o aluguel)", () => {
     const itens = new Set(catalogo.servicos.flatMap(([c]) => itensDoCodigo(c)));
-    expect([...new Set(catalogo.correlacao.filter(([i]) => !itens.has(i)).map(([i]) => i))].sort()).toEqual(["990201", "990301", "990401"]);
+    expect([...new Set(catalogo.correlacao.filter(([i]) => !itens.has(i)).map(([i]) => i))].sort()).toEqual(["990201", "990401"]);
   });
   it("contabilidade (171901) tem NBS correlacionada", () => {
     const itens = itensDoCodigo("171901");

@@ -1,4 +1,5 @@
 import "server-only";
+import { CCLASSTRIB_LOCACAO, CINDOP_LOCACAO, type DadosLocacao } from "@/lib/locacao/locacao";
 import { aliquotaDaNota } from "@/lib/das/aliquota-nota";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -183,7 +184,10 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
       }
       const opSimpNac = opSimpNacDoRegime(s(e.regime));
       // Regime Normal: IBS/CBS sempre; Simples/MEI: conforme a chave NFSE_IBSCBS_SIMPLES
-      const ibscbs = modoIbsCbsDaEmpresa(c.NFSE_IBSCBS_SIMPLES, opSimpNac) === "desligado" ? null : await entradaIbsCbs(db, nota as Linha, opSimpNac);
+      const locacao = nota.locacao ? (nota.locacao as DadosLocacao) : null;
+      let ibscbs = modoIbsCbsDaEmpresa(c.NFSE_IBSCBS_SIMPLES, opSimpNac) === "desligado" && !locacao ? null : await entradaIbsCbs(db, nota as Linha, opSimpNac);
+      // aluguel: redução de 70% (cClassTrib 200027) e operação com imóvel (020101), sem o regime antigo de 3,65%
+      if (ibscbs && locacao) ibscbs = { ...ibscbs, servico: { ...(ibscbs.servico ?? {}), cClassTrib: CCLASSTRIB_LOCACAO, cIndOp: CINDOP_LOCACAO } };
       const { data: mun } = await db.from("municipio_situacao").select("*").eq("cod_ibge", e.cod_municipio).maybeSingle();
       const aliquotaDoMes = await aliquotaGuardadaDoMes(db, nota as Linha);
       return {
@@ -221,6 +225,7 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
             codigoNbs: s(nota.codigo_nbs),
             descricao: String(nota.descricao),
           },
+          locacao,
           valores: {
             valorServico: String(nota.valor_servico),
             issRetido: Boolean(nota.iss_retido),

@@ -20,6 +20,8 @@ import { codigoServico, documento } from "@/lib/formato";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { calcularNota, EXEMPLO_RETENCAO, lerPercentual, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { salvarNota } from "../actions";
+import { descricaoPadrao, nbsDoImovel, parcelasDoForm, previaLocacao, ROTULO_CODIGO_LOCACAO, valorDaParcela, type CodigoLocacao, type DadosLocacao } from "@/lib/locacao/locacao";
+import { pisCofinsProprio } from "@/lib/empresa/regime";
 import { salvarTomador } from "../../cadastros/actions";
 
 /** pct_ret_* do banco → campos ret_* do formulário ("11,00") */
@@ -42,8 +44,52 @@ function liquidoResumo(v: Valores, retido: boolean): string | null {
 
 type Valores = Partial<Record<string, string>>;
 
+const virgula = (x: unknown) => (x == null ? "" : String(x).replace(".", ","));
+const pctTela = (x: string) => `${Number(x).toLocaleString("pt-BR", { maximumFractionDigits: 3 })}%`;
+
+/** Dia do vencimento dentro do mês da competência (dia 31 em mês de 30 dias vira o último dia). */
+function vencimentoNaCompetencia(competencia: string, dia: number): string {
+  const [ano, mes] = competencia.split("-").map(Number) as [number, number];
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  return `${competencia}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
+}
+
+/** nota.locacao → campos loc_* da tela. */
+function camposLocacao(l: DadosLocacao): Valores {
+  return {
+    loc_copropriedade: virgula(l.copropriedade),
+    loc_vencimento: l.vencimento ?? "",
+    loc_desconto: virgula(l.descontoIncondicionado),
+    loc_iptu: virgula(valorDaParcela(l.parcelas, "01")),
+    loc_emolumentos: virgula(valorDaParcela(l.parcelas, "02")),
+    loc_condominio: virgula(valorDaParcela(l.parcelas, "03")),
+    loc_redutor_social: virgula(valorDaParcela(l.parcelas, "04")),
+    loc_outras_valor: virgula(valorDaParcela(l.parcelas, "99")),
+    loc_outras_descricao: l.parcelas.find((x) => x.tipo === "99")?.descricao ?? "",
+  };
+}
+
+/** Prévia da base e do IBS/CBS com os valores que abriram a tela (estimativa; a Sefin calcula). */
+function previaDaTela(v: Valores, regime: string | null) {
+  try {
+    if (!v.valor) return null;
+    const competencia = `${v.competencia ?? competenciaAtual().slice(0, 7)}-01`;
+    const l: DadosLocacao = {
+      residencial: v.codigo_nbs === "110021000",
+      codMunicipio: v.cod_municipio_prestacao ?? "",
+      copropriedade: (v.loc_copropriedade || "100").replace(",", "."),
+      valorTotal: v.valor,
+      descontoIncondicionado: v.loc_desconto || null,
+      parcelas: parcelasDoForm({ iptu: v.loc_iptu || null, emolumentos: v.loc_emolumentos || null, condominio: v.loc_condominio || null, redutorSocial: v.loc_redutor_social || null, outrasValor: v.loc_outras_valor || null }),
+    };
+    return previaLocacao(l, competencia, pisCofinsProprio(regime, competencia));
+  } catch {
+    return null;
+  }
+}
+
 /** Nota avulsa, a partir de nota anterior (?modelo=<nota>), de XML importado (?documento=<doc>) ou substituição (?substitui=<nota>). */
-export default async function NovaNota({ searchParams }: { searchParams: Promise<{ empresa?: string; modelo?: string; documento?: string; substitui?: string; editar?: string; tomador?: string; servico?: string; tdoc?: string; tnome?: string; scod?: string; sdesc?: string }> }) {
+export default async function NovaNota({ searchParams }: { searchParams: Promise<{ empresa?: string; imovel?: string; modelo?: string; documento?: string; substitui?: string; editar?: string; tomador?: string; servico?: string; tdoc?: string; tnome?: string; scod?: string; sdesc?: string }> }) {
   const perfil = await perfilAtual();
   const busca = await searchParams;
   // a empresa aberta no menu já é o passo 1
@@ -57,6 +103,8 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
   let origem: "avulsa" | "modelo" = "avulsa";
   let titulo = "Nova nota";
 
+  // nota de aluguel (0041): o imóvel faz as vezes do serviço; com o inquilino de costume, também do tomador
+  let imovelId: string | undefined;
   const deNota = p.editar ?? p.modelo ?? p.substitui;
   if (deNota) {
     const { data: n } = await db.from("nota").select("*, tomador:tomador(*)").eq("id", deNota).maybeSingle();
@@ -84,6 +132,11 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
         ...retencoesTela(n),
       };
       retido = Boolean(n.iss_retido);
+      if (n.locacao && n.imovel_id) {
+        const l = n.locacao as DadosLocacao;
+        imovelId = String(n.imovel_id);
+        v = { ...v, ...camposLocacao(l), valor: l.valorTotal };
+      }
       if (p.editar) {
         v.id = n.id;
         v.competencia = n.competencia?.slice(0, 7) ?? v.competencia;
@@ -132,6 +185,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
   let tomadorEsc: Escolhido = null;
   let servicoEsc: Escolhido = null;
   let servicoId: string | undefined;
+
   // tomador novo: abre a janela de cadastro; ao gravar, volta para cá com ?tomador=<id>
   let novoTomador: { tipo_documento: string; documento: string; nome: string } | null = null;
   const semTomador = new URLSearchParams();
@@ -184,6 +238,61 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
       servicoEsc = { titulo: sv.nome || String(sv.descricao).slice(0, 80), codigo: codigoServico(cod), detalhe: sv.valor_padrao != null ? `valor padrão ${reais(sv.valor_padrao)}` : "sem valor padrão, informe o valor", origem: sv.origem ?? undefined };
     }
   }
+  // empresa que aluga imóveis: escolher o imóvel (?imovel=) ou, com o tomador escolhido, o imóvel de costume dele
+  const empAluga = p.empresa ? Boolean((await db.from("empresa").select("locacao_imoveis").eq("id", p.empresa).maybeSingle()).data?.locacao_imoveis) : false;
+  const imoveisAtivos = empAluga && p.empresa && !deNota
+    ? (((await db.from("imovel").select("id, apelido, tomador_id, residencial").eq("empresa_id", p.empresa).eq("ativo", true).order("apelido")).data ?? []) as { id: string; apelido: string; tomador_id: string | null; residencial: boolean }[])
+    : [];
+  const doTomador = p.tomador && !p.imovel && !p.servico ? imoveisAtivos.filter((i) => i.tomador_id === p.tomador) : [];
+  // ?imovel=nenhum: nota comum, mesmo com o tomador inquilino de um imóvel
+  const imovelPedido = p.imovel === "nenhum" ? undefined : (p.imovel ?? (doTomador.length === 1 ? doTomador[0]!.id : undefined));
+  if (imovelPedido && p.empresa && !deNota) {
+    const { data: im } = await db.from("imovel").select("*").eq("empresa_id", p.empresa).eq("id", imovelPedido).maybeSingle();
+    if (im) {
+      imovelId = String(im.id);
+      const cod = String(im.codigo_tributacao_nacional);
+      v = {
+        ...v,
+        empresa_id: p.empresa,
+        codigo_tributacao_nacional: cod,
+        codigo_nbs: nbsDoImovel(Boolean(im.residencial)),
+        descricao: descricaoPadrao(cod, String(im.apelido), v.competencia ?? competenciaAtual().slice(0, 7)),
+        cod_municipio_prestacao: String(im.cod_municipio),
+        valor: im.valor_aluguel == null ? "" : String(im.valor_aluguel),
+        loc_copropriedade: String(im.copropriedade ?? "100").replace(".", ","),
+        loc_vencimento: im.dia_vencimento ? vencimentoNaCompetencia(v.competencia ?? competenciaAtual().slice(0, 7), Number(im.dia_vencimento)) : "",
+        loc_iptu: virgula(im.iptu),
+        loc_condominio: virgula(im.condominio),
+        loc_emolumentos: virgula(im.emolumentos),
+        loc_redutor_social: im.residencial ? virgula(im.redutor_social) : "",
+        loc_outras_valor: virgula(im.outras_valor),
+        loc_outras_descricao: im.outras_descricao ?? "",
+      };
+      retido = false;
+      servicoEsc = { titulo: `Aluguel: ${String(im.apelido)}`, codigo: codigoServico(cod), detalhe: `${ROTULO_CODIGO_LOCACAO[cod as CodigoLocacao] ?? "Locação"} · ${im.residencial ? "residencial" : "não residencial"}` };
+      // inquilino de costume, se o tomador ainda não foi escolhido
+      if (!p.tomador && im.tomador_id) {
+        const { data: t } = await db.from("tomador").select("*").eq("empresa_id", p.empresa).eq("id", im.tomador_id).maybeSingle();
+        if (t) {
+          v = {
+            ...v,
+            tomador_tipo: t.tipo_documento === "CNPJ" ? "CNPJ" : "CPF",
+            tomador_documento: t.documento ?? "",
+            tomador_nome: t.nome ?? "",
+            tomador_email: t.email ?? "",
+            tomador_cep: t.cep ?? "",
+            tomador_cod_municipio: t.cod_municipio ?? "",
+            tomador_logradouro: t.logradouro ?? "",
+            tomador_numero: t.numero ?? "",
+            tomador_complemento: t.complemento ?? "",
+            tomador_bairro: t.bairro ?? "",
+          };
+          tomadorEsc = { titulo: t.nome, detalhe: `${t.tipo_documento} ${documento(t.documento)} · inquilino do imóvel`, origem: t.origem ?? undefined };
+        }
+      }
+    }
+  }
+  const aluguel = Boolean(imovelId);
   const unica = !eEscritorio(perfil) && (empresas ?? []).length === 1 ? empresas![0]!.id : undefined;
   const empresaId = v.empresa_id ?? empresaPadrao ?? unica;
   const emp = (empresas ?? []).find((e) => e.id === empresaId);
@@ -197,6 +306,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
     : null;
   if (issFixo) retido = false;
   const liquido = liquidoResumo(v, retido);
+  const previa = aluguel ? previaDaTela(v, emp?.regime ?? null) : null;
   const travado = Boolean(deNota || p.documento);
   if (travado && v.tomador_nome) tomadorEsc = { titulo: v.tomador_nome, detalhe: `${v.tomador_tipo} ${documento(v.tomador_documento)}` };
   if (travado && v.descricao) servicoEsc = { titulo: v.descricao.slice(0, 80), codigo: codigoServico(v.codigo_tributacao_nacional) };
@@ -225,6 +335,15 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
               travado={travado}
             />
           </Suspense>
+          {imoveisAtivos.length > 0 && !aluguel && (
+            <section className="cartao" aria-labelledby="t-aluguel">
+              <h2 id="t-aluguel" style={{ margin: 0 }}>Nota de aluguel</h2>
+              <p className="suave" style={{ marginTop: 4 }}>Escolha o imóvel: o código 99.03, a NBS, os valores e o inquilino de costume vêm do cadastro.</p>
+              <div className="acoes" style={{ flexWrap: "wrap" }}>
+                {imoveisAtivos.map((i) => <Link key={i.id} className="botao mini secundario" href={`/notas/nova?empresa=${p.empresa}&imovel=${i.id}${p.tomador ? `&tomador=${p.tomador}` : ""}`}>{i.apelido}</Link>)}
+              </div>
+            </section>
+          )}
           {pronto && (
       <section className="cartao" aria-labelledby="t-dados">
         <div className="cartao-cab"><h2 id="t-dados" style={{ margin: 0 }}>Dados da nota</h2><span className="suave">Tudo pode ser ajustado antes de emitir.</span></div>
@@ -264,13 +383,36 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <label>Número<input name="tomador_numero" defaultValue={v.tomador_numero} /></label>
           <label>Complemento<input name="tomador_complemento" defaultValue={v.tomador_complemento} /></label>
           <label>Bairro<input name="tomador_bairro" defaultValue={v.tomador_bairro} /></label>
-          <CamposServico codigo={v.codigo_tributacao_nacional} nbs={v.codigo_nbs} />
-          <label>Município da prestação<CampoMunicipio name="cod_municipio_prestacao" codigo={v.cod_municipio_prestacao || munPadrao} required /></label>
+          {aluguel ? (
+            <>
+              <input type="hidden" name="imovel_id" value={imovelId} />
+              <input type="hidden" name="codigo_tributacao_nacional" value={v.codigo_tributacao_nacional} />
+              <input type="hidden" name="codigo_nbs" value={v.codigo_nbs} />
+              <p className="largo" style={{ margin: 0 }}><strong>Nota de aluguel</strong> · código {codigoServico(v.codigo_tributacao_nacional ?? "")} · NBS {v.codigo_nbs === "110021000" ? "1.1002.10.00 (residencial)" : "1.1002.20.00 (não residencial)"} · sem ISS · IBS/CBS com redução de 70%
+                {!travado && <> · <Link href={`/notas/nova?empresa=${emp?.id ?? ""}&imovel=nenhum${p.tomador ? `&tomador=${p.tomador}` : ""}`}>não é aluguel</Link></>}</p>
+            </>
+          ) : (
+            <CamposServico codigo={v.codigo_tributacao_nacional} nbs={v.codigo_nbs} />
+          )}
+          {aluguel ? <input type="hidden" name="cod_municipio_prestacao" value={v.cod_municipio_prestacao} /> : <label>Município da prestação<CampoMunicipio name="cod_municipio_prestacao" codigo={v.cod_municipio_prestacao || munPadrao} required /></label>}
           <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={v.descricao} required maxLength={2000} /></label>
-          <label>Valor (R$)<input name="valor" defaultValue={v.valor?.replace(".", ",")} required inputMode="decimal" /></label>
+          <label>{aluguel ? "Valor total cobrado (R$)" : "Valor (R$)"}<input name="valor" defaultValue={v.valor?.replace(".", ",")} required inputMode="decimal" />{aluguel && <span className="suave">Aluguel + IPTU, condomínio etc. que vêm juntos, sem tirar a parte de outro dono.</span>}</label>
           <label>Competência<input name="competencia" type="month" defaultValue={v.competencia} required /></label>
           {avisoCompetencia && <p className="suave largo" style={{ margin: 0 }}>Competência antes de 11/2026: {avisoCompetencia}</p>}
-          {issFixo ? (
+          {aluguel ? (
+            <fieldset className="largo grade" style={{ border: 0, padding: 0, margin: 0 }}>
+              <legend className="suave">Aluguel · parcelas que vêm junto e saem da base do IBS/CBS</legend>
+              <label>Copropriedade (%)<input name="loc_copropriedade" defaultValue={v.loc_copropriedade || "100"} inputMode="decimal" /></label>
+              <label>Vencimento original<input name="loc_vencimento" type="date" defaultValue={v.loc_vencimento} /></label>
+              <label>Desconto incondicionado (R$)<input name="loc_desconto" defaultValue={v.loc_desconto} inputMode="decimal" /></label>
+              <label>IPTU incluso (R$)<input name="loc_iptu" defaultValue={v.loc_iptu} inputMode="decimal" /></label>
+              <label>Condomínio incluso (R$)<input name="loc_condominio" defaultValue={v.loc_condominio} inputMode="decimal" /></label>
+              <label>Emolumentos inclusos (R$)<input name="loc_emolumentos" defaultValue={v.loc_emolumentos} inputMode="decimal" /></label>
+              {v.codigo_nbs === "110021000" && <label>Redutor social (R$)<input name="loc_redutor_social" defaultValue={v.loc_redutor_social} inputMode="decimal" /><span className="suave">R$ 600,00 por mês no residencial.</span></label>}
+              <label>Outras parcelas inclusas (R$)<input name="loc_outras_valor" defaultValue={v.loc_outras_valor} inputMode="decimal" /></label>
+              <label>Quais são as outras<input name="loc_outras_descricao" defaultValue={v.loc_outras_descricao} maxLength={150} /></label>
+            </fieldset>
+          ) : issFixo ? (
             <p className="msg alerta largo" style={{ margin: 0 }}>ISS fixo (sociedade de profissionais): o ISS não é calculado nesta nota e o tomador não retém ISS.</p>
           ) : (
             <>
@@ -284,7 +426,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
               <label key={t}>{ROTULO_RETENCAO[t]} (%)<input name={`ret_${t}`} defaultValue={v[`ret_${t}`]} inputMode="decimal" placeholder={`ex.: ${EXEMPLO_RETENCAO[t]}`} /></label>
             ))}
           </fieldset>
-          {servicoId ? (
+          {aluguel ? null : servicoId ? (
             <input type="hidden" name="servico_id" value={servicoId} />
           ) : (
             <label>Guardar este serviço nos cadastros<input name="guardar_servico" type="checkbox" defaultChecked={!v.id} /></label>
@@ -315,7 +457,23 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <div className="linha"><span className="suave">Empresa</span><span>{emp?.razao_social ?? "—"}</span></div>
           <div className="linha"><span className="suave">Tomador</span><span>{tomadorEsc?.novo ? "novo" : (tomadorEsc?.titulo ?? "—")}</span></div>
           <div className="linha"><span className="suave">Serviço</span><span>{servicoEsc?.novo ? "novo" : (servicoEsc?.codigo || servicoEsc?.titulo || "—")}</span></div>
-          <div className="linha"><span className="suave">ISS</span><span>{issFixo ? "fixo (sociedade de profissionais)" : retido ? "retido pelo tomador" : "no DAS"}</span></div>
+          <div className="linha"><span className="suave">ISS</span><span>{aluguel ? "não incide (aluguel)" : issFixo ? "fixo (sociedade de profissionais)" : retido ? "retido pelo tomador" : "no DAS"}</span></div>
+          {previa && (
+            <>
+              <div className="linha"><span className="suave">Valor da nota (sua parte)</span><span>{reais(previa.valorServico)}</span></div>
+              {previa.desconto !== "0.00" && <div className="linha"><span className="suave">(−) Desconto</span><span>{reais(previa.desconto)}</span></div>}
+              <div className="linha"><span className="suave">(−) Parcelas fora da base</span><span>{reais(previa.parcelas)}</span></div>
+              {previa.pisCofins !== "0.00" && <div className="linha"><span className="suave">(−) PIS/COFINS (até 2026)</span><span>{reais(previa.pisCofins)}</span></div>}
+              <div className="linha"><strong>Base do IBS/CBS</strong><strong>{reais(previa.base)}</strong></div>
+              {previa.aliquotas ? (
+                <>
+                  <div className="linha"><span className="suave">CBS {pctTela(previa.aliquotas.cbsEfetiva)} ({pctTela(previa.aliquotas.cbs)} − 70%)</span><span>{reais(previa.cbs)}</span></div>
+                  <div className="linha"><span className="suave">IBS {pctTela(previa.aliquotas.ibsUfEfetiva)} est. + {pctTela(previa.aliquotas.ibsMunEfetiva)} mun.</span><span>{reais(previa.ibs)}</span></div>
+                  <p className="suave" style={{ margin: 0, fontSize: 12 }}>{previa.aliquotas.teste ? "2026 é ano de teste: CBS 0,9% e IBS 0,1%, sem recolhimento." : "2027 e 2028: CBS 10,40% e IBS 0,05% + 0,05% (LC 214 arts. 344 e 347; Resolução do Senado 61/2026)."} Estimativa: o valor oficial a Receita calcula na nota. Prévia dos valores que abriram a tela.</p>
+                </>
+              ) : null}
+            </>
+          )}
           <div className="linha"><span className="suave">Valor líquido</span><span>{liquido ? reais(liquido) : "—"}</span></div>
           <p className="msg alerta" style={{ margin: 0, fontSize: 13 }} hidden={pronto}>Falta escolher {falta}.</p>
           <div id="resumo-acoes" hidden={!pronto} />

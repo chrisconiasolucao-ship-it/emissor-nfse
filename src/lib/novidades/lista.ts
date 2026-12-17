@@ -88,6 +88,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "Agora o Teu Emissor também emite para empresas fora do Simples: no cadastro da empresa, escolha **Regime Normal — Lucro Presumido** ou **Lucro Real**. A nota já sai com **IBS e CBS** (em 2026 é teste, sem pagar nada) e, até dezembro de 2026, com o PIS e a COFINS da empresa.",
     link: (p) => (temModulo(p, "emissor") && eEscritorio(p) ? "/empresas" : null),
   },
+  {
+    id: "2026-12-notas-aluguel",
+    ajuda: "aluguel",
+    data: "2026-12-18",
+    titulo: "Notas de aluguel",
+    icone: "🏠",
+    texto: "Empresa que aluga imóveis já emite a **nota de aluguel**: marque **Aluga imóveis** no cadastro da empresa, cadastre os **Imóveis** (com o inquilino) e emita. A nota sai sem ISS, com o código 99.03 e o IBS/CBS com redução de 70%; IPTU, condomínio e o redutor social saem da base.",
+    link: (p) => (temModulo(p, "emissor") ? (eEscritorio(p) ? "/empresas" : "/imoveis") : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

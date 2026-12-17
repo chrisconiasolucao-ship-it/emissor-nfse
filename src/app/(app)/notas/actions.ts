@@ -20,6 +20,7 @@ import { dispararFila } from "@/lib/fila/disparar";
 import { camposFiscaisNota, lerPercentual, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { ehLocacao, nbsDoImovel, parcelasDoForm, problemasLocacao, valorServicoLocacao, type DadosLocacao } from "@/lib/locacao/locacao";
 
 export type Estado = { ok?: boolean; erro?: string; confirmar?: string; mensagem?: string; erros?: { linha: number; campo: string; mensagem: string }[] };
 
@@ -83,6 +84,17 @@ const notaSchema = z
     guardar_servico: z.string().optional().transform((v) => v === "on" || v === "true"),
     acao: z.enum(["rascunho", "emitir"]),
     confirmar_duplicidade: z.string().optional().transform((v) => v === "sim"),
+    // nota de aluguel (0041)
+    imovel_id: z.uuid().optional().or(z.literal("").transform(() => undefined)),
+    loc_copropriedade: opc(10),
+    loc_vencimento: opc(10),
+    loc_desconto: opc(30),
+    loc_iptu: opc(30),
+    loc_condominio: opc(30),
+    loc_emolumentos: opc(30),
+    loc_redutor_social: opc(30),
+    loc_outras_valor: opc(30),
+    loc_outras_descricao: opc(150),
   })
   .refine((d) => !d.iss_retido || !!d.aliquota_iss, { message: "ISS retido exige alíquota", path: ["aliquota_iss"] })
   .refine((d) => !d.nota_substituida_id || (d.codigo_motivo_substituicao && (d.motivo_substituicao ?? "").length >= 15), {
@@ -133,8 +145,47 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
         ? { cep: d.tomador_cep.replace(/\D/g, ""), codMunicipio: d.tomador_cod_municipio, logradouro: d.tomador_logradouro, numero: d.tomador_numero ?? "S/N", complemento: d.tomador_complemento, bairro: d.tomador_bairro ?? "NÃO INFORMADO" }
         : null,
   });
-  const valor = dinheiro(d.valor);
   const competencia = `${d.competencia}-01`;
+  // nota de aluguel: o imóvel vem do cadastro e os valores da tela; vServ = copropriedade × valor total
+  let locacao: DadosLocacao | null = null;
+  if (d.imovel_id) {
+    const { data: im } = await db.from("imovel").select("*").eq("empresa_id", d.empresa_id).eq("id", d.imovel_id).maybeSingle();
+    if (!im) return { erro: "Imóvel não encontrado. Escolha o imóvel de novo." };
+    if (!ehLocacao(d.codigo_tributacao_nacional)) return { erro: "Nota de aluguel usa o código 99.03." };
+    try {
+      const dinheiroOuNulo = (x: string | null) => (x ? dinheiro(x) : null);
+      locacao = {
+        imovelId: String(im.id),
+        apelido: String(im.apelido),
+        residencial: Boolean(im.residencial),
+        codMunicipio: String(im.cod_municipio),
+        cib: im.cib ? String(im.cib).trim() : null,
+        inscricaoImobiliaria: im.inscricao_imobiliaria ?? null,
+        endereco: { cep: String(im.cep), logradouro: String(im.logradouro), numero: String(im.numero), complemento: im.complemento ?? null, bairro: im.bairro ?? null },
+        copropriedade: lerValor(d.loc_copropriedade ?? "100").toFixed(2),
+        valorTotal: dinheiro(d.valor),
+        descontoIncondicionado: dinheiroOuNulo(d.loc_desconto),
+        vencimento: d.loc_vencimento,
+        parcelas: parcelasDoForm({
+          iptu: dinheiroOuNulo(d.loc_iptu),
+          emolumentos: dinheiroOuNulo(d.loc_emolumentos),
+          condominio: dinheiroOuNulo(d.loc_condominio),
+          redutorSocial: im.residencial ? dinheiroOuNulo(d.loc_redutor_social) : null,
+          outrasValor: dinheiroOuNulo(d.loc_outras_valor),
+          outrasDescricao: d.loc_outras_descricao,
+        }),
+      };
+    } catch {
+      return { erro: "Confira os valores do aluguel (use números, ex.: 1.234,56)." };
+    }
+    const problemas = problemasLocacao(locacao);
+    if (problemas.length) return { erro: problemas.join(" ") };
+    d.codigo_nbs = nbsDoImovel(locacao.residencial);
+    d.cod_municipio_prestacao = locacao.codMunicipio;
+    d.iss_retido = false;
+    d.guardar_servico = false;
+  }
+  const valor = locacao ? valorServicoLocacao(locacao) : dinheiro(d.valor);
   const { data: emp } = await db.from("empresa").select("regime_iss").eq("id", d.empresa_id).single();
   if (emp?.regime_iss === "sociedade_profissionais" && d.iss_retido) {
     return { erro: "Esta empresa tem ISS fixo (sociedade de profissionais): o tomador não retém ISS. Desmarque o ISS retido." };
@@ -178,6 +229,8 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
     documento_origem_id: d.documento_origem_id ?? null,
     codigo_motivo_substituicao: d.codigo_motivo_substituicao ?? null,
     motivo_substituicao: d.motivo_substituicao,
+    // só manda as colunas da 0041 quando é aluguel (nota comum continua igual sem a migration)
+    ...(locacao ? { imovel_id: locacao.imovelId, locacao } : {}),
   };
 
   let id = d.id;
