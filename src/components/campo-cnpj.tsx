@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { buscarDadosCnpj } from "@/app/(app)/cnpj/actions";
+import { buscarDadosCnpj, buscarDadosCpf } from "@/app/(app)/cnpj/actions";
 import type { PreenchimentoCnpj } from "@/lib/empresa/consulta-cnpj";
 import { DEFINIR_MUNICIPIO } from "@/components/campo-municipio";
 
@@ -20,7 +20,7 @@ const SELO: Record<Exclude<PreenchimentoCnpj["tributacao"], "">, { texto: string
  * busca anterior), para não apagar o que o usuário digitou; o botão "Buscar de novo" substitui tudo. Se a consulta
  * falhar ou demorar, o cadastro segue à mão.
  */
-export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipio, buscarAoAbrir, tributacaoInicial }: {
+export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipio, buscarAoAbrir, tributacaoInicial, procurarCpf }: {
   name: string;
   defaultValue?: string;
   required?: boolean;
@@ -33,6 +33,8 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
   buscarAoAbrir?: boolean;
   /** tributação já gravada (edição): mostra o selo ao abrir */
   tributacaoInicial?: string | null;
+  /** tomador: com CPF completo, procura o mesmo CPF nos cadastros do escritório (não há consulta pública de CPF) */
+  procurarCpf?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const preenchido = useRef<Record<string, string>>({});
@@ -47,13 +49,7 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
     return f instanceof HTMLInputElement || f instanceof HTMLSelectElement || f instanceof HTMLTextAreaElement ? f : null;
   }
 
-  async function buscar(c: string, substituir: boolean) {
-    const n = ++ultimo.current;
-    setEstado({ tipo: "carregando", texto: "Buscando os dados do CNPJ na Receita…" });
-    const r = await buscarDadosCnpj(c);
-    if (n !== ultimo.current) return;
-    if ("erro" in r) { setEstado({ tipo: "erro", texto: `${r.erro} Você pode preencher à mão.` }); return; }
-    const d = r.dados;
+  function preencher(d: PreenchimentoCnpj, substituir: boolean) {
     const alvo = ref.current?.form?.querySelector("[data-selo-tributacao]");
     setSelo(alvo ? { alvo, trib: d.tributacao } : null);
     const oculto = campo("tributacao");
@@ -76,8 +72,30 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
       if (substituir || el instanceof HTMLSelectElement || !el.value.trim() || el.value === anterior[nome]) { el.value = valor; agora[nome] = valor; }
     }
     preenchido.current = { ...anterior, ...agora };
+  }
+
+  async function buscar(c: string, substituir: boolean) {
+    const n = ++ultimo.current;
+    setEstado({ tipo: "carregando", texto: "Buscando os dados do CNPJ na Receita…" });
+    const r = await buscarDadosCnpj(c);
+    if (n !== ultimo.current) return;
+    if ("erro" in r) { setEstado({ tipo: "erro", texto: `${r.erro} Você pode preencher à mão.` }); return; }
+    const d = r.dados;
+    preencher(d, substituir);
     const extra = !campos.nome_fantasia && d.nome_fantasia ? ` Nome fantasia: ${d.nome_fantasia}.` : "";
     setEstado({ tipo: d.aviso ? "erro" : "ok", texto: `${d.aviso ? d.aviso + " " : ""}Dados preenchidos pela consulta do CNPJ. Confira antes de salvar.${extra}` });
+  }
+
+  async function buscarCpf(c: string) {
+    const n = ++ultimo.current;
+    setEstado({ tipo: "carregando", texto: "Procurando este CPF nos cadastros do escritório…" });
+    const r = await buscarDadosCpf(c);
+    if (n !== ultimo.current) return;
+    if ("erro" in r) { setEstado({ tipo: "erro", texto: r.erro }); return; }
+    if ("nada" in r) { setEstado({ tipo: "ok", texto: "CPF novo: a Receita não libera os dados de pessoa física. Digite o nome e o endereço (o CEP completa a rua)." }); return; }
+    preencher(r.dados, false);
+    setSelo(null);
+    setEstado({ tipo: "ok", texto: `Dados copiados do cadastro deste CPF${r.empresa ? ` em ${r.empresa}` : ""}. Confira antes de salvar.` });
   }
 
   function digitar(v: string) {
@@ -85,6 +103,11 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
     const sel = tipo ? campo(tipo) : null;
     if (sel && (num.length === 11 || num.length === 14)) sel.value = num.length === 14 ? "CNPJ" : "CPF";
     if (num.length === 14 && num !== cnpj) { setCnpj(num); void buscar(num, false); }
+    else if (num.length === 11 && procurarCpf) {
+      // espera parar de digitar: um CNPJ passa pelos 11 dígitos no caminho
+      setCnpj(""); setSelo(null); setEstado(null); const n = ++ultimo.current;
+      setTimeout(() => { if (n === ultimo.current && ref.current?.value.replace(/\D/g, "") === num) void buscarCpf(num); }, 700);
+    }
     else if (num.length !== 14) {
       setCnpj(""); ++ultimo.current; setEstado(null); setSelo(null);
       const oculto = campo("tributacao");
@@ -104,6 +127,7 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
     if (!buscarAoAbrir || !ref.current) return;
     const num = ref.current.value.replace(/\D/g, "");
     if (num.length === 14) void buscar(num, false);
+    else if (num.length === 11 && procurarCpf) void buscarCpf(num);
     else digitar(ref.current.value);
     // só ao abrir
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,7 +135,7 @@ export function CampoCnpj({ name, defaultValue, required, campos, tipo, municipi
 
   return (
     <>
-      <input ref={ref} name={name} defaultValue={defaultValue} required={required} inputMode="numeric" autoComplete="off" placeholder="Com CNPJ, os dados vêm sozinhos"
+      <input ref={ref} name={name} defaultValue={defaultValue} required={required} inputMode="numeric" autoComplete="off" placeholder={procurarCpf ? "CPF ou CNPJ: os dados vêm sozinhos" : "Com CNPJ, os dados vêm sozinhos"}
         onChange={(e) => digitar(e.target.value)} />
       {estado && <span className={estado.tipo === "erro" ? "aviso-campo" : "suave"} role="status">
         {estado.tipo === "carregando" && <span className="giro" aria-hidden />}{estado.texto}

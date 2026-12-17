@@ -227,7 +227,7 @@ const NOVAS: Secao[] = [
 <li>Preencha valor, descrição e competência e clique em <strong>Emitir</strong> (ou <strong>Salvar rascunho</strong>).</li>
 <li>Pronto: o tomador fica salvo em <strong>Tomadores</strong> e aparece na lista nas próximas notas.</li>
 </ol>
-<p><strong>Com CPF</strong> o caminho é o mesmo, mas a Receita não libera os dados de pessoa física: preencha o nome e o endereço à mão em Dados da nota.</p>
+<p><strong>Com CPF</strong> o caminho é o mesmo. A Receita não libera os dados de pessoa física, então o Teu Emissor procura esse CPF nos tomadores de <strong>todas as empresas do seu escritório</strong> (inclusive os que vieram das notas do ADN) e copia o nome e o endereço, dizendo de qual empresa veio. Se o CPF nunca apareceu, digite o nome e o endereço; o CEP completa a rua. CPF digitado errado aparece na hora como <strong>CPF inválido</strong>.</p>
 <p><strong>A busca não trouxe o endereço?</strong> Algumas empresas (principalmente MEI) não têm a rua na base pública. Preencha à mão; o que você digitar é o que vai para a nota e para o cadastro.</p>`,
   },
 ];

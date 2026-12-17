@@ -15,7 +15,7 @@ export function CamposTomador({ e, buscarAoAbrir }: { e: Linha; buscarAoAbrir?: 
         {/* selo Simples/MEI/não optante, preenchido pela busca do CNPJ */}
         <div data-selo-tributacao aria-live="polite" />
       </div>
-      <label>CPF/CNPJ<CampoCnpj name="documento" defaultValue={s(e.documento)} required buscarAoAbrir={buscarAoAbrir} tributacaoInicial={s(e.tributacao)} tipo="tipo_documento" municipio="cod_municipio"
+      <label>CPF/CNPJ<CampoCnpj name="documento" defaultValue={s(e.documento)} required buscarAoAbrir={buscarAoAbrir} procurarCpf tributacaoInicial={s(e.tributacao)} tipo="tipo_documento" municipio="cod_municipio"
         campos={{ razao_social: "nome", email: "email", telefone: "telefone", cep: "cep", cod_municipio: "cod_municipio", logradouro: "logradouro", numero: "numero", complemento: "complemento", bairro: "bairro" }} /></label>
       <label className="largo">Nome<input name="nome" defaultValue={s(e.nome)} required /></label>
       <label>E-mail<input name="email" type="email" defaultValue={s(e.email)} /></label>

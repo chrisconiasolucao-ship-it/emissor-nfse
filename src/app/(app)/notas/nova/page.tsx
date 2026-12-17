@@ -257,7 +257,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <div data-selo-tributacao aria-live="polite" />
           </div>
           <input type="hidden" name="tributacao" defaultValue="" />
-          <label>CPF/CNPJ<CampoCnpj name="tomador_documento" defaultValue={v.tomador_documento} required tipo="tomador_tipo" municipio="tomador_cod_municipio" buscarAoAbrir={tomadorNovo && (v.tomador_documento ?? "").length === 14}
+          <label>CPF/CNPJ<CampoCnpj name="tomador_documento" defaultValue={v.tomador_documento} required tipo="tomador_tipo" municipio="tomador_cod_municipio" procurarCpf buscarAoAbrir={tomadorNovo && Boolean(v.tomador_documento)}
             campos={{ razao_social: "tomador_nome", email: "tomador_email", cep: "tomador_cep", cod_municipio: "tomador_cod_municipio", logradouro: "tomador_logradouro", numero: "tomador_numero", complemento: "tomador_complemento", bairro: "tomador_bairro" }} /></label>
           <label className="largo">Nome do tomador<input name="tomador_nome" defaultValue={v.tomador_nome} required /></label>
           <label>E-mail<input name="tomador_email" type="email" defaultValue={v.tomador_email} /></label>

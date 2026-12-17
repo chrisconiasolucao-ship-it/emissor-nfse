@@ -85,7 +85,7 @@ export const NOVIDADES: Novidade[] = [
     data: "2026-12-17",
     titulo: "Tomador novo direto na nota",
     icone: "⚡",
-    texto: "Cliente novo na **Nova nota**? Digite o **CNPJ** e clique em **+ Cadastrar novo tomador**: os dados vêm da Receita direto em **Dados da nota**, sem abrir outra janela. Ao emitir, o tomador fica salvo nos cadastros.",
+    texto: "Cliente novo na **Nova nota**? Digite o **CNPJ** e clique em **+ Cadastrar novo tomador**: os dados vêm da Receita direto em **Dados da nota**, sem abrir outra janela. Com **CPF**, o nome e o endereço vêm do cadastro desse CPF em outra empresa do escritório, quando existir. Ao emitir, o tomador fica salvo nos cadastros.",
     link: (p) => (temModulo(p, "emissor") ? "/notas/nova" : null),
   },
 ];
