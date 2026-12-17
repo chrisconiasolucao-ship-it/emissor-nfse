@@ -17,12 +17,14 @@ export type AnexoAtividade = Anexo | "V_fator_r";
  * semTributos: tributos já pagos fora do DAS nesta parcela, como no PGDAS-D: ICMS por substituição tributária,
  * PIS e COFINS monofásicos. ISS retido pelo tomador pode vir por issRetido ou aqui.
  */
-export type Receita = { anexo: AnexoAtividade; valor: Valor; issRetido?: boolean; semTributos?: readonly Tributo[]; descricao?: string };
+export type Receita = { anexo: AnexoAtividade; valor: Valor; issRetido?: boolean; semTributos?: readonly Tributo[]; descricao?: string; atividade?: string | null };
 
 export type ResultadoTributo = { tributo: Tributo; percentual: string; valor: Valor };
 
 export type ResultadoParcela = {
   descricao: string | null;
+  /** Atividade do Simples (cAtvSN, a mesma do PGDAS-D 2027), quando a parcela veio das notas. */
+  atividade: string | null;
   anexoInformado: AnexoAtividade;
   anexo: Anexo;
   faixa: number;
@@ -129,6 +131,7 @@ export function apurar(p: { rbt12: Valor; folha12?: Valor | null; receitas: read
     const valor = tributos.reduce((a, t) => a.plus(t.valor), ZERO);
     return {
       descricao: r.descricao ?? null,
+      atividade: r.atividade ?? null,
       anexoInformado: r.anexo,
       anexo,
       faixa: numero,

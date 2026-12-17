@@ -79,5 +79,5 @@ export async function carregarApuracao(db: SupabaseClient, empresa: { id: string
     anexos: [...anexos],
   });
   const { data: guardadas } = await db.from("das_aliquota").select("anexo, aliquota, competencia_base, origem").eq("empresa_id", empresa.id).eq("competencia", proxima.competenciaNotas);
-  return { meses, estabs, emp, historico, doGrupo, a, proxima, erroHist, guardadas: (guardadas ?? []) as { anexo: string; aliquota: number | string; competencia_base: string; origem: string }[] };
+  return { meses, estabs, emp, historico, doGrupo, mesApurado: mesApurado ?? null, notasDoMes: [...doSistema, ...doAdn], a, proxima, erroHist, guardadas: (guardadas ?? []) as { anexo: string; aliquota: number | string; competencia_base: string; origem: string }[] };
 }
