@@ -27,6 +27,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const escritorio = eEscritorio(perfil);
   const producao = process.env.NFSE_AMBIENTE === "producao";
   const empresa = await empresaAtual(perfil);
+  // empresa que aluga imóveis (0041): Imóveis no menu; sem a coluna no banco, fica de fora
+  const alugaImoveis = empresa
+    ? Boolean((await (await supabaseServidor()).from("empresa").select("locacao_imoveis").eq("id", empresa.id).maybeSingle()).data?.locacao_imoveis)
+    : false;
   const daEmpresa = [
     { href: "/painel", rotulo: "Painel" },
     { href: "/notas", rotulo: "Notas" },
@@ -34,6 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/agendadas", rotulo: "Agendar notas" },
     { href: "/tomadores", rotulo: "Tomadores (clientes)" },
     { href: "/servicos", rotulo: "Serviços" },
+    ...(alugaImoveis ? [{ href: "/imoveis", rotulo: "Imóveis" }] : []),
     { href: "/importar", rotulo: "Importar" },
     { href: "/baixar", rotulo: "Baixar em lote" },
     { href: "/relatorios", rotulo: "Relatórios" },

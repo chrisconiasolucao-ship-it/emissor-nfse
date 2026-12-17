@@ -56,6 +56,7 @@ export default async function NovaEmpresa() {
           <label>Alíquota do Simples (%)<input name="aliquota_simples" inputMode="decimal" placeholder="ex.: 6,00" defaultValue="" /><span className="suave">ME/EPP: vai na nota como percentual aproximado de tributos.</span></label>
           <CamposTributosAproximados />
             <label>Regime do ISS<select name="regime_iss" defaultValue="normal"><option value="normal">Normal (ISS pela alíquota, no DAS ou retido)</option><option value="sociedade_profissionais">ISS fixo · sociedade de profissionais</option></select><span className="suave">ISS fixo: a nota sai sem alíquota e sem ISS retido.</span></label>
+            <label>Atividade de locação (notas de aluguel)<input name="locacao_imoveis" type="checkbox" /><span className="suave">Mostra Imóveis no menu e a nota de aluguel (sem ISS, IBS/CBS com redução de 70%).</span></label>
             <CamposIbsCbsEmpresa />
             <CertificadoNoCadastro procuradores={procuradores} />
         </Formulario>

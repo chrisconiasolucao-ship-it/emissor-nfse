@@ -269,6 +269,41 @@ const NOVAS: Secao[] = [
 <p>As receitas e a folha dos 12 meses e o início de atividade ficam no quadro recolhido <strong>Receitas e folha dos 12 meses</strong>, no fim da tela: ele abre sozinho quando falta algum mês.</p>
 <p>Tudo o que foi feito com a Receita no mês fica em <strong>Histórico com a Receita neste mês</strong>, com a hora, o resultado e os PDFs.</p>`,
   },
+  {
+    id: "aluguel",
+    titulo: "21. Notas de aluguel (locação de imóveis)",
+    html: `<p>Com a Reforma Tributária, o aluguel, a cessão onerosa e o arrendamento de imóveis passaram a ter <strong>NFS-e com IBS e CBS</strong> (obrigatória desde 01/12/2026; para o Simples, desde 01/01/2027). A nota de aluguel é diferente da nota de serviço: <strong>não tem ISS</strong>, usa o código <strong>99.03</strong>, leva os dados do imóvel e tem o IBS/CBS com <strong>redução de 70%</strong>.</p>
+<h4>1. Marcar a empresa</h4>
+<ol>
+<li>Abra a empresa e clique em <strong>Cadastro da empresa</strong>.</li>
+<li>Marque <strong>Atividade de locação (notas de aluguel)</strong> e clique em <strong>Salvar</strong>. O item <strong>Imóveis</strong> aparece no menu.</li>
+</ol>
+<h4>2. Cadastrar os imóveis</h4>
+<ol>
+<li>No menu, clique em <strong>Imóveis</strong> e depois em <strong>+ Novo imóvel</strong>.</li>
+<li>Dê um <strong>nome curto</strong> (ex.: Ap 302 Rua das Flores), escolha a <strong>operação</strong> (locação, cessão onerosa, arrendamento etc.) e o <strong>tipo</strong>: residencial ou não residencial (comercial).</li>
+<li>Escolha o <strong>inquilino de costume</strong> (cadastrado antes em Tomadores). Assim a nota já vem com ele.</li>
+<li>Informe o <strong>código CIB</strong> (Cadastro Imobiliário Brasileiro), se tiver, a <strong>inscrição do IPTU</strong> e o <strong>endereço</strong> do imóvel. Sem CIB, a nota vai com o endereço.</li>
+<li><strong>Copropriedade</strong>: 100% quando há um só dono. Com mais donos, cada um emite a sua nota com o seu percentual.</li>
+<li>Preencha os <strong>valores de costume</strong>: o valor total cobrado (aluguel + o que vem junto), o dia do vencimento e as parcelas inclusas que <strong>saem da base do IBS/CBS</strong>: IPTU, condomínio, emolumentos, outras e o <strong>redutor social</strong> (só residencial, R$ 600,00 por mês).</li>
+<li>Clique em <strong>Cadastrar imóvel</strong>.</li>
+</ol>
+<h4>3. Emitir a nota do aluguel</h4>
+<ol>
+<li>Em <strong>Imóveis</strong>, clique em <strong>Emitir</strong> no imóvel. Também dá para começar por <strong>Nova nota</strong> (quadro <strong>Nota de aluguel</strong>, escolha o imóvel) ou escolhendo o inquilino: o imóvel dele aparece em destaque no quadro <strong>Nota de aluguel</strong>, e só vira nota de aluguel se você clicar nele. Assim a empresa que também presta outros serviços emite nota comum para o mesmo cliente sem mudar nada.</li>
+<li>Confira a <strong>competência</strong>, o <strong>valor total cobrado</strong>, o <strong>vencimento</strong> e as parcelas do mês.</li>
+<li>No <strong>Resumo</strong>, à direita, veja a prévia: valor da nota (a sua parte), parcelas fora da base, <strong>base do IBS/CBS</strong> e a estimativa da CBS e do IBS.</li>
+<li>Clique em <strong>Emitir</strong>.</li>
+</ol>
+<h4>Como a conta é feita</h4>
+<ul>
+<li>Valor da nota = valor total × copropriedade.</li>
+<li>Base do IBS/CBS = valor da nota − desconto − parcelas fora da base (× copropriedade). Em 2026, no Lucro Presumido/Real, o PIS e a COFINS da nota também saem da base.</li>
+<li>Alíquotas: em 2026 é teste (CBS 0,9% e IBS 0,1%, sem pagar). Em <strong>2027 e 2028</strong>: <strong>CBS 10,40%</strong>, <strong>IBS 0,05% estadual</strong> e <strong>0,05% municipal</strong> (10,50% no total), com a <strong>redução de 70%</strong> do aluguel: CBS 3,12% e IBS 0,015% + 0,015%.</li>
+<li>O valor oficial é a Receita que calcula na nota; a tela mostra uma estimativa.</li>
+</ul>
+<p><strong>Pessoa física que aluga</strong>: passa a ser contribuinte quem tem mais de 3 imóveis alugados e mais de R$ 240 mil de aluguel no ano anterior. Ela tira CNPJ e é cadastrada aqui como uma empresa.</p>`,
+  },
 ];
 
 /** Ordem do manual: passos 1 a 9, passos 10 em diante e, no fim, as Dúvidas comuns. */

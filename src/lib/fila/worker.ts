@@ -114,7 +114,9 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
   // cadastro incompleto para a DPS (ex.: ME/EPP sem alíquota do Simples): rejeita sem usar o certificado
   let ibscbs: IbsCbsDps | null;
   try {
-    ibscbs = resolverIbsCbs(modoIbsCbsDaEmpresa(p.modoIbsCbs, ctx.empresa.opSimpNac), ctx.ibscbs);
+    // nota de aluguel (99.03): o grupo IBSCBS leva o imóvel, então sai sempre, também no Simples
+    const modo = modoIbsCbsDaEmpresa(p.modoIbsCbs, ctx.empresa.opSimpNac);
+    ibscbs = resolverIbsCbs(ctx.dados.locacao && modo === "desligado" ? "grupo" : modo, ctx.ibscbs);
     totalTributos({ cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, aliquotaSimples: ctx.empresa.aliquotaSimples, pTotTrib: ctx.empresa.pTotTrib });
     if (ctx.empresa.regimeIss === "sociedade_profissionais" && ctx.dados.valores.issRetido) {
       throw new ErroCadastroDps("Empresa com ISS fixo (sociedade de profissionais) não tem ISS retido pelo tomador. Desmarque o ISS retido e emita de novo.");
@@ -141,7 +143,8 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
 
   // 3. DPS e assinatura
   // leiaute: NFSE_LEIAUTE força; sem ela, o do ambiente na data (produção 1.01 desde 07/12/2026)
-  const leiaute = p.leiaute ?? leiauteDaEmpresa(p.ambiente, ctx.empresa.opSimpNac, p.agora());
+  // nota de aluguel: o grupo do imóvel só existe na 1.02 (produção pelo endereço /v2)
+  const leiaute = p.leiaute ?? (ctx.dados.locacao ? "1.02" : leiauteDaEmpresa(p.ambiente, ctx.empresa.opSimpNac, p.agora()));
   const dadosDps = {
     ...ctx.dados,
     ambiente: p.ambiente,
@@ -203,7 +206,7 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     }
     if (!chave) {
       let r = await sefin.emitir(assinada);
-      const podeSemIbsCbs = !ibscbs || ctx.empresa.opSimpNac === 1;
+      const podeSemIbsCbs = !ctx.dados.locacao && (!ibscbs || ctx.empresa.opSimpNac === 1);
       if (r.tipo === "rejeitada" && r.codigo === "E1235" && !p.leiaute && podeSemIbsCbs) {
         // E1235 = falha de esquema: nada foi criado na Receita. Na virada do leiaute (NT 009, 07/12/2026) a
         // produção pode ainda não ter trocado, ou já ter trocado: tenta uma vez o outro leiaute, mesma DPS.

@@ -4,6 +4,7 @@ import type { IbsCbsDps } from "./ibscbs";
 import { lerPercentual, tipoRetPisCofins, valoresRetencao, type PercentuaisRetencao } from "./retencoes";
 import { dataHoraBrasilia, el, esc, grupo } from "./xml";
 import { pisCofinsProprio } from "@/lib/empresa/regime";
+import { descontoProporcional, ehLocacao, ErroLocacao, grupoImovel, NBS_NAO_RESIDENCIAL, NBS_RESIDENCIAL, valorServicoLocacao, type DadosLocacao } from "@/lib/locacao/locacao";
 
 /**
  * Monta o XML da DPS v1.01 (esquema da produção restrita de 24/11/2026). O grupo IBS/CBS só sai quando `ibscbs`
@@ -111,6 +112,8 @@ export type DadosDps = {
   };
   /** IBS/CBS do Simples (NT 009). null/ausente = DPS sem nada de IBS/CBS. */
   ibscbs?: IbsCbsDps | null;
+  /** Nota de aluguel (99.03): imóvel e valores; vServ sai de copropriedade × valor total. */
+  locacao?: DadosLocacao | null;
   substituicao?: { chaveSubstituida: string; codigoMotivo: "01" | "02" | "03" | "04" | "05" | "99"; motivo?: string | null } | null;
 };
 
@@ -156,9 +159,9 @@ export function totalTributos(p: DadosDps["prestador"]): string {
 export class ErroCadastroDps extends Error {}
 
 /** Grupo IBSCBS da DPS: indicador da operação e CST/cClassTrib; os valores a Sefin calcula (validar na restrita). */
-export function grupoIbsCbs(i: IbsCbsDps | null | undefined): string {
+export function grupoIbsCbs(i: IbsCbsDps | null | undefined, imovel = ""): string {
   if (!i) return "";
-  return grupo("IBSCBS", el("cIndOp", i.cIndOp) + grupo("valores", grupo("trib", el("CST", i.cst) + el("cClassTrib", i.cClassTrib))));
+  return grupo("IBSCBS", el("cIndOp", i.cIndOp) + imovel + grupo("valores", grupo("trib", el("CST", i.cst) + el("cClassTrib", i.cClassTrib))));
 }
 
 /** ISS fixo no Simples (ex.: escritório contábil, LC 123 art. 18 §22-A): federais no SN, ISS por fora (validar na restrita). */
@@ -220,9 +223,35 @@ export function tributosFederais(
   return corpo ? grupo("tribFed", corpo) : "";
 }
 
+/** Confere a nota de aluguel e devolve o grupo <imovel> do IBSCBS (vazio quando não é aluguel). */
+function imovelDaNota(d: DadosDps, v101: boolean): string {
+  const aluguel = ehLocacao(d.servico.codigoTributacaoNacional);
+  if (!aluguel) {
+    if (d.locacao) throw new ErroCadastroDps("Os dados do imóvel só vão em nota de aluguel (código 99.03).");
+    return "";
+  }
+  if (!d.locacao) throw new ErroCadastroDps("Nota de aluguel (código 99.03) precisa do imóvel: escolha o imóvel na Nova nota.");
+  if (!v101) throw new ErroCadastroDps("Nota de aluguel só sai no leiaute da reforma (1.02).");
+  if (!d.ibscbs) throw new ErroCadastroDps("Nota de aluguel sai sempre com o IBS/CBS: faltam os códigos do IBS/CBS.");
+  if (!d.ibscbs.cIndOp.startsWith("02")) throw new ErroCadastroDps("Nota de aluguel usa indicador de operação de imóvel (02xxxx).");
+  const nbs = d.locacao.residencial ? NBS_RESIDENCIAL : NBS_NAO_RESIDENCIAL;
+  if (d.servico.codigoNbs && d.servico.codigoNbs !== NBS_RESIDENCIAL && d.servico.codigoNbs !== NBS_NAO_RESIDENCIAL) {
+    throw new ErroCadastroDps("Nota de aluguel usa a NBS 1.1002.10.00 (residencial) ou 1.1002.20.00 (não residencial).");
+  }
+  if (d.servico.codigoNbs && d.servico.codigoNbs !== nbs) throw new ErroCadastroDps("A NBS da nota não bate com o tipo do imóvel (residencial ou não).");
+  if (d.valores.issRetido) throw new ErroCadastroDps("Aluguel não tem ISS: desmarque o ISS retido.");
+  try {
+    return grupoImovel(d.locacao);
+  } catch (e) {
+    if (e instanceof ErroLocacao) throw new ErroCadastroDps(e.message);
+    throw e;
+  }
+}
+
 export function montarDps(d: DadosDps): { xml: string; idDps: string } {
   const idDps = montarIdDps(d.prestador.codMunicipio, d.prestador.cnpj, d.serie, d.numero);
-  const vServ = dinheiro(d.valores.valorServico);
+  const aluguel = ehLocacao(d.servico.codigoTributacaoNacional) && d.locacao ? d.locacao : null;
+  const vServ = aluguel ? valorServicoLocacao(aluguel) : dinheiro(d.valores.valorServico);
   if (!lerValor(vServ).greaterThan(0)) throw new Error("valor do serviço precisa ser maior que zero");
   if (d.servico.descricao.trim().length === 0 || d.servico.descricao.length > 2000) {
     throw new Error("descrição do serviço precisa ter de 1 a 2000 caracteres");
@@ -237,6 +266,9 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
   const v101 = leiaute !== "1.00"; // 1.01 e 1.02 têm a mesma DPS (a 1.02 só muda a versao, a chave da NFS-e e grupos que não usamos)
   if (!v101 && d.ibscbs) throw new ErroCadastroDps("IBS/CBS na DPS só no leiaute 1.01 (produção a partir de 07/12/2026). Desligue NFSE_IBSCBS_SIMPLES ou mude NFSE_LEIAUTE.");
   if (d.prestador.opSimpNac === 1 && !d.ibscbs && v101) throw new ErroCadastroDps("Empresa do Regime Normal emite com IBS/CBS: faltam os códigos do IBS/CBS da nota.");
+  const imovel = imovelDaNota(d, v101);
+  // códigos 99 (sem ISS e sem ICMS): não incidência do ISSQN (E0532), sem alíquota (E0602)
+  const semIss = /^99\d{4}$/.test(d.servico.codigoTributacaoNacional);
 
   const t = d.tomador;
   const endToma = t.endereco
@@ -266,10 +298,13 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     el("regApIBSCBSSN", d.ibscbs?.regApIBSCBSSN ?? null) + // Release 4 da NT 009 (só no modo completo)
     el("regEspTrib", issFixo ? "6" : "0");
 
-  const tribMun =
-    el("tribISSQN", "1") +
-    el("tpRetISSQN", d.valores.issRetido ? "2" : "1") +
-    (d.valores.issRetido && d.valores.aliquotaIss ? el("pAliq", aliquotaXml(d.valores.aliquotaIss)) : "");
+  const tribMun = semIss
+    ? el("tribISSQN", "4") + el("tpRetISSQN", "1")
+    : el("tribISSQN", "1") +
+      el("tpRetISSQN", d.valores.issRetido ? "2" : "1") +
+      (d.valores.issRetido && d.valores.aliquotaIss ? el("pAliq", aliquotaXml(d.valores.aliquotaIss)) : "");
+  const descIncond = aluguel ? descontoProporcional(aluguel.descontoIncondicionado, aluguel.copropriedade) : null;
+  const descCond = aluguel ? descontoProporcional(aluguel.descontoCondicionado, aluguel.copropriedade) : null;
 
   const infDps =
     el("tpAmb", d.ambiente === "producao" ? "1" : "2") +
@@ -312,9 +347,10 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     grupo(
       "valores",
       grupo("vServPrest", el("vServ", vServ)) +
+        grupo("vDescCondIncond", el("vDescIncond", descIncond) + el("vDescCond", descCond)) +
         grupo("trib", grupo("tribMun", tribMun) + tributosFederais(vServ, d.valores.retencoes, leiaute, pisCofinsProprio(d.prestador.regime, d.competencia)) + grupo("totTrib", totTrib)),
     ) +
-    grupoIbsCbs(d.ibscbs);
+    grupoIbsCbs(d.ibscbs, imovel);
 
   const xml = `<DPS xmlns="${NS_NFSE}" versao="${leiaute}"><infDPS Id="${esc(idDps)}">${infDps}</infDPS></DPS>`;
   return { xml, idDps };

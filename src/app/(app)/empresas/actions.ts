@@ -56,6 +56,8 @@ const empresaSchema = z.object({
   p_trib_mun: percentualTributos("tributos municipais"),
   // ISS fixo (sociedade de profissionais): DPS com regEspTrib 6, sem alíquota e sem ISS retido
   regime_iss: z.enum(["normal", "sociedade_profissionais"]).default("normal"),
+  // aluga, cede ou arrenda imóveis (0041): Imóveis no menu e nota de aluguel
+  locacao_imoveis: z.string().optional().transform((v) => v === "on" || v === "true"),
   // IBS/CBS do Simples (NT 009): regApIBSCBSSN e cAtvSN padrão
   regime_ibscbs_sn: z.coerce.number().int().min(1).max(3).default(1),
   cativ_sn: z.string().trim().optional().transform((v) => v || null)

@@ -337,3 +337,8 @@ codigo,descricao
 390101,Serviços de ourivesaria e lapidação (quando o material for fornecido pelo tomador do serviço).
 400101,Obras de arte sob encomenda.
 990101,Serviços sem a incidência de ISSQN e ICMS
+990301,Locação de bens imóveis
+990302,Cessão onerosa de bens imóveis
+990303,Arrendamento de bens imóveis
+990304,"Servidão, cessão de uso ou de espaço de bens imóveis"
+990305,Permissão de uso ou direito de passagem de bens imóveis
