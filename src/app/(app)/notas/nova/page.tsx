@@ -2,9 +2,6 @@ import { Suspense } from "react";
 import { CampoCnpj } from "@/components/campo-cnpj";
 import { CampoMunicipio } from "@/components/campo-municipio";
 import { PassosNota, type Escolhido } from "@/components/passos-nota";
-import { CamposTomador } from "@/components/campos-tomador";
-import { Janela } from "@/components/janela";
-import Link from "next/link";
 import { CamposServico } from "@/components/campos-servico";
 import { Formulario } from "@/components/formulario";
 import { eEscritorio } from "@/lib/auth/permissoes";
@@ -19,7 +16,6 @@ import { codigoServico, documento } from "@/lib/formato";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { calcularNota, EXEMPLO_RETENCAO, lerPercentual, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { salvarNota } from "../actions";
-import { salvarTomador } from "../../cadastros/actions";
 
 /** pct_ret_* do banco → campos ret_* do formulário ("11,00") */
 function retencoesTela(l: Record<string, unknown>): Valores {
@@ -131,15 +127,17 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
   let tomadorEsc: Escolhido = null;
   let servicoEsc: Escolhido = null;
   let servicoId: string | undefined;
-  // tomador novo: abre a janela de cadastro; ao gravar, volta para cá com ?tomador=<id>
-  let novoTomador: { tipo_documento: string; documento: string; nome: string } | null = null;
-  const semTomador = new URLSearchParams();
-  for (const [k, val] of Object.entries(busca)) if (val && !["tomador", "tdoc", "tnome"].includes(k)) semTomador.set(k, String(val));
-  if (p.empresa) semTomador.set("empresa", p.empresa);
-  const voltarNota = `/notas/nova?${semTomador.toString()}`;
+  // tomador novo: os dados vêm da Receita (CNPJ) direto em "Dados da nota"; ao emitir ou salvar rascunho ele vai para os cadastros
+  let tomadorNovo = false;
   if (p.tomador === "novo" && p.empresa) {
     const doc = (p.tdoc ?? "").replace(/\D/g, "");
-    novoTomador = { tipo_documento: doc.length === 14 ? "CNPJ" : "CPF", documento: doc, nome: p.tnome ?? "" };
+    tomadorNovo = true;
+    v = { ...v, empresa_id: p.empresa, tomador_tipo: doc.length === 14 ? "CNPJ" : "CPF", tomador_documento: doc, tomador_nome: p.tnome ?? "" };
+    tomadorEsc = {
+      titulo: doc.length === 14 ? `Novo tomador · CNPJ ${documento(doc)}` : doc ? `Novo tomador · CPF ${documento(doc)}` : `Novo tomador${p.tnome ? ` · ${p.tnome}` : ""}`,
+      detalhe: doc.length === 14 ? "Os dados vêm da Receita em \"Dados da nota\". Confira e emita: ele fica salvo nos tomadores da empresa." : "Preencha os dados em \"Dados da nota\". Ao emitir, ele fica salvo nos tomadores da empresa.",
+      novo: true,
+    };
   } else if (p.tomador && p.empresa) {
     const { data: t } = await db.from("tomador").select("*").eq("empresa_id", p.empresa).eq("id", p.tomador).maybeSingle();
     if (t) {
@@ -250,10 +248,16 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <input type="hidden" name="origem" value={origem} />
           {v.documento_origem_id && <input type="hidden" name="documento_origem_id" value={v.documento_origem_id} />}
           <input type="hidden" name="empresa_id" value={emp?.id ?? ""} />
+          {tomadorNovo && <p className="msg ok largo" style={{ margin: 0 }}>Tomador novo: com CNPJ, os dados abaixo vêm da Receita. Confira o endereço e o e-mail. Ao emitir (ou salvar rascunho), ele fica salvo em Tomadores.</p>}
+          <div className="pilha-campo">
           <label>Tomador
             <select name="tomador_tipo" defaultValue={v.tomador_tipo ?? "CPF"}><option value="CPF">CPF</option><option value="CNPJ">CNPJ</option></select>
           </label>
-          <label>CPF/CNPJ<CampoCnpj name="tomador_documento" defaultValue={v.tomador_documento} required tipo="tomador_tipo" municipio="tomador_cod_municipio"
+          {/* selo Simples/MEI/não optante, preenchido pela busca do CNPJ */}
+          <div data-selo-tributacao aria-live="polite" />
+          </div>
+          <input type="hidden" name="tributacao" defaultValue="" />
+          <label>CPF/CNPJ<CampoCnpj name="tomador_documento" defaultValue={v.tomador_documento} required tipo="tomador_tipo" municipio="tomador_cod_municipio" buscarAoAbrir={tomadorNovo && (v.tomador_documento ?? "").length === 14}
             campos={{ razao_social: "tomador_nome", email: "tomador_email", cep: "tomador_cep", cod_municipio: "tomador_cod_municipio", logradouro: "tomador_logradouro", numero: "tomador_numero", complemento: "tomador_complemento", bairro: "tomador_bairro" }} /></label>
           <label className="largo">Nome do tomador<input name="tomador_nome" defaultValue={v.tomador_nome} required /></label>
           <label>E-mail<input name="tomador_email" type="email" defaultValue={v.tomador_email} /></label>
@@ -320,16 +324,6 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <div id="resumo-acoes" hidden={!pronto} />
         </aside>
       </div>
-      {novoTomador && p.empresa && (
-        <Janela titulo="Novo tomador" fechar={voltarNota}>
-          <Formulario acao={salvarTomador} className="grade"
-            botao={<><button type="submit">Cadastrar e voltar para a nota</button><Link className="botao secundario" href={voltarNota} replace scroll={false}>Cancelar</Link></>}>
-            <input type="hidden" name="empresa_id" value={p.empresa} />
-            <input type="hidden" name="voltar" value={voltarNota} />
-            <CamposTomador e={novoTomador} buscarAoAbrir />
-          </Formulario>
-        </Janela>
-      )}
     </>
   );
 }
