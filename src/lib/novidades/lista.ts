@@ -79,6 +79,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "No **Repetir mês anterior**, a lista de notas agora vem em **ordem alfabética pelo tomador** e tem uma caixa de **pesquisa** (nome, CPF/CNPJ, serviço ou descrição). Clique no título de uma coluna para ordenar por ela. As marcadas que a pesquisa esconde continuam marcadas.",
     link: (p) => (temModulo(p, "emissor") ? "/notas/repetir" : null),
   },
+  {
+    id: "2026-12-tomador-na-nota",
+    ajuda: "tomador-na-nota",
+    data: "2026-12-17",
+    titulo: "Tomador novo direto na nota",
+    icone: "⚡",
+    texto: "Cliente novo na **Nova nota**? Digite o **CNPJ** e clique em **+ Cadastrar novo tomador**: os dados vêm da Receita direto em **Dados da nota**, sem abrir outra janela. Ao emitir, o tomador fica salvo nos cadastros.",
+    link: (p) => (temModulo(p, "emissor") ? "/notas/nova" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

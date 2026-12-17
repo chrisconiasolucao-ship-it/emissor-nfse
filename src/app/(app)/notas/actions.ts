@@ -55,6 +55,8 @@ const notaSchema = z
     tomador_numero: opc(60),
     tomador_complemento: opc(),
     tomador_bairro: opc(),
+    // selo da Receita (Simples/MEI/não optante) quando o tomador novo veio pelo CNPJ na própria nota
+    tributacao: z.enum(["MEI", "SIMPLES", "NAO_OPTANTE", ""]).optional().transform((v) => v || undefined),
     codigo_tributacao_nacional: txt(6).regex(/^\d{6}$/, "código de tributação com 6 dígitos"),
     codigo_nbs: opc(9),
     descricao: txt(2000).min(1, "informe a descrição"),
@@ -90,8 +92,9 @@ const notaSchema = z
     path: ["motivo_substituicao"],
   });
 
-async function garantirTomador(db: Awaited<ReturnType<typeof supabaseServidor>>, empresaId: string, t: LinhaNota["tomador"]): Promise<string> {
+async function garantirTomador(db: Awaited<ReturnType<typeof supabaseServidor>>, empresaId: string, t: LinhaNota["tomador"], tributacao?: string): Promise<string> {
   const linha = {
+    ...(tributacao ? { tributacao } : {}),
     empresa_id: empresaId,
     tipo_documento: t.tipoDocumento,
     documento: t.documento,
@@ -132,7 +135,7 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
       d.tomador_cep && d.tomador_cod_municipio && d.tomador_logradouro
         ? { cep: d.tomador_cep.replace(/\D/g, ""), codMunicipio: d.tomador_cod_municipio, logradouro: d.tomador_logradouro, numero: d.tomador_numero ?? "S/N", complemento: d.tomador_complemento, bairro: d.tomador_bairro ?? "NÃO INFORMADO" }
         : null,
-  });
+  }, d.tributacao);
   const valor = dinheiro(d.valor);
   const competencia = `${d.competencia}-01`;
   const { data: emp } = await db.from("empresa").select("regime_iss").eq("id", d.empresa_id).single();
