@@ -238,14 +238,15 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
       servicoEsc = { titulo: sv.nome || String(sv.descricao).slice(0, 80), codigo: codigoServico(cod), detalhe: sv.valor_padrao != null ? `valor padrão ${reais(sv.valor_padrao)}` : "sem valor padrão, informe o valor", origem: sv.origem ?? undefined };
     }
   }
-  // empresa que aluga imóveis: escolher o imóvel (?imovel=) ou, com o tomador escolhido, o imóvel de costume dele
+  // empresa com atividade de locação: só vira nota de aluguel quando escolhe o imóvel (?imovel=); o tomador inquilino
+  // só faz o imóvel dele aparecer em destaque (a empresa pode ter outras atividades e emitir nota comum para ele)
   const empAluga = p.empresa ? Boolean((await db.from("empresa").select("locacao_imoveis").eq("id", p.empresa).maybeSingle()).data?.locacao_imoveis) : false;
   const imoveisAtivos = empAluga && p.empresa && !deNota
     ? (((await db.from("imovel").select("id, apelido, tomador_id, residencial").eq("empresa_id", p.empresa).eq("ativo", true).order("apelido")).data ?? []) as { id: string; apelido: string; tomador_id: string | null; residencial: boolean }[])
     : [];
-  const doTomador = p.tomador && !p.imovel && !p.servico ? imoveisAtivos.filter((i) => i.tomador_id === p.tomador) : [];
-  // ?imovel=nenhum: nota comum, mesmo com o tomador inquilino de um imóvel
-  const imovelPedido = p.imovel === "nenhum" ? undefined : (p.imovel ?? (doTomador.length === 1 ? doTomador[0]!.id : undefined));
+  const doTomador = p.tomador ? imoveisAtivos.filter((i) => i.tomador_id === p.tomador) : [];
+  // ?imovel=nenhum (ou sem ?imovel): nota comum
+  const imovelPedido = p.imovel === "nenhum" ? undefined : p.imovel;
   if (imovelPedido && p.empresa && !deNota) {
     const { data: im } = await db.from("imovel").select("*").eq("empresa_id", p.empresa).eq("id", imovelPedido).maybeSingle();
     if (im) {
@@ -338,9 +339,11 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           {imoveisAtivos.length > 0 && !aluguel && (
             <section className="cartao" aria-labelledby="t-aluguel">
               <h2 id="t-aluguel" style={{ margin: 0 }}>Nota de aluguel</h2>
-              <p className="suave" style={{ marginTop: 4 }}>Escolha o imóvel: o código 99.03, a NBS, os valores e o inquilino de costume vêm do cadastro.</p>
+              <p className="suave" style={{ marginTop: 4 }}>{doTomador.length > 0
+                ? "Este tomador é inquilino de imóvel da empresa. Se a nota for do aluguel, clique no imóvel; se for de outro serviço, siga normalmente abaixo."
+                : "Só se a nota for de aluguel: escolha o imóvel e o código 99.03, a NBS, os valores e o inquilino de costume vêm do cadastro. Para outro serviço, siga normalmente abaixo."}</p>
               <div className="acoes" style={{ flexWrap: "wrap" }}>
-                {imoveisAtivos.map((i) => <Link key={i.id} className="botao mini secundario" href={`/notas/nova?empresa=${p.empresa}&imovel=${i.id}${p.tomador ? `&tomador=${p.tomador}` : ""}`}>{i.apelido}</Link>)}
+                {[...doTomador, ...imoveisAtivos.filter((i) => !doTomador.includes(i))].map((i) => <Link key={i.id} className={`botao mini ${doTomador.includes(i) ? "" : "secundario"}`} href={`/notas/nova?empresa=${p.empresa}&imovel=${i.id}${p.tomador ? `&tomador=${p.tomador}` : ""}`}>{doTomador.includes(i) ? `Aluguel: ${i.apelido}` : i.apelido}</Link>)}
               </div>
             </section>
           )}

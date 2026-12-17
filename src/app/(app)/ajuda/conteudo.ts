@@ -290,7 +290,7 @@ const NOVAS: Secao[] = [
 </ol>
 <h4>3. Emitir a nota do aluguel</h4>
 <ol>
-<li>Em <strong>Imóveis</strong>, clique em <strong>Emitir</strong> no imóvel. Também dá para começar por <strong>Nova nota</strong> (quadro <strong>Nota de aluguel</strong>, escolha o imóvel) ou pelo <strong>Emitir</strong> do inquilino em Tomadores (o imóvel dele já vem escolhido).</li>
+<li>Em <strong>Imóveis</strong>, clique em <strong>Emitir</strong> no imóvel. Também dá para começar por <strong>Nova nota</strong> (quadro <strong>Nota de aluguel</strong>, escolha o imóvel) ou escolhendo o inquilino: o imóvel dele aparece em destaque no quadro <strong>Nota de aluguel</strong>, e só vira nota de aluguel se você clicar nele. Assim a empresa que também presta outros serviços emite nota comum para o mesmo cliente sem mudar nada.</li>
 <li>Confira a <strong>competência</strong>, o <strong>valor total cobrado</strong>, o <strong>vencimento</strong> e as parcelas do mês.</li>
 <li>No <strong>Resumo</strong>, à direita, veja a prévia: valor da nota (a sua parte), parcelas fora da base, <strong>base do IBS/CBS</strong> e a estimativa da CBS e do IBS.</li>
 <li>Clique em <strong>Emitir</strong>.</li>
