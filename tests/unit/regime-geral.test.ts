@@ -1,0 +1,132 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { ehRegimeGeral, opSimpNacDoRegime, pisCofinsProprio, rotuloRegime } from "@/lib/empresa/regime";
+import { ErroCadastroDps, montarDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
+import { modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+
+const XSD = resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd");
+function validarXsd(xml: string): { ok: boolean; saida: string } {
+  const dir = mkdtempSync(join(tmpdir(), "dps-rg-"));
+  const arq = join(dir, "dps.xml");
+  writeFileSync(arq, xml);
+  try {
+    return { ok: true, saida: execFileSync("xmllint", ["--noout", "--schema", XSD, arq], { stdio: "pipe" }).toString() };
+  } catch (e) {
+    return { ok: false, saida: (e as { stderr?: Buffer }).stderr?.toString() ?? String(e) };
+  }
+}
+
+const ibscbs = { cIndOp: "100301", cst: "000", cClassTrib: "000001", regApIBSCBSSN: null, cAtvSN: null };
+
+const presumido: DadosDps = {
+  ambiente: "restrita",
+  emitidaEm: new Date("2026-12-17T12:15:00Z"),
+  serie: "900",
+  numero: 7,
+  competencia: "2026-12-01",
+  prestador: { cnpj: "11222333000181", codMunicipio: "4301602", opSimpNac: 1, regime: "LUCRO_PRESUMIDO", pTotTrib: { fed: "13.45", est: null, mun: "5" } },
+  tomador: {
+    tipoDocumento: "CNPJ",
+    documento: "11.444.777/0001-61",
+    nome: "CLIENTE DE TESTE LTDA",
+    endereco: { codMunicipio: "4301602", cep: "96400-000", logradouro: "RUA DAS FLORES", numero: "100", bairro: "CENTRO" },
+  },
+  servico: { codMunicipioPrestacao: "4301602", codigoTributacaoNacional: "171901", codigoNbs: "113011000", descricao: "Serviços de contabilidade" },
+  valores: { valorServico: "1000.00", issRetido: false },
+  ibscbs,
+};
+
+describe("regime da empresa", () => {
+  it("opSimpNac: Presumido/Real = 1 (não optante), MEI = 2, ME/EPP = 3", () => {
+    expect(opSimpNacDoRegime("LUCRO_PRESUMIDO")).toBe(1);
+    expect(opSimpNacDoRegime("LUCRO_REAL")).toBe(1);
+    expect(opSimpNacDoRegime("MEI")).toBe(2);
+    expect(opSimpNacDoRegime("ME")).toBe(3);
+    expect(opSimpNacDoRegime("EPP")).toBe(3);
+    expect(ehRegimeGeral("LUCRO_REAL")).toBe(true);
+    expect(ehRegimeGeral("ME")).toBe(false);
+    expect(rotuloRegime("LUCRO_PRESUMIDO")).toBe("Lucro Presumido");
+    expect(rotuloRegime("EPP")).toBe("EPP");
+  });
+  it("PIS/COFINS próprios: Presumido 0,65/3, Real 1,65/7,6; só até a competência 12/2026; Simples não tem", () => {
+    expect(pisCofinsProprio("LUCRO_PRESUMIDO", "2026-12-01")).toEqual({ cst: "01", pis: "0.65", cofins: "3.00" });
+    expect(pisCofinsProprio("LUCRO_REAL", "2026-10-01")).toEqual({ cst: "01", pis: "1.65", cofins: "7.60" });
+    expect(pisCofinsProprio("LUCRO_PRESUMIDO", "2027-01-01")).toBeNull();
+    expect(pisCofinsProprio("ME", "2026-12-01")).toBeNull();
+  });
+});
+
+describe("DPS do Regime Normal", () => {
+  it("Lucro Presumido 12/2026: não optante, PIS/COFINS próprios, total aproximado e IBS/CBS, válida no XSD", () => {
+    const { xml } = montarDps(presumido);
+    expect(xml).toContain("<regTrib><opSimpNac>1</opSimpNac><regEspTrib>0</regEspTrib></regTrib>");
+    expect(xml).not.toContain("regApTribSN");
+    expect(xml).not.toContain("pTotTribSN");
+    expect(xml).toContain(
+      "<piscofins><CST>01</CST><vBCPisCofins>1000.00</vBCPisCofins><pAliqPis>0.65</pAliqPis><pAliqCofins>3.00</pAliqCofins><vPis>6.50</vPis><vCofins>30.00</vCofins><tpRetPisCofins>0</tpRetPisCofins></piscofins>",
+    );
+    expect(xml).toContain("<pTotTrib><pTotTribFed>13.45</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>5.00</pTotTribMun></pTotTrib>");
+    expect(xml).toContain("<IBSCBS><cIndOp>100301</cIndOp><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>");
+    expect(xml).not.toContain("cAtvSN");
+    const v = validarXsd(xml);
+    expect(v.saida).not.toMatch(/fails to validate/);
+    expect(v.ok).toBe(true);
+  });
+  it("Lucro Real sem retenção: alíquotas próprias do Real (1,65% e 7,6%)", () => {
+    const { xml } = montarDps({ ...presumido, prestador: { ...presumido.prestador, regime: "LUCRO_REAL" } });
+    expect(xml).toContain("<pAliqPis>1.65</pAliqPis><pAliqCofins>7.60</pAliqCofins><vPis>16.50</vPis><vCofins>76.00</vCofins><tpRetPisCofins>0</tpRetPisCofins>");
+    expect(validarXsd(xml).ok).toBe(true);
+  });
+  it("Lucro Real com PIS/COFINS/CSLL retidos: vai o percentual retido e tipo de retenção 3, válida no XSD", () => {
+    const { xml } = montarDps({
+      ...presumido,
+      prestador: { ...presumido.prestador, regime: "LUCRO_REAL" },
+      valores: { valorServico: "1000.00", issRetido: false, retencoes: { pis: "0.65", cofins: "3", csll: "1", irrf: "1.5" } },
+    });
+    expect(xml).toContain("<pAliqPis>0.65</pAliqPis><pAliqCofins>3.00</pAliqCofins><vPis>6.50</vPis><vCofins>30.00</vCofins><tpRetPisCofins>3</tpRetPisCofins>");
+    expect(xml).toContain("<vRetIRRF>15.00</vRetIRRF><vRetCSLL>10.00</vRetCSLL>");
+    expect(validarXsd(xml).ok).toBe(true);
+  });
+  it("competência de 2027: sem PIS/COFINS próprios (a CBS substitui); sem percentuais, indTotTrib 0", () => {
+    const { xml } = montarDps({ ...presumido, competencia: "2027-01-01", emitidaEm: new Date("2027-01-10T12:00:00Z"), prestador: { ...presumido.prestador, pTotTrib: null } });
+    expect(xml).not.toContain("piscofins");
+    expect(xml).not.toContain("tribFed");
+    expect(xml).toContain("<totTrib><indTotTrib>0</indTotTrib></totTrib>");
+    expect(xml).toContain("<IBSCBS>");
+    expect(validarXsd(xml).ok).toBe(true);
+  });
+  it("Regime Normal sem os códigos do IBS/CBS não monta a DPS", () => {
+    expect(() => montarDps({ ...presumido, ibscbs: null })).toThrow(ErroCadastroDps);
+  });
+  it("percentual de tributos fora da faixa é erro de cadastro", () => {
+    expect(() => totalTributos({ ...presumido.prestador, pTotTrib: { fed: "120" } })).toThrow(ErroCadastroDps);
+  });
+  it("Simples continua igual: ME/EPP com pTotTribSN e sem PIS/COFINS próprios", () => {
+    const { xml } = montarDps({ ...presumido, prestador: { cnpj: "11222333000181", codMunicipio: "4301602", opSimpNac: 3, regime: "ME", aliquotaSimples: "6.00" }, ibscbs: null });
+    expect(xml).toContain("<pTotTribSN>6.00</pTotTribSN>");
+    expect(xml).not.toContain("piscofins");
+  });
+});
+
+describe("IBS/CBS por regime", () => {
+  const entrada: EntradaIbsCbs = {
+    opSimpNac: 1,
+    regimeIbsCbsSn: 1,
+    cAtvSnEmpresa: "08",
+    servico: null,
+    correlacao: [{ indOp: "100301", cClassTrib: "000001" }],
+    cstDoCclasstrib: { "000001": "000" },
+  };
+  it("Regime Normal: grupo sempre ligado, mesmo com a chave do Simples desligada", () => {
+    expect(modoIbsCbsDaEmpresa("desligado", 1)).toBe("grupo");
+    expect(modoIbsCbsDaEmpresa(undefined, 1)).toBe("grupo");
+    expect(modoIbsCbsDaEmpresa("desligado", 3)).toBe("desligado");
+    expect(modoIbsCbsDaEmpresa("completo", 2)).toBe("completo");
+  });
+  it("Regime Normal nunca leva campos do Simples (regApIBSCBSSN, cAtvSN)", () => {
+    expect(resolverIbsCbs("completo", entrada)).toEqual({ cIndOp: "100301", cst: "000", cClassTrib: "000001", regApIBSCBSSN: null, cAtvSN: null });
+  });
+});

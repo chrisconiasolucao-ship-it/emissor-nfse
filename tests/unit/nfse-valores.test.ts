@@ -88,3 +88,13 @@ describe("lerEventoNfse", () => {
     expect(lerEventoNfse("lixo <<")).toBeNull();
   });
 });
+
+describe("IBS/CBS da NFS-e (Regime Normal, 17/12/2026)", () => {
+  it("lê vCBS e vIBSTot do grupo IBSCBS; sem o grupo, null", async () => {
+    const { lerValoresNfse } = await import("@/lib/nfse/nfse-valores");
+    const xml = readFileSync("tests/fixtures/nfse-171-portal.xml", "utf8");
+    expect(lerValoresNfse(xml)).toMatchObject({ valor_cbs: null, valor_ibs: null });
+    const comIbs = xml.replace(/<DPS /, "<IBSCBS><totCIBS><gIBS><vIBSTot>1.00</vIBSTot></gIBS><gCBS><vCBS>9.00</vCBS></gCBS></totCIBS></IBSCBS><DPS ");
+    expect(lerValoresNfse(comIbs)).toMatchObject({ valor_cbs: "9.00", valor_ibs: "1.00" });
+  });
+});

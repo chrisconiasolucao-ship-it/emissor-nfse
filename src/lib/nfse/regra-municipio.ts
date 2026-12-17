@@ -3,6 +3,8 @@
  * - Simples (opSimpNac 2 ou 3) com competência ≥ 2026-11-01 emite no Emissor Nacional mesmo que o
  *   município tenha "Emissor Nacional = Não".
  * - O município precisa estar "Ativo operacional" no painel da RFB.
+ * - Regime Normal (opSimpNac 1, desde 17/12/2026): mesma regra; se o município não aceitar a nota de empresa
+ *   fora do Simples, a própria Sefin recusa e o motivo aparece na nota.
  * - Competência anterior a 2026-11-01 em município com emissor próprio: permitido (a Sefin Nacional aceita,
  *   ex.: Bagé/RS competência 10/2026 emitida em 04/11/2026). A tela avisa que até 10/2026 o município usava o
  *   sistema da prefeitura (decisão do José, 02/12/2026; antes bloqueava como COMPETENCIA_RETROATIVA).
@@ -27,8 +29,8 @@ export function avaliarRegraMunicipio(args: {
   municipio: SituacaoMunicipio | null;
 }): ResultadoRegra {
   const { opSimpNac, competencia, municipio } = args;
-  if (opSimpNac !== 2 && opSimpNac !== 3) {
-    return { permitido: false, codigo: "REGIME_FORA_DO_ESCOPO", motivo: "A 1ª versão emite só para Simples Nacional (ME/EPP) e MEI." };
+  if (opSimpNac !== 1 && opSimpNac !== 2 && opSimpNac !== 3) {
+    return { permitido: false, codigo: "REGIME_FORA_DO_ESCOPO", motivo: "Regime da empresa não reconhecido. Confira o regime no cadastro da empresa." };
   }
   if (!municipio) {
     return {

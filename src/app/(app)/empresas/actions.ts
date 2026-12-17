@@ -18,18 +18,27 @@ import { LOGO_TAMANHO_MAX, tipoDaImagem } from "@/lib/empresa/logo";
 import { abrirTrocaEscritorio, concluirTrocasDaOrigem } from "@/lib/empresa/troca";
 import { consultarCnpj, EmpresaForaDoEscopo, sugerirEmpresa, type EmpresaSugerida } from "@/lib/empresa/consulta-cnpj";
 import { cnpjValido } from "@/lib/importacao/planilha";
+import { REGIMES } from "@/lib/empresa/regime";
 import { podeGerirUsuariosDaConta } from "@/lib/auth/usuarios-conta";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import type { Estado } from "../notas/actions";
+
+/** "13,45", "13.45" ou "" → número ou null (0 a 99,99%). */
+function percentualTributos(nome: string) {
+  return z.string().trim().optional()
+    .transform((v) => (!v ? null : v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v))
+    .refine((v) => v === null || /^\d{1,2}(\.\d{1,2})?$/.test(v), `${nome}: percentual de 0 a 99,99%`)
+    .transform((v) => (v === null ? null : Number(v)));
+}
 
 const empresaSchema = z.object({
   id: z.uuid().optional().or(z.literal("").transform(() => undefined)),
   cnpj: z.string().transform((v) => v.replace(/\D/g, "")).refine(cnpjValido, "CNPJ inválido"),
   razao_social: z.string().trim().min(1, "informe a razão social").max(300),
   nome_fantasia: z.string().trim().max(300).optional().transform((v) => v || null),
-  // AT-024: só Simples Nacional (ME/EPP) e MEI
-  regime: z.enum(["ME", "EPP", "MEI"], { message: "a 1ª versão emite só para Simples Nacional (ME/EPP) e MEI" }),
+  // Simples Nacional (ME/EPP), MEI e, desde 17/12/2026, Regime Normal (Lucro Presumido e Lucro Real)
+  regime: z.enum(REGIMES, { message: "escolha o regime da empresa" }),
   inscricao_municipal: z.string().trim().max(30).optional().transform((v) => v || null),
   cod_municipio: z.string().regex(/^\d{7}$/, "escolha o município na lista"),
   email: z.string().trim().max(200).optional().transform((v) => v || null),
@@ -41,6 +50,10 @@ const empresaSchema = z.object({
     .transform((v) => (!v ? null : v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v))
     .refine((v) => v === null || (/^\d{1,2}(\.\d{1,2})?$/.test(v)), "alíquota do Simples de 0 a 99,99%")
     .transform((v) => (v === null ? null : Number(v))),
+  // Regime Normal: percentuais aproximados de tributos na nota (pTotTrib)
+  p_trib_fed: percentualTributos("tributos federais"),
+  p_trib_est: percentualTributos("tributos estaduais"),
+  p_trib_mun: percentualTributos("tributos municipais"),
   // ISS fixo (sociedade de profissionais): DPS com regEspTrib 6, sem alíquota e sem ISS retido
   regime_iss: z.enum(["normal", "sociedade_profissionais"]).default("normal"),
   // IBS/CBS do Simples (NT 009): regApIBSCBSSN e cAtvSN padrão

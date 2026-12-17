@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
 import { redirect } from "next/navigation";
@@ -97,7 +98,7 @@ export default async function Empresas() {
 
       <section className="cartao abrir-empresa" aria-labelledby="t-abrir">
         <div className="cartao-cab" style={{ margin: 0 }}><h2 id="t-abrir">Abrir uma empresa</h2><span className="suave">o menu passa a mostrar painel, notas, tomadores e serviços dela</span></div>
-        <EscolhaEmpresa empresas={ativas.map((e) => ({ id: e.id, titulo: e.razao_social, detalhe: `CNPJ ${documento(e.cnpj)} · ${e.regime}`, direita: e.pausada ? "pausada" : undefined }))} autoFoco />
+        <EscolhaEmpresa empresas={ativas.map((e) => ({ id: e.id, titulo: e.razao_social, detalhe: `CNPJ ${documento(e.cnpj)} · ${rotuloRegime(e.regime)}`, direita: e.pausada ? "pausada" : undefined }))} autoFoco />
       </section>
 
       <div className="indicadores">
@@ -134,7 +135,7 @@ export default async function Empresas() {
                     <tr key={e.id}>
                       <td>
                         <a className="nome-link" href={abrir(e.id)}>{e.razao_social}</a>
-                        <span className="suave">{documento(e.cnpj)} · {e.regime}{e.pausada ? " · pausada" : ""}</span>
+                        <span className="suave">{documento(e.cnpj)} · {rotuloRegime(e.regime)}{e.pausada ? " · pausada" : ""}</span>
                       </td>
                       <td className="num"><a href={abrir(e.id, `/notas?situacao=autorizada&competencia=${atual.slice(0, 7)}`)}>{c?.autorizada ?? 0}</a></td>
                       <td className="num"><a href={abrir(e.id, "/notas?situacao=na_fila")}>{c?.fila ?? 0}</a></td>

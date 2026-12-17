@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import "server-only";
 import { eEscritorio, type Perfil } from "@/lib/auth/permissoes";
 import { diasParaVencer } from "@/lib/crypto/pfx";
@@ -129,11 +130,12 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
   const situacaoEfetiva = (n: { situacao: string; chave_acesso?: string | null }, fora: Map<string, string>) =>
     n.situacao === "autorizada" && n.chave_acesso && fora.has(n.chave_acesso) ? fora.get(n.chave_acesso)! : n.situacao;
 
-  /** ISS (vISSQN) lido do XML autorizado das notas deste sistema, por documento. */
-  const valoresDoXml = async (ids: string[]): Promise<Map<string, { valor_iss: string | number | null }>> => {
-    const m = new Map<string, { valor_iss: string | number | null }>();
+  /** ISS (vISSQN), CBS e IBS lidos do XML autorizado das notas deste sistema, por documento. */
+  type DoXml = { valor_iss: string | number | null; valor_cbs?: string | number | null; valor_ibs?: string | number | null };
+  const valoresDoXml = async (ids: string[]): Promise<Map<string, DoXml>> => {
+    const m = new Map<string, DoXml>();
     for (let k = 0; k < ids.length; k += 150) {
-      const { data, error } = await db.from("nfse_valores").select("documento_id, valor_iss").in("documento_id", ids.slice(k, k + 150));
+      const { data, error } = await db.from("nfse_valores").select("documento_id, valor_iss, valor_cbs, valor_ibs").in("documento_id", ids.slice(k, k + 150));
       if (error) throw new Error(error.message);
       for (const v of data ?? []) m.set(v.documento_id, v);
     }
@@ -173,17 +175,21 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
     const soImportadas = f.situacao === "importada";
     const doSistema = soImportadas ? [] : notas;
 
-    type Linha = { valor: string | null; iss: string | null; retido: boolean; federal: string | null; valida: boolean; situacao: string };
+    type Linha = { valor: string | null; iss: string | null; retido: boolean; federal: string | null; ibscbs: string | null; valida: boolean; situacao: string };
+    /** CBS + IBS apurados na NFS-e; null quando a nota não traz o grupo IBS/CBS */
+    const somaIbsCbs = (cbs: unknown, ibs: unknown): string | null =>
+      cbs == null && ibs == null ? null : total([cbs == null ? null : String(cbs), ibs == null ? null : String(ibs)]);
     const FED = ["valor_ret_inss", "valor_ret_irrf", "valor_ret_csll", "valor_ret_pis", "valor_ret_cofins"] as const;
     const resumoSistema = (n: (typeof notas)[number]): Linha => {
-      const doXml = n.documento_id ? xmlDe.get(n.documento_id)?.valor_iss : null;
+      const xml = n.documento_id ? xmlDe.get(n.documento_id) : undefined;
+      const doXml = xml?.valor_iss;
       const issNota = doXml != null ? String(doXml) : n.iss_retido ? (n.valor_iss != null ? String(n.valor_iss) : issRetido(n)) : null;
       const fed = total(FED.map((k) => (n[k] == null ? null : String(n[k]))));
-      return { valor: n.valor_servico == null ? null : String(n.valor_servico), iss: issNota, retido: Boolean(n.iss_retido), federal: lerValor(fed).greaterThan(0) ? fed : null, valida: n.situacao === "autorizada", situacao: n.situacao };
+      return { valor: n.valor_servico == null ? null : String(n.valor_servico), iss: issNota, retido: Boolean(n.iss_retido), federal: lerValor(fed).greaterThan(0) ? fed : null, ibscbs: somaIbsCbs(xml?.valor_cbs, xml?.valor_ibs), valida: n.situacao === "autorizada", situacao: n.situacao };
     };
     const resumoImportada = (d: Importada): Linha => {
       const fed = total([d.ret_inss, d.ret_irrf, d.ret_csll, d.ret_pis, d.ret_cofins]);
-      return { valor: d.valor == null ? null : String(d.valor), iss: d.valor_iss == null ? null : String(d.valor_iss), retido: Boolean(d.iss_retido), federal: lerValor(fed).greaterThan(0) ? fed : null, valida: situacaoImportada(d) === "autorizada", situacao: situacaoImportada(d) };
+      return { valor: d.valor == null ? null : String(d.valor), iss: d.valor_iss == null ? null : String(d.valor_iss), retido: Boolean(d.iss_retido), federal: lerValor(fed).greaterThan(0) ? fed : null, ibscbs: somaIbsCbs(d.valor_cbs, d.valor_ibs), valida: situacaoImportada(d) === "autorizada", situacao: situacaoImportada(d) };
     };
     const simNao = (l: Linha, lida = true) => (!lida ? "—" : l.retido ? "Sim" : "Não");
     const linhas: Celula[][] = [];
@@ -201,7 +207,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         t?.nome ?? "—",
         documento(t?.documento),
         codigoServico(n.codigo_tributacao_nacional),
-        r.valor, r.iss, simNao(r), r.federal,
+        r.valor, r.iss, simNao(r), r.federal, r.ibscbs,
         { selo: n.situacao, texto: `${ROTULO[n.situacao] ?? n.situacao}${foraAqui ? " na Receita" : ""}` },
       ]);
     }
@@ -213,7 +219,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         d.numero_nfse ?? "—", dataBR(d.emitida_em), mesAno(d.competencia),
         ...(varias ? [nomeEmpresa(d.empresa_id)] : []),
         d.outra_parte ?? "—", documento(d.outra_parte_documento), "—",
-        r.valor, r.iss, simNao(r, d.lida !== false), r.federal,
+        r.valor, r.iss, simNao(r, d.lida !== false), r.federal, r.ibscbs,
         s === "autorizada" ? { selo: "autorizada", texto: "Importada (ADN/XML)" } : { selo: s, texto: `${ROTULO[s] ?? s} (importada)` },
       ]);
     }
@@ -222,7 +228,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
       ...(varias ? [{ rotulo: "Empresa", largura: 1.4 }] : []),
       { rotulo: "Tomador", largura: 1.6 }, { rotulo: "CPF/CNPJ" }, { rotulo: "Serviço" },
       { rotulo: "Valor", tipo: "valor" as const }, { rotulo: "ISS", tipo: "valor" as const }, { rotulo: "ISS retido?" },
-      { rotulo: "Retenções federais", tipo: "valor" as const }, { rotulo: "Situação", tipo: "selo" as const, foraDoPdf: true },
+      { rotulo: "Retenções federais", tipo: "valor" as const }, { rotulo: "IBS/CBS", tipo: "valor" as const }, { rotulo: "Situação", tipo: "selo" as const, foraDoPdf: true },
     ];
     const validas = resumos.filter((r) => r.valida);
     const foraDoTotal = resumos.filter((r) => r.situacao === "cancelada" || r.situacao === "substituida");
@@ -231,17 +237,20 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
     const issRetidoTotal = total(validas.filter((r) => r.retido).map((r) => r.iss));
     const comRetencao = validas.filter((r) => r.federal);
     const totalFederal = total(comRetencao.map((r) => r.federal));
+    const comIbsCbs = validas.filter((r) => r.ibscbs);
+    const totalIbsCbs = total(comIbsCbs.map((r) => r.ibscbs));
     const valorFora = total(foraDoTotal.map((r) => r.valor));
     const canceladas = foraDoTotal.filter((r) => r.situacao === "cancelada").length;
     const substituidas = foraDoTotal.length - canceladas;
     const qtd = validas.length;
     const semImpostos = importadas.filter((d) => d.lida === false).length;
-    const vazios = colunas.length - 6;
+    const vazios = colunas.length - 7;
     const observacoes = [
       "Canceladas e substituídas (aqui ou no portal da Receita) aparecem na lista mas não entram nos totais.",
       "Importadas são NFS-e prestadas trazidas do ADN ou de XML (emitidas fora deste sistema); entram no total, sem repetir as que já são notas daqui.",
       "ISS é o valor apurado na NFS-e. Sem retenção, o ISS do Simples é pago no DAS; com retenção (Sim), quem recolhe é o tomador.",
     ];
+    if (comIbsCbs.length) observacoes.push("IBS/CBS é a soma da CBS e do IBS apurados pela Receita na NFS-e. Em 2026 é teste (CBS 0,9% e IBS 0,1%), sem recolhimento para quem informa na nota.");
     if (semImpostos) observacoes.push(`${semImpostos} ${semImpostos === 1 ? "nota importada ainda está" : "notas importadas ainda estão"} sem os impostos lidos do XML. Use Importar → Buscar notas na Receita para completar.`);
     return {
       ...base,
@@ -250,12 +259,13 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         subtitulo: `${nomeEscopo} · competência ${periodo(f.de, f.ate)}`,
         colunas,
         linhas,
-        total: [`Total sem canceladas (${qtd} ${qtd === 1 ? "nota" : "notas"})`, ...Array<Celula>(vazios).fill(null), totalValor, totalIss, null, totalFederal, null],
+        total: [`Total sem canceladas (${qtd} ${qtd === 1 ? "nota" : "notas"})`, ...Array<Celula>(vazios).fill(null), totalValor, totalIss, null, totalFederal, comIbsCbs.length ? totalIbsCbs : null, null],
         destaques: [
           { rotulo: "Notas no período", valor: String(qtd), sub: "autorizadas e importadas, sem canceladas" },
           { rotulo: "Valor total", valor: `R$ ${valorCurto(totalValor)}` },
           { rotulo: "ISS", valor: `R$ ${valorCurto(totalIss)}`, sub: lerValor(issRetidoTotal).greaterThan(0) ? `R$ ${valorCurto(issRetidoTotal)} retido pelos tomadores` : "nenhum retido" },
           { rotulo: "Retenções federais", valor: `R$ ${valorCurto(totalFederal)}`, sub: `em ${comRetencao.length} ${comRetencao.length === 1 ? "nota" : "notas"}` },
+          ...(comIbsCbs.length ? [{ rotulo: "IBS/CBS", valor: `R$ ${valorCurto(totalIbsCbs)}`, sub: `em ${comIbsCbs.length} ${comIbsCbs.length === 1 ? "nota" : "notas"}` }] : []),
           { rotulo: "Canceladas", valor: String(foraDoTotal.length), sub: foraDoTotal.length ? `R$ ${valorCurto(valorFora)} fora do total${substituidas ? ` · ${substituidas} substituída${substituidas > 1 ? "s" : ""}` : ""}` : undefined },
         ],
         observacoes,
@@ -548,7 +558,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
     qtdMes += noMes.length;
     linhas.push([
       { texto: e.razao_social, href: `/api/empresa-atual?id=${e.id}&para=/painel` },
-      documento(e.cnpj), e.regime, noMes.length, valorMes, noAno, rbt12,
+      documento(e.cnpj), rotuloRegime(e.regime), noMes.length, valorMes, noAno, rbt12,
       pend.length ? pend : { selo: "autorizada", texto: "nenhuma" },
       cert,
     ]);
@@ -557,7 +567,7 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
     ...base,
     relatorio: {
       titulo: "Resumo da carteira",
-      subtitulo: `${f.regime ? `Empresas ${f.regime}` : "Todas as empresas"} · competência ${mesAno(c)}`,
+      subtitulo: `${f.regime ? `Empresas ${rotuloRegime(f.regime)}` : "Todas as empresas"} · competência ${mesAno(c)}`,
       colunas: [{ rotulo: "Empresa", largura: 1.6 }, { rotulo: "CNPJ" }, { rotulo: "Regime" }, { rotulo: "Notas no mês", tipo: "inteiro" }, { rotulo: "Faturado no mês", tipo: "valor" }, { rotulo: `Acumulado ${c.slice(0, 4)}`, tipo: "valor" }, { rotulo: "RBT12", tipo: "valor" }, { rotulo: "Pendências", tipo: "selo", largura: 1.4 }, { rotulo: "Certificado", tipo: "selo" }],
       linhas,
       total: [`${doRegime.length} ${doRegime.length === 1 ? "empresa" : "empresas"}`, null, null, qtdMes, somaMes.length ? somar(...somaMes) : "0.00", null, null, null, null],

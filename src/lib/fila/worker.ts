@@ -1,7 +1,7 @@
 import { CertificadoVencido, SenhaCertificadoInvalida, type CertificadoAberto } from "@/lib/crypto/pfx";
 import { gerarDanfse, type NomeMunicipio } from "@/lib/nfse/danfse";
-import { ErroCadastroDps, leiautePadrao, montarDps, outroLeiaute, totalTributos, type DadosDps, type LeiauteDps } from "@/lib/nfse/dps-builder";
-import { resolverIbsCbs, type EntradaIbsCbs, type IbsCbsDps, type ModoIbsCbs } from "@/lib/nfse/ibscbs";
+import { ErroCadastroDps, leiautePadrao, montarDps, outroLeiaute, totalTributos, type DadosDps, type LeiauteDps, type PercentuaisTributos } from "@/lib/nfse/dps-builder";
+import { modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs, type IbsCbsDps, type ModoIbsCbs } from "@/lib/nfse/ibscbs";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
 import { dinheiro } from "@/lib/money";
@@ -27,7 +27,19 @@ export type NotaNaFila = {
 };
 
 export type ContextoNota = {
-  empresa: { cnpj: string; codMunicipio: string; opSimpNac: 2 | 3; inscricaoMunicipal?: string | null; aliquotaSimples?: string | null; regimeIss?: "normal" | "sociedade_profissionais" | null };
+  empresa: {
+    cnpj: string;
+    codMunicipio: string;
+    /** 1 = Regime Normal (Lucro Presumido/Real), 2 = MEI, 3 = ME/EPP */
+    opSimpNac: 1 | 2 | 3;
+    /** empresa.regime (ME, EPP, MEI, LUCRO_PRESUMIDO, LUCRO_REAL) */
+    regime?: string | null;
+    inscricaoMunicipal?: string | null;
+    aliquotaSimples?: string | null;
+    regimeIss?: "normal" | "sociedade_profissionais" | null;
+    /** Regime Normal: percentuais aproximados de tributos do cadastro */
+    pTotTrib?: PercentuaisTributos | null;
+  };
   municipio: SituacaoMunicipio | null;
   competencia: string;
   dados: Omit<DadosDps, "ambiente" | "emitidaEm" | "serie" | "numero" | "competencia" | "prestador">;
@@ -101,8 +113,8 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
   // cadastro incompleto para a DPS (ex.: ME/EPP sem alíquota do Simples): rejeita sem usar o certificado
   let ibscbs: IbsCbsDps | null;
   try {
-    ibscbs = resolverIbsCbs(p.modoIbsCbs ?? "desligado", ctx.ibscbs);
-    totalTributos({ cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, aliquotaSimples: ctx.empresa.aliquotaSimples });
+    ibscbs = resolverIbsCbs(modoIbsCbsDaEmpresa(p.modoIbsCbs, ctx.empresa.opSimpNac), ctx.ibscbs);
+    totalTributos({ cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, aliquotaSimples: ctx.empresa.aliquotaSimples, pTotTrib: ctx.empresa.pTotTrib });
     if (ctx.empresa.regimeIss === "sociedade_profissionais" && ctx.dados.valores.issRetido) {
       throw new ErroCadastroDps("Empresa com ISS fixo (sociedade de profissionais) não tem ISS retido pelo tomador. Desmarque o ISS retido e emita de novo.");
     }
@@ -138,7 +150,16 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     competencia: ctx.competencia,
     ibscbs,
     substituicao: ctx.substitui ? { chaveSubstituida: ctx.substitui.chave, codigoMotivo: ctx.substitui.codigoMotivo, motivo: ctx.substitui.motivo } : null,
-    prestador: { cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, inscricaoMunicipal: ctx.empresa.inscricaoMunicipal, aliquotaSimples: ctx.empresa.aliquotaSimples, regimeIss: ctx.empresa.regimeIss ?? "normal" },
+    prestador: {
+      cnpj: ctx.empresa.cnpj,
+      codMunicipio: ctx.empresa.codMunicipio,
+      opSimpNac: ctx.empresa.opSimpNac,
+      regime: ctx.empresa.regime ?? null,
+      inscricaoMunicipal: ctx.empresa.inscricaoMunicipal,
+      aliquotaSimples: ctx.empresa.aliquotaSimples,
+      regimeIss: ctx.empresa.regimeIss ?? "normal",
+      pTotTrib: ctx.empresa.pTotTrib ?? null,
+    },
   };
   const montarAssinada = (l: LeiauteDps) => {
     const { xml, idDps } = montarDps({ ...dadosDps, leiaute: l });

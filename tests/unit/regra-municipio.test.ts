@@ -25,6 +25,7 @@ describe("regra de município (AT-001 a AT-003)", () => {
   });
   it("município desconhecido e regime fora do escopo bloqueiam", () => {
     expect(avaliarRegraMunicipio({ opSimpNac: 3, competencia: "2026-11-01", municipio: null })).toMatchObject({ codigo: "MUNICIPIO_DESCONHECIDO" });
-    expect(avaliarRegraMunicipio({ opSimpNac: 1, competencia: "2026-11-01", municipio: bage })).toMatchObject({ codigo: "REGIME_FORA_DO_ESCOPO" });
+    expect(avaliarRegraMunicipio({ opSimpNac: 1, competencia: "2026-11-01", municipio: bage })).toEqual({ permitido: true }); // Regime Normal (17/12/2026)
+    expect(avaliarRegraMunicipio({ opSimpNac: 0, competencia: "2026-11-01", municipio: bage })).toMatchObject({ codigo: "REGIME_FORA_DO_ESCOPO" });
   });
 });

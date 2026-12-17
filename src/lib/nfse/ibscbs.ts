@@ -28,7 +28,8 @@ export type IbsCbsDps = {
 
 /** Dados lidos do banco para decidir os códigos da nota. */
 export type EntradaIbsCbs = {
-  opSimpNac: 2 | 3;
+  /** 1 = Regime Normal (Lucro Presumido/Real), 2 = MEI, 3 = ME/EPP */
+  opSimpNac: 1 | 2 | 3;
   /** empresa.regime_ibscbs_sn */
   regimeIbsCbsSn: 1 | 2 | 3;
   /** empresa.cativ_sn (padrão da empresa) */
@@ -41,6 +42,15 @@ export type EntradaIbsCbs = {
   cstDoCclasstrib: Record<string, string>;
 };
 
+
+/**
+ * Modo de IBS/CBS para a empresa: no Regime Normal o grupo IBSCBS sai sempre (obrigatório desde 10/2026,
+ * Ato Conjunto RFB/CGIBS 4/2026; em 2026 é teste, CBS 0,9% e IBS 0,1%, sem recolhimento para quem informa).
+ * No Simples/MEI vale a chave NFSE_IBSCBS_SIMPLES.
+ */
+export function modoIbsCbsDaEmpresa(modoSimples: ModoIbsCbs | undefined, opSimpNac: 1 | 2 | 3): ModoIbsCbs {
+  return opSimpNac === 1 ? "grupo" : (modoSimples ?? "desligado");
+}
 
 /** Decide os códigos de IBS/CBS da nota. null quando desligado. Lança ErroCadastroDps quando falta escolha no cadastro. */
 export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undefined): IbsCbsDps | null {
@@ -64,6 +74,7 @@ export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undef
 
   if (modo === "grupo") return { cIndOp, cst, cClassTrib, regApIBSCBSSN: null, cAtvSN: null };
 
+  if (e.opSimpNac === 1) return { cIndOp, cst, cClassTrib, regApIBSCBSSN: null, cAtvSN: null }; // Regime Normal: sem campos do Simples
   const cAtvSN = e.servico?.cAtvSN || e.cAtvSnEmpresa || null;
   if (!cAtvSN && e.opSimpNac === 3) {
     throw new ErroCadastroDps("Informe o código da atividade do Simples (cAtvSN) no serviço ou no cadastro da empresa.");

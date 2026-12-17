@@ -3,6 +3,7 @@ import { montarIdDps } from "./dps-id";
 import type { IbsCbsDps } from "./ibscbs";
 import { lerPercentual, tipoRetPisCofins, valoresRetencao, type PercentuaisRetencao } from "./retencoes";
 import { dataHoraBrasilia, el, esc, grupo } from "./xml";
+import { pisCofinsProprio } from "@/lib/empresa/regime";
 
 /**
  * Monta o XML da DPS v1.01 (esquema da produção restrita de 24/11/2026). O grupo IBS/CBS só sai quando `ibscbs`
@@ -46,8 +47,13 @@ export type DadosDps = {
   prestador: {
     cnpj: string;
     codMunicipio: string;
-    opSimpNac: 2 | 3;
+    /** 1 = não optante (Regime Normal: Lucro Presumido/Real), 2 = MEI, 3 = ME/EPP */
+    opSimpNac: 1 | 2 | 3;
+    /** empresa.regime; no Regime Normal decide o PIS/COFINS próprio (até a competência 12/2026) */
+    regime?: string | null;
     aliquotaSimples?: string | null; // pTotTribSN (%), obrigatória para ME/EPP
+    /** Regime Normal: percentuais aproximados de tributos (Lei 12.741) da empresa; sem nenhum, indTotTrib 0 */
+    pTotTrib?: PercentuaisTributos | null;
     /** sociedade_profissionais = ISS fixo: regEspTrib 6, sem alíquota e sem ISS retido */
     regimeIss?: "normal" | "sociedade_profissionais" | null;
     inscricaoMunicipal?: string | null;
@@ -80,6 +86,9 @@ export type DadosDps = {
   substituicao?: { chaveSubstituida: string; codigoMotivo: "01" | "02" | "03" | "04" | "05" | "99"; motivo?: string | null } | null;
 };
 
+/** Percentuais aproximados de tributos federais, estaduais e municipais (empresa.p_trib_*), em "13.45". */
+export type PercentuaisTributos = { fed?: string | null; est?: string | null; mun?: string | null };
+
 const so = (s: string) => s.replace(/\D/g, "");
 
 function aliquotaXml(a: string): string {
@@ -90,11 +99,24 @@ function aliquotaXml(a: string): string {
   return lerValor(a).toFixed(2);
 }
 
+function percentualTributo(v: string | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "0.00";
+  const n = lerValor(v);
+  if (n.lessThan(0) || n.greaterThanOrEqualTo(100) || n.decimalPlaces() > 2) throw new ErroCadastroDps("percentual aproximado de tributos precisa ser de 0 a 99,99%");
+  return lerValor(v).toFixed(2);
+}
+
 /**
  * totTrib: ME/EPP informa pTotTribSN (E0712 recusa indTotTrib para ME/EPP); MEI informa indTotTrib = 0.
+ * Regime Normal: pTotTrib (federal, estadual, municipal) do cadastro da empresa; sem nenhum, indTotTrib = 0.
  */
 export function totalTributos(p: DadosDps["prestador"]): string {
   if (p.opSimpNac === 2) return el("indTotTrib", "0");
+  if (p.opSimpNac === 1) {
+    const t = p.pTotTrib;
+    if (!t || (!t.fed && !t.est && !t.mun)) return el("indTotTrib", "0");
+    return grupo("pTotTrib", el("pTotTribFed", percentualTributo(t.fed)) + el("pTotTribEst", percentualTributo(t.est)) + el("pTotTribMun", percentualTributo(t.mun)));
+  }
   if (p.aliquotaSimples === null || p.aliquotaSimples === undefined || p.aliquotaSimples === "") {
     throw new ErroCadastroDps("ME/EPP precisa da alíquota do Simples Nacional (%) no cadastro da empresa para emitir.");
   }
@@ -116,16 +138,40 @@ export const REG_AP_TRIB_SN_ISS_FIXO = "2";
 /** CST do PIS/COFINS no grupo de retenção: optante do Simples não apura PIS/COFINS fora do DAS (validar na restrita). */
 export const CST_PIS_COFINS_SIMPLES = "00";
 
-/** Grupo tribFed (retenções federais) ou "" quando não há retenção. */
-export function tributosFederais(valorServico: string, bruto: PercentuaisRetencao | null | undefined, leiaute: LeiauteDps = "1.01"): string {
-  if (!bruto) return "";
+/**
+ * Grupo tribFed (retenções federais e, no Regime Normal até 12/2026, PIS/COFINS próprios) ou "" quando não há nada.
+ * `proprio`: PIS/COFINS de apuração própria (CST e alíquotas do regime). Quando o tomador retém, vai o percentual
+ * retido (os relatórios leem vPis/vCofins como retenção quando tpRetPisCofins diz retido, e o líquido bate);
+ * no Lucro Presumido é o mesmo 0,65%/3%. Validar na restrita.
+ */
+export function tributosFederais(
+  valorServico: string,
+  bruto: PercentuaisRetencao | null | undefined,
+  leiaute: LeiauteDps = "1.01",
+  proprio?: { cst: string; pis: string; cofins: string } | null,
+): string {
   // "1.5" do banco vira "1.50" (o esquema pede 2 casas)
   const pct: PercentuaisRetencao = {};
-  for (const [t, v] of Object.entries(bruto)) if (v) pct[t as keyof PercentuaisRetencao] = lerPercentual(v);
+  for (const [t, v] of Object.entries(bruto ?? {})) if (v) pct[t as keyof PercentuaisRetencao] = lerPercentual(v);
   const v = valoresRetencao(valorServico, pct);
   const pis = Boolean(pct.pis), cofins = Boolean(pct.cofins), csll = Boolean(pct.csll);
-  const piscofins =
-    pis || cofins || csll
+  const tpRet = el("tpRetPisCofins", leiaute === "1.00" ? (pis || cofins ? "1" : "2") : tipoRetPisCofins(pis, cofins, csll));
+  // retido pelo tomador: vai o percentual retido (é o que sai do valor líquido); senão, a alíquota própria do regime
+  const aliqPis = proprio ? (pct.pis ?? lerPercentual(proprio.pis)!) : null;
+  const aliqCofins = proprio ? (pct.cofins ?? lerPercentual(proprio.cofins)!) : null;
+  const own = proprio ? valoresRetencao(valorServico, { pis: aliqPis, cofins: aliqCofins }) : null;
+  const piscofins = proprio
+    ? grupo(
+        "piscofins",
+        el("CST", proprio.cst) +
+          el("vBCPisCofins", valorServico) +
+          el("pAliqPis", aliqPis) +
+          el("pAliqCofins", aliqCofins) +
+          el("vPis", own!.pis) +
+          el("vCofins", own!.cofins) +
+          tpRet,
+      )
+    : pis || cofins || csll
       ? grupo(
           "piscofins",
           el("CST", CST_PIS_COFINS_SIMPLES) +
@@ -135,7 +181,7 @@ export function tributosFederais(valorServico: string, bruto: PercentuaisRetenca
             (pis ? el("vPis", v.pis) : "") +
             (cofins ? el("vCofins", v.cofins) : "") +
             // v1.00 só tem 1 (retido) e 2 (não retido)
-            el("tpRetPisCofins", leiaute === "1.00" ? (pis || cofins ? "1" : "2") : tipoRetPisCofins(pis, cofins, csll)),
+            tpRet,
         )
       : "";
   const corpo =
@@ -162,6 +208,7 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
   const leiaute = d.leiaute ?? leiautePadrao(d.ambiente, d.emitidaEm);
   const v101 = leiaute === "1.01";
   if (!v101 && d.ibscbs) throw new ErroCadastroDps("IBS/CBS na DPS só no leiaute 1.01 (produção a partir de 07/12/2026). Desligue NFSE_IBSCBS_SIMPLES ou mude NFSE_LEIAUTE.");
+  if (d.prestador.opSimpNac === 1 && !d.ibscbs && v101) throw new ErroCadastroDps("Empresa do Regime Normal emite com IBS/CBS: faltam os códigos do IBS/CBS da nota.");
 
   const t = d.tomador;
   const endToma = t.endereco
@@ -237,7 +284,7 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     grupo(
       "valores",
       grupo("vServPrest", el("vServ", vServ)) +
-        grupo("trib", grupo("tribMun", tribMun) + tributosFederais(vServ, d.valores.retencoes, leiaute) + grupo("totTrib", totTrib)),
+        grupo("trib", grupo("tribMun", tribMun) + tributosFederais(vServ, d.valores.retencoes, leiaute, pisCofinsProprio(d.prestador.regime, d.competencia)) + grupo("totTrib", totTrib)),
     ) +
     grupoIbsCbs(d.ibscbs);
 

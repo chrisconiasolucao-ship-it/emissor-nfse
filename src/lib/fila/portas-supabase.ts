@@ -8,7 +8,9 @@ import { chaveMestra, decifrarArquivo, decifrarTexto, type Cifrado, type MetaCif
 import { abrirPfx, exigirValido } from "@/lib/crypto/pfx";
 import { logoDaEmpresa } from "@/lib/empresa/logo";
 import { itensDoCodigo } from "@/lib/catalogo";
-import type { EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+import { modoIbsCbsDaEmpresa, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+import { opSimpNacDoRegime } from "@/lib/empresa/regime";
+import { guardarValoresNfse } from "@/lib/nfse/adn-eventos";
 import { SefinClient, agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
 import { SemCertificado, type ContextoNota, type NotaNaFila, type Portas } from "./worker";
 
@@ -43,7 +45,7 @@ async function aliquotaGuardadaDoMes(db: SupabaseClient, nota: Linha): Promise<s
   return aliquotaDaNota(linhas as { anexo: string; aliquota: number | string }[], cativ);
 }
 
-export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 2 | 3): Promise<EntradaIbsCbs> {
+export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 1 | 2 | 3): Promise<EntradaIbsCbs> {
   const { data: emp, error: e1 } = await db.from("empresa").select("regime_ibscbs_sn, cativ_sn").eq("id", nota.empresa_id).single();
   if (e1 || !emp) throw new Error(`não leu o regime do IBS/CBS da empresa: ${e1?.message}`);
   // serviço da nota; nota de planilha (sem serviço) usa o serviço cadastrado com o mesmo código e NBS, se for um só
@@ -154,7 +156,7 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
     async carregarContexto(n): Promise<ContextoNota> {
       const { data: nota, error } = await db
         .from("nota")
-        .select("*, empresa:empresa_id(cnpj, cod_municipio, op_simp_nac, inscricao_municipal, aliquota_simples, regime_iss), tomador:tomador(*)")
+        .select("*, empresa:empresa_id(cnpj, cod_municipio, regime, op_simp_nac, inscricao_municipal, aliquota_simples, regime_iss, p_trib_fed, p_trib_est, p_trib_mun), tomador:tomador(*)")
         .eq("empresa_id", n.empresaId)
         .eq("id", n.id)
         .single();
@@ -173,8 +175,9 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
           pedidoPor: String(nota.criado_por),
         };
       }
-      const opSimpNac = Number.parseInt(String(e.op_simp_nac), 10) === 2 ? 2 : 3;
-      const ibscbs = c.NFSE_IBSCBS_SIMPLES === "desligado" ? null : await entradaIbsCbs(db, nota as Linha, opSimpNac);
+      const opSimpNac = opSimpNacDoRegime(s(e.regime));
+      // Regime Normal: IBS/CBS sempre; Simples/MEI: conforme a chave NFSE_IBSCBS_SIMPLES
+      const ibscbs = modoIbsCbsDaEmpresa(c.NFSE_IBSCBS_SIMPLES, opSimpNac) === "desligado" ? null : await entradaIbsCbs(db, nota as Linha, opSimpNac);
       const { data: mun } = await db.from("municipio_situacao").select("*").eq("cod_ibge", e.cod_municipio).maybeSingle();
       const aliquotaDoMes = await aliquotaGuardadaDoMes(db, nota as Linha);
       return {
@@ -182,6 +185,8 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
           cnpj: String(e.cnpj),
           codMunicipio: String(e.cod_municipio),
           opSimpNac,
+          regime: s(e.regime),
+          pTotTrib: { fed: s(e.p_trib_fed), est: s(e.p_trib_est), mun: s(e.p_trib_mun) },
           inscricaoMunicipal: s(e.inscricao_municipal),
           aliquotaSimples: aliquotaDoMes ?? (e.aliquota_simples === null || e.aliquota_simples === undefined ? null : String(e.aliquota_simples)),
           regimeIss: e.regime_iss === "sociedade_profissionais" ? "sociedade_profissionais" : "normal",
@@ -247,6 +252,9 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
         .select("id")
         .single();
       if (error) throw new Error(`documento: ${error.message}`);
+      // valores do XML autorizado (ISS, retenções, CBS e IBS) já ficam lidos para os relatórios; se falhar,
+      // o worker do ADN lê depois (fn_documentos_sem_valores)
+      if (tipo === "xml_autorizado") await guardarValoresNfse(db, n.empresaId, String(data.id), conteudo.toString("utf8")).catch(() => undefined);
       return String(data.id);
     },
 

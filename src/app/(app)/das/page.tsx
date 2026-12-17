@@ -1,3 +1,4 @@
+import { ehRegimeGeral, rotuloRegime } from "@/lib/empresa/regime";
 import Decimal from "decimal.js";
 import Link from "next/link";
 import { Formulario } from "@/components/formulario";
@@ -30,6 +31,9 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
   );
   if (!empresa) {
     return <>{cab("Apuração do Simples Nacional a partir das notas emitidas.")}<div className="cartao"><p>Abra uma empresa no <Link href="/empresas">Painel inicial</Link> para ver o DAS dela.</p></div></>;
+  }
+  if (ehRegimeGeral(empresa.regime)) {
+    return <>{cab(empresa.razao_social)}<div className="cartao"><p>O TEU DAS é só para empresas do Simples Nacional. Esta empresa é do {rotuloRegime(empresa.regime)} (Regime Normal): ela não paga DAS.</p></div></>;
   }
   const { data: ligado } = await supabaseAdmin().from("empresa_modulo").select("ligado").eq("empresa_id", empresa.id).eq("modulo", "das").maybeSingle();
   if (!ligado?.ligado) {

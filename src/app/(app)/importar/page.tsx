@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { BuscaAdn } from "@/components/busca-adn";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
@@ -52,7 +53,7 @@ export default async function Importar() {
     return (
       <>
         <div className="cab"><div><h1>Importar</h1><p>Escolha a empresa. A busca no ADN usa o certificado dela.</p></div></div>
-        <div className="cartao"><EscolhaEmpresa empresas={(empresas ?? []).map((x) => ({ id: x.id, titulo: x.razao_social, detalhe: `CNPJ ${documento(x.cnpj)} · ${x.regime}` }))} para="/importar" /></div>
+        <div className="cartao"><EscolhaEmpresa empresas={(empresas ?? []).map((x) => ({ id: x.id, titulo: x.razao_social, detalhe: `CNPJ ${documento(x.cnpj)} · ${rotuloRegime(x.regime)}` }))} para="/importar" /></div>
       </>
     );
   }
