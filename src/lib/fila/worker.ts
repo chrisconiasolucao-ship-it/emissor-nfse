@@ -162,7 +162,8 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     },
   };
   const montarAssinada = (l: LeiauteDps) => {
-    const { xml, idDps } = montarDps({ ...dadosDps, leiaute: l });
+    // v1.00 não tem o grupo IBS/CBS: na volta para 1.00 a nota sai sem ele (a falta ainda não rejeita, 12/2026)
+    const { xml, idDps } = montarDps({ ...dadosDps, ibscbs: l === "1.00" ? null : dadosDps.ibscbs, leiaute: l });
     if (idDps !== n.idDps) throw new Error(`id da DPS montado (${idDps}) difere do numerado no banco (${n.idDps})`);
     return assinarXml(xml, "infDPS", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem);
   };
@@ -201,9 +202,13 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     }
     if (!chave) {
       let r = await sefin.emitir(assinada);
-      if (r.tipo === "rejeitada" && r.codigo === "E1235" && !p.leiaute && !(ibscbs && leiaute === "1.01")) {
+      const podeSemIbsCbs = !ibscbs || ctx.empresa.opSimpNac === 1;
+      if (r.tipo === "rejeitada" && r.codigo === "E1235" && !p.leiaute && podeSemIbsCbs) {
         // E1235 = falha de esquema: nada foi criado na Receita. Na virada do leiaute (NT 009, 07/12/2026) a
         // produção pode ainda não ter trocado, ou já ter trocado: tenta uma vez o outro leiaute, mesma DPS.
+        // Desde 07/12 a Sefin recusa versao 1.01 nos endpoints atuais (aceita 1.00; a 1.02 vai para endpoints
+        // novos). Regime Normal: volta para 1.00 sem o grupo IBS/CBS, que a Receita ainda não exige.
+        // Simples com IBS/CBS ligado continua parando (o grupo foi pedido de propósito pela chave).
         const outro = outroLeiaute(leiaute);
         await p.auditar(n, "leiaute_alternativo", { id_dps: n.idDps, recusado: leiaute, tentando: outro, mensagem: r.mensagem });
         r = await sefin.emitir(montarAssinada(outro));

@@ -8,12 +8,13 @@ import { ErroCadastroDps, montarDps, totalTributos, type DadosDps } from "@/lib/
 import { correlacaoVigente, modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
 
 const XSD = resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd");
-function validarXsd(xml: string): { ok: boolean; saida: string } {
+const XSD_100 = resolve(__dirname, "../fixtures/xsd/DPS_v1.00.xsd");
+function validarXsd(xml: string, xsd = XSD): { ok: boolean; saida: string } {
   const dir = mkdtempSync(join(tmpdir(), "dps-rg-"));
   const arq = join(dir, "dps.xml");
   writeFileSync(arq, xml);
   try {
-    return { ok: true, saida: execFileSync("xmllint", ["--noout", "--schema", XSD, arq], { stdio: "pipe" }).toString() };
+    return { ok: true, saida: execFileSync("xmllint", ["--noout", "--schema", xsd, arq], { stdio: "pipe" }).toString() };
   } catch (e) {
     return { ok: false, saida: (e as { stderr?: Buffer }).stderr?.toString() ?? String(e) };
   }
@@ -146,5 +147,18 @@ describe("correlação oficial do IBS/CBS por competência", () => {
   });
   it("sem linhas, vazio", () => {
     expect(correlacaoVigente([], "2026-12-01")).toEqual([]);
+  });
+});
+
+describe("Regime Normal no leiaute 1.00 (volta quando a Sefin recusa 1.01 com E1235)", () => {
+  it("sai sem IBS/CBS, com PIS/COFINS próprios e total aproximado, válida no XSD 1.00", () => {
+    const { xml } = montarDps({ ...presumido, ibscbs: null, leiaute: "1.00" });
+    expect(xml).toContain('versao="1.00"');
+    expect(xml).not.toContain("IBSCBS");
+    expect(xml).toContain("<CST>01</CST>");
+    expect(xml).toContain("<tpRetPisCofins>2</tpRetPisCofins>");
+    const v = validarXsd(xml, XSD_100);
+    expect(v.saida).not.toMatch(/fails to validate/);
+    expect(v.ok).toBe(true);
   });
 });
