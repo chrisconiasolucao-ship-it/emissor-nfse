@@ -312,6 +312,8 @@ export async function montarRelatorio(chave: ChaveRelatorio, db: Db, perfil: Per
         colunas: [{ rotulo: "Mês" }, { rotulo: "Notas", tipo: "inteiro" }, { rotulo: "Faturado", tipo: "valor" }, { rotulo: "ISS retido", tipo: "valor" }, { rotulo: "Acumulado no período", tipo: "valor" }, { rotulo: "RBT12", tipo: "valor" }],
         linhas: meses.map((m) => [`${mesLongo(m.competencia)}/${m.competencia.slice(0, 4)}`, m.notas, m.valor, m.issRetido, m.acumuladoAno, m.rbt12]),
         total: [`Total do período`, meses.reduce((s, m) => s + m.notas, 0), doPeriodo, total(meses.map((m) => m.issRetido)), null, null],
+        // média = total do período dividido pelos meses do período (meses sem nota contam como zero)
+        resumo: [[`Média mensal (${meses.length} ${meses.length === 1 ? "mês" : "meses"})`, null, media, lerValor(total(meses.map((m) => m.issRetido))).div(meses.length).toDecimalPlaces(2).toFixed(2), null, null]],
         destaques,
         grafico: meses.map((m) => ({ rotulo: meses.length > 12 ? `${mesCurto(m.competencia)}/${m.competencia.slice(2, 4)}` : mesCurto(m.competencia), valor: m.valor })),
         observacoes,

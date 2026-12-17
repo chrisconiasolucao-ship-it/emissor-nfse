@@ -64,6 +64,7 @@ export async function relatorioXlsx(r: Relatorio, rodape: Rodape): Promise<Buffe
     t.font = { bold: true };
     t.eachCell((cell) => { cell.border = { top: { style: "thin" } }; });
   }
+  for (const l of r.resumo ?? []) ws.addRow(l.map((c, i) => celula(c, r.colunas[i]!))).font = { bold: true };
   for (const o of r.observacoes ?? []) ws.addRow([o]).font = { italic: true, color: { argb: "FF5F6B7A" }, size: 9 };
 
   r.colunas.forEach((col, i) => {
@@ -71,7 +72,7 @@ export async function relatorioXlsx(r: Relatorio, rodape: Rodape): Promise<Buffe
     if (col.tipo === "valor") coluna.numFmt = "#,##0.00";
     if (col.tipo === "inteiro") coluna.numFmt = "0";
     // o total também conta (senão um total grande vira "####"); o rótulo do total na 1ª coluna transborda para as vazias
-    const total = r.total && i > 0 && r.total[i] != null ? [textoExibido(r.total[i]!, col).length + 1] : [];
+    const total = [r.total, ...(r.resumo ?? [])].flatMap((t) => (t && i > 0 && t[i] != null ? [textoExibido(t[i]!, col).length + 1] : []));
     const maior = Math.max(col.rotulo.length, ...total, ...r.linhas.map((l) => textoExibido(l[i] ?? null, col).length));
     coluna.width = Math.min(Math.max(maior + 2, 10), 60);
   });
@@ -112,7 +113,7 @@ export function semColunasForaDoPdf(r: Relatorio): Relatorio {
   const manter = r.colunas.map((c) => !c.foraDoPdf);
   if (manter.every(Boolean)) return r;
   const filtrar = (l: Celula[]) => l.filter((_, i) => manter[i]);
-  return { ...r, colunas: r.colunas.filter((_, i) => manter[i]), linhas: r.linhas.map(filtrar), total: r.total && filtrar(r.total) };
+  return { ...r, colunas: r.colunas.filter((_, i) => manter[i]), linhas: r.linhas.map(filtrar), total: r.total && filtrar(r.total), resumo: r.resumo?.map(filtrar) };
 }
 
 const aDireita = (c?: Coluna) => c?.tipo === "valor" || c?.tipo === "inteiro";
@@ -134,7 +135,7 @@ export function medirColunas(r: Relatorio, normal: PDFFont, negrito: PDFFont, ut
       let maior = Math.max(larg(negrito, col.rotulo), col.tipo === "valor" ? larg(negrito, "000.000,00") : 0);
       for (const l of r.linhas) maior = Math.max(maior, larg(normal, textoExibido(l[i] ?? null, col)));
       // o rótulo do total (1ª coluna) se espalha pelas colunas vazias, não conta aqui
-      if (r.total && i > 0 && r.total[i] != null) maior = Math.max(maior, larg(negrito, textoExibido(r.total[i]!, col)));
+      for (const t of [r.total, ...(r.resumo ?? [])]) if (t && i > 0 && t[i] != null) maior = Math.max(maior, larg(negrito, textoExibido(t[i]!, col)));
       return maior + 9 + recuoColuna(r, i);
     });
   const tamanhos = [8, 7.5, 7, 6.5, 6];
@@ -277,6 +278,7 @@ export async function relatorioPdf(r: Relatorio, rodape: Rodape, quadro?: Quadro
   }
   r.linhas.forEach((l, k) => linha(l, { fundo: k % 2 === 1 }));
   if (r.total) linha(r.total, { negrito: true });
+  for (const l of r.resumo ?? []) linha(l, { negrito: true });
   for (const o of r.observacoes ?? []) {
     if (y < M + 30) novaPagina(false);
     y -= 4;
