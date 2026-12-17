@@ -1,6 +1,6 @@
 import { CertificadoVencido, SenhaCertificadoInvalida, type CertificadoAberto } from "@/lib/crypto/pfx";
 import { gerarDanfse, type NomeMunicipio } from "@/lib/nfse/danfse";
-import { ErroCadastroDps, leiautePadrao, montarDps, outroLeiaute, totalTributos, type DadosDps, type LeiauteDps, type PercentuaisTributos } from "@/lib/nfse/dps-builder";
+import { ErroCadastroDps, leiauteDaEmpresa, montarDps, outroLeiaute, totalTributos, type DadosDps, type LeiauteDps, type PercentuaisTributos } from "@/lib/nfse/dps-builder";
 import { modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs, type IbsCbsDps, type ModoIbsCbs } from "@/lib/nfse/ibscbs";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
@@ -70,7 +70,8 @@ export type Portas = {
   carregarContexto(n: NotaNaFila): Promise<ContextoNota>;
   /** Lança SenhaCertificadoInvalida, CertificadoVencido ou SemCertificado. */
   abrirCertificado(empresaId: string): Promise<CertificadoEmUso>;
-  sefin(cert: CertificadoEmUso): ClienteSefin;
+  /** Cliente da Sefin; leiaute 1.02 na produção vai para o endereço /v2. */
+  sefin(cert: CertificadoEmUso, leiaute?: LeiauteDps): ClienteSefin;
   guardarDocumento(n: NotaNaFila, tipo: "xml_autorizado" | "danfse", conteudo: Buffer, contentType: string): Promise<string>;
   reagendar(n: NotaNaFila, erro: string): Promise<string>;
   marcarRejeitada(n: NotaNaFila, codigo: string, motivo: string): Promise<void>;
@@ -140,7 +141,7 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
 
   // 3. DPS e assinatura
   // leiaute: NFSE_LEIAUTE força; sem ela, o do ambiente na data (produção 1.01 desde 07/12/2026)
-  const leiaute = p.leiaute ?? leiautePadrao(p.ambiente, p.agora());
+  const leiaute = p.leiaute ?? leiauteDaEmpresa(p.ambiente, ctx.empresa.opSimpNac, p.agora());
   const dadosDps = {
     ...ctx.dados,
     ambiente: p.ambiente,
@@ -168,7 +169,7 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     return assinarXml(xml, "infDPS", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem);
   };
   const assinada = montarAssinada(leiaute);
-  const sefin = p.sefin(cert);
+  const sefin = p.sefin(cert, leiaute);
 
   try {
     // 4. Decision 4: antes de enviar, pergunta se a DPS já virou NFS-e. Vale para toda nota, não só
@@ -211,7 +212,9 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
         // Simples com IBS/CBS ligado continua parando (o grupo foi pedido de propósito pela chave).
         const outro = outroLeiaute(leiaute);
         await p.auditar(n, "leiaute_alternativo", { id_dps: n.idDps, recusado: leiaute, tentando: outro, mensagem: r.mensagem });
-        r = await sefin.emitir(montarAssinada(outro));
+        // o outro leiaute pode morar em outro endereço (produção: 1.02 em /v2, 1.00/1.01 no atual)
+        const sefinOutro = p.sefin(cert, outro);
+        r = await sefinOutro.emitir(montarAssinada(outro));
       }
       if (r.tipo === "rejeitada" && r.codigo === "E0008") {
         // E0008: a hora da DPS ficou à frente do relógio da Receita (servidores com segundos de diferença).

@@ -12,6 +12,7 @@ import { correlacaoVigente, modoIbsCbsDaEmpresa, type EntradaIbsCbs } from "@/li
 import { opSimpNacDoRegime } from "@/lib/empresa/regime";
 import { guardarValoresNfse } from "@/lib/nfse/adn-eventos";
 import { SefinClient, agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
+import { urlSefinDoLeiaute } from "@/lib/nfse/dps-builder";
 import { SemCertificado, type ContextoNota, type NotaNaFila, type Portas } from "./worker";
 
 /**
@@ -232,8 +233,9 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
 
     abrirCertificado: (empresaId) => abrirCertificadoDaEmpresa(db, empresaId),
 
-    sefin(cert) {
-      return new SefinClient(c.SEFIN_BASE_URL, transporteHttps(agenteMtls(cert.pfx, cert.senha)));
+    sefin(cert, leiaute) {
+      const base = leiaute ? urlSefinDoLeiaute(c.SEFIN_BASE_URL, c.NFSE_AMBIENTE, leiaute) : c.SEFIN_BASE_URL;
+      return new SefinClient(base, transporteHttps(agenteMtls(cert.pfx, cert.senha)));
     },
 
     logoEmpresa: (empresaId) => logoDaEmpresa(db, empresaId),

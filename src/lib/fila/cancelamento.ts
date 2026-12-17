@@ -3,7 +3,7 @@ import { config } from "@/lib/config";
 import { sha256 } from "@/lib/importacao/planilha";
 import { gerarDanfse } from "@/lib/nfse/danfse";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
-import { leiautePadrao, outroLeiaute, type LeiauteDps } from "@/lib/nfse/dps-builder";
+import { leiautePadrao, outroLeiaute, urlSefinDoLeiaute, versaoDaDps, type LeiauteDps } from "@/lib/nfse/dps-builder";
 import { autorDoPedido, montarPedidoCancelamento, type CodigoCancelamento } from "@/lib/nfse/evento-builder";
 import { SefinClient, agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
 import { assinarXml, type OpcoesAssinatura } from "@/lib/nfse/xml-signer";
@@ -32,7 +32,9 @@ export async function cancelarNaReceita(admin: SupabaseClient, d: PedidoCancelar
   if (!nota || nota.situacao !== "autorizada" || !nota.chave_acesso) return { ok: false, erro: "Só nota autorizada pode ser cancelada." };
   const cert = await abrirCertificadoDaEmpresa(admin, d.empresaId);
   const cnpj = String((nota.empresa as unknown as { cnpj: string }).cnpj);
-  const forcada = d.variante?.versao ?? c.NFSE_LEIAUTE;
+  // nota emitida na 1.02 (produção: endereço /v2) é cancelada lá, na 1.02; as demais seguem como antes
+  const versaoDaNota = await versaoDpsDaNota(admin, d.empresaId, nota.documento_id);
+  const forcada = d.variante?.versao ?? c.NFSE_LEIAUTE ?? (versaoDaNota === "1.02" ? "1.02" : undefined);
   const versao = forcada ?? leiautePadrao(c.NFSE_AMBIENTE, new Date());
   const em = new Date();
   const montar = (v: LeiauteDps) => {
@@ -40,7 +42,7 @@ export async function cancelarNaReceita(admin: SupabaseClient, d: PedidoCancelar
     return { pedido: ped, assinado: assinarXml(ped.xml, "infPedReg", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem, d.variante) };
   };
   let { pedido, assinado } = montar(versao);
-  const sefin = new SefinClient(c.SEFIN_BASE_URL, transporteHttps(agenteMtls(cert.pfx, cert.senha)));
+  const sefin = new SefinClient(urlSefinDoLeiaute(c.SEFIN_BASE_URL, c.NFSE_AMBIENTE, versao), transporteHttps(agenteMtls(cert.pfx, cert.senha)));
   let resp;
   try {
     resp = await sefin.registrarEvento(nota.chave_acesso, assinado);
@@ -93,3 +95,17 @@ export async function cancelarNaReceita(admin: SupabaseClient, d: PedidoCancelar
   }
   return { ok: true };
 }
+
+/** Versão da DPS dentro do XML autorizado guardado (1.00, 1.01 ou 1.02); null se não achar. */
+async function versaoDpsDaNota(admin: SupabaseClient, empresaId: string, documentoId: string | null): Promise<LeiauteDps | null> {
+  if (!documentoId) return null;
+  try {
+    const { data: doc } = await admin.from("documento").select("storage_path").eq("empresa_id", empresaId).eq("id", documentoId).maybeSingle();
+    if (!doc) return null;
+    const arq = await admin.storage.from("documentos").download(String(doc.storage_path));
+    return arq.data ? versaoDaDps(await arq.data.text()) : null;
+  } catch {
+    return null;
+  }
+}
+

@@ -33,6 +33,32 @@ export function leiautePadrao(ambiente: "restrita" | "producao", agora: Date = n
   return agora.getTime() >= INICIO_LEIAUTE_101_PRODUCAO.getTime() ? "1.01" : "1.00";
 }
 
+/** Endereço da Sefin da versão 1.02 na produção ("Ambiente 2", releases 1–3 da NT 009; mesmas rotas da atual). */
+export const SEFIN_V2_PRODUCAO = "https://sefin.nfse.gov.br/v2";
+
+/**
+ * Endereço da Sefin para o leiaute: na produção a 1.02 fica em /v2; o resto (e a produção restrita,
+ * que tem um endereço só) usa o configurado.
+ */
+export function urlSefinDoLeiaute(baseConfigurada: string, ambiente: "restrita" | "producao", leiaute: LeiauteDps, v2 = SEFIN_V2_PRODUCAO): string {
+  return ambiente === "producao" && leiaute === "1.02" ? v2 : baseConfigurada;
+}
+
+/**
+ * Leiaute de uma empresa: na produção, o Regime Normal (opSimpNac 1) vai na 1.02 (com IBS/CBS, endereço /v2);
+ * Simples e MEI seguem no endereço atual como antes. Na restrita, sempre 1.02.
+ */
+export function leiauteDaEmpresa(ambiente: "restrita" | "producao", opSimpNac: 1 | 2 | 3, agora: Date = new Date()): LeiauteDps {
+  if (ambiente === "producao" && opSimpNac === 1) return "1.02";
+  return leiautePadrao(ambiente, agora);
+}
+
+/** Versão da DPS dentro de um XML de NFS-e ou DPS (1.00, 1.01 ou 1.02); null se não achar. */
+export function versaoDaDps(xml: string): LeiauteDps | null {
+  const m = /<(?:\w+:)?DPS\b[^>]*\bversao="(1\.0[012])"/.exec(xml);
+  return m ? (m[1] as LeiauteDps) : null;
+}
+
 /** O outro leiaute, para a segunda tentativa quando a Receita recusa o esquema (E1235). */
 export function outroLeiaute(l: LeiauteDps): LeiauteDps {
   return l === "1.00" ? "1.01" : "1.00";

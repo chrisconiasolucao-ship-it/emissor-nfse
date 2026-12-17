@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ehRegimeGeral, opSimpNacDoRegime, pisCofinsProprio, rotuloRegime } from "@/lib/empresa/regime";
-import { ErroCadastroDps, leiautePadrao, montarDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
+import { ErroCadastroDps, SEFIN_V2_PRODUCAO, leiauteDaEmpresa, leiautePadrao, montarDps, urlSefinDoLeiaute, versaoDaDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
 import { montarPedidoCancelamento } from "@/lib/nfse/evento-builder";
 import { correlacaoVigente, modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
 
@@ -188,5 +188,28 @@ describe("leiaute 1.02 (release 3 da NT 009, produção restrita desde 07/12/202
     const v = validarXsd(xml, XSD_EVT_102);
     expect(v.saida).not.toMatch(/fails to validate/);
     expect(v.ok).toBe(true);
+  });
+});
+
+describe("produção: Regime Normal na 1.02, no endereço /v2", () => {
+  const agora = new Date("2026-12-17T12:00:00Z");
+  it("Presumido/Real vão na 1.02; Simples e MEI seguem no padrão; restrita sempre 1.02", () => {
+    expect(leiauteDaEmpresa("producao", 1, agora)).toBe("1.02");
+    expect(leiauteDaEmpresa("producao", 3, agora)).toBe("1.01");
+    expect(leiauteDaEmpresa("producao", 2, agora)).toBe("1.01");
+    expect(leiauteDaEmpresa("restrita", 3, agora)).toBe("1.02");
+  });
+  it("só a 1.02 na produção troca de endereço", () => {
+    const atual = "https://sefin.nfse.gov.br/SefinNacional";
+    expect(urlSefinDoLeiaute(atual, "producao", "1.02")).toBe(SEFIN_V2_PRODUCAO);
+    expect(urlSefinDoLeiaute(atual, "producao", "1.00")).toBe(atual);
+    expect(urlSefinDoLeiaute(atual, "producao", "1.01")).toBe(atual);
+    const restrita = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional";
+    expect(urlSefinDoLeiaute(restrita, "restrita", "1.02")).toBe(restrita);
+  });
+  it("lê a versão da DPS dentro da NFS-e guardada (para cancelar no endereço certo)", () => {
+    expect(versaoDaDps('<NFSe><infNFSe><DPS xmlns="x" versao="1.02"><infDPS/></DPS></infNFSe></NFSe>')).toBe("1.02");
+    expect(versaoDaDps('<NFSe versao="1.00"><infNFSe><DPS versao="1.00"/></infNFSe></NFSe>')).toBe("1.00");
+    expect(versaoDaDps("<NFSe/>")).toBeNull();
   });
 });
