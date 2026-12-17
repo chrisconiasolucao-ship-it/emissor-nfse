@@ -47,11 +47,10 @@ cross join lateral (
 where d.tipo = 'xml_origem';
 grant select on public.nfse_importada to authenticated;
 
--- conferência: deve mostrar as 5 opções de regime e as 4 colunas
-select enumlabel as regime from pg_enum where enumtypid = 'public.regime_empresa'::regtype order by enumsortorder;
-select column_name, data_type from information_schema.columns
- where table_schema = 'public' and table_name = 'empresa' and column_name in ('op_simp_nac', 'p_trib_fed', 'p_trib_est', 'p_trib_mun')
+-- conferência (o SQL Editor mostra só este resultado): 5 regimes e 6 colunas, 11 linhas
+select 'regime' as tipo, enumlabel::text as nome from pg_enum where enumtypid = 'public.regime_empresa'::regtype
 union all
-select column_name, data_type from information_schema.columns
- where table_schema = 'public' and table_name = 'nfse_valores' and column_name in ('valor_cbs', 'valor_ibs')
-;
+select 'coluna ' || table_name, column_name::text from information_schema.columns
+ where table_schema = 'public'
+   and ((table_name = 'empresa' and column_name in ('op_simp_nac', 'p_trib_fed', 'p_trib_est', 'p_trib_mun'))
+     or (table_name = 'nfse_valores' and column_name in ('valor_cbs', 'valor_ibs')));
