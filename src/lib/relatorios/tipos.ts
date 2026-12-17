@@ -29,6 +29,8 @@ export type Relatorio = {
   colunas: Coluna[];
   linhas: Celula[][];
   total?: Celula[];
+  /** linhas de resumo logo abaixo do total (ex.: média mensal), no mesmo estilo dele */
+  resumo?: Celula[][];
   destaques?: Destaque[];
   grafico?: Barra[];
   observacoes?: string[];

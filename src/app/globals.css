@@ -383,6 +383,7 @@ td > .suave { display: block; font-size: 12.5px; }
 .selos { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .selo.alerta { background: var(--alerta-claro); color: var(--alerta); }
 tfoot tr.total td { font-weight: 700; border-top: 2px solid var(--borda-forte); }
+tfoot tr.total.resumo td { border-top: 1px solid var(--borda); }
 .menu .trocar { position: relative; display: grid; gap: 4px; margin-top: 8px; font-size: 12px; }
 .menu .trocar-busca { background: var(--grafite); color: #fff; border: 1px solid #3b4654; border-radius: 6px; padding: 7px 9px; font: inherit; font-size: 13px; width: 100%; }
 .menu .trocar-busca::placeholder { color: var(--grafite-suave); }

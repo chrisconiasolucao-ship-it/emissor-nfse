@@ -178,8 +178,12 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
                 <tr key={k}>{r.colunas.map((c, i) => <td key={i} className={c.tipo === "valor" || c.tipo === "inteiro" ? "num" : undefined}><Celula c={l[i] ?? null} col={c} /></td>)}</tr>
               ))}
             </tbody>
-            {r.total && (
-              <tfoot><tr className="total">{r.colunas.map((c, i) => <td key={i} className={c.tipo === "valor" || c.tipo === "inteiro" ? "num" : undefined}>{r.total![i] == null ? "" : <Celula c={r.total![i]!} col={c} />}</td>)}</tr></tfoot>
+            {(r.total || r.resumo?.length) && (
+              <tfoot>
+                {[...(r.total ? [{ l: r.total, cls: "total" }] : []), ...(r.resumo ?? []).map((l) => ({ l, cls: "total resumo" }))].map(({ l, cls }, k) => (
+                  <tr key={k} className={cls}>{r.colunas.map((c, i) => <td key={i} className={c.tipo === "valor" || c.tipo === "inteiro" ? "num" : undefined}>{l[i] == null ? "" : <Celula c={l[i]!} col={c} />}</td>)}</tr>
+                ))}
+              </tfoot>
             )}
           </table>
         </div>
