@@ -16,7 +16,7 @@ export const NS_NFSE = "http://www.sped.fazenda.gov.br/nfse";
 export const VERSAO_DPS = "1.01";
 export const VER_APLIC = "TEUEMISSOR-1.0";
 
-export type LeiauteDps = "1.00" | "1.01";
+export type LeiauteDps = "1.00" | "1.01" | "1.02";
 
 /** Início da produção do leiaute da reforma (NT 009 releases 1–3): 07/12/2026 00:00 em Brasília. */
 export const INICIO_LEIAUTE_101_PRODUCAO = new Date("2026-12-07T03:00:00Z");
@@ -27,13 +27,15 @@ export const INICIO_LEIAUTE_101_PRODUCAO = new Date("2026-12-07T03:00:00Z");
  * (E1235), o worker tenta uma vez o outro leiaute. NFSE_LEIAUTE força um leiaute sem novo deploy de código.
  */
 export function leiautePadrao(ambiente: "restrita" | "producao", agora: Date = new Date()): LeiauteDps {
-  if (ambiente === "restrita") return "1.01";
+  // Produção restrita: desde 07/12/2026 (release 3 da NT 009) só aceita versao 1.02, no mesmo endereço.
+  // Produção: a 1.02 é outro endereço (sefin.nfse.gov.br/v2); o atual segue na 1.01/1.00 durante a transição.
+  if (ambiente === "restrita") return "1.02";
   return agora.getTime() >= INICIO_LEIAUTE_101_PRODUCAO.getTime() ? "1.01" : "1.00";
 }
 
 /** O outro leiaute, para a segunda tentativa quando a Receita recusa o esquema (E1235). */
 export function outroLeiaute(l: LeiauteDps): LeiauteDps {
-  return l === "1.01" ? "1.00" : "1.01";
+  return l === "1.00" ? "1.01" : "1.00";
 }
 
 export type DadosDps = {
@@ -206,7 +208,7 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
   }
   const totTrib = totalTributos(d.prestador);
   const leiaute = d.leiaute ?? leiautePadrao(d.ambiente, d.emitidaEm);
-  const v101 = leiaute === "1.01";
+  const v101 = leiaute !== "1.00"; // 1.01 e 1.02 têm a mesma DPS (a 1.02 só muda a versao, a chave da NFS-e e grupos que não usamos)
   if (!v101 && d.ibscbs) throw new ErroCadastroDps("IBS/CBS na DPS só no leiaute 1.01 (produção a partir de 07/12/2026). Desligue NFSE_IBSCBS_SIMPLES ou mude NFSE_LEIAUTE.");
   if (d.prestador.opSimpNac === 1 && !d.ibscbs && v101) throw new ErroCadastroDps("Empresa do Regime Normal emite com IBS/CBS: faltam os códigos do IBS/CBS da nota.");
 

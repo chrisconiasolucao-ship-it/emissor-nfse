@@ -62,7 +62,7 @@ export type Portas = {
   agora(): Date;
   ambiente: "restrita" | "producao";
   /** leiaute da DPS; ausente = padrão do ambiente */
-  leiaute?: "1.00" | "1.01";
+  leiaute?: LeiauteDps;
   retryMinutos: number[];
   /** IBS/CBS do Simples na DPS (NFSE_IBSCBS_SIMPLES); ausente = desligado */
   modoIbsCbs?: ModoIbsCbs;

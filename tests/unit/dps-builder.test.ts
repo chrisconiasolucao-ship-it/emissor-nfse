@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { montarDps, type DadosDps } from "@/lib/nfse/dps-builder";
 import { montarIdDps } from "@/lib/nfse/dps-id";
 
-const XSD = resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd");
+const XSD = resolve(__dirname, "../fixtures/xsd-v1.02/DPS_v1.02.xsd");
+const XSD_101 = resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd");
 
 const XSD_100 = resolve(__dirname, "../fixtures/xsd/DPS_v1.00.xsd");
 
@@ -71,15 +72,16 @@ describe("leiaute da produção (1.00 até 07/12/2026)", () => {
     expect(xml).toContain('versao="1.01"');
     expect(xml).toContain("<tpAmb>1</tpAmb>");
     expect(xml).toContain("<indDest>0</indDest>");
-    const v = validarXsd(xml);
+    const v = validarXsd(xml, XSD_101);
     expect(v.saida).not.toMatch(/fails to validate/);
     expect(v.ok).toBe(true);
   });
-  it("restrita continua 1.01; NFSE_LEIAUTE força o 1.01 na produção", () => {
+  it("restrita sai na 1.02 (desde 07/12/2026); NFSE_LEIAUTE força o 1.01 na produção", () => {
     expect(montarDps(base).xml).toContain("<finNFSe>0</finNFSe>");
+    expect(montarDps(base).xml).toContain('versao="1.02"');
     const forcado = montarDps({ ...base, ambiente: "producao", leiaute: "1.01" }).xml;
     expect(forcado).toContain('versao="1.01"');
-    expect(validarXsd(forcado).ok).toBe(true);
+    expect(validarXsd(forcado, XSD_101).ok).toBe(true);
   });
 });
 

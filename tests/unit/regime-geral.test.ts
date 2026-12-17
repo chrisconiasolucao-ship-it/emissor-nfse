@@ -4,11 +4,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ehRegimeGeral, opSimpNacDoRegime, pisCofinsProprio, rotuloRegime } from "@/lib/empresa/regime";
-import { ErroCadastroDps, montarDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
+import { ErroCadastroDps, leiautePadrao, montarDps, totalTributos, type DadosDps } from "@/lib/nfse/dps-builder";
+import { montarPedidoCancelamento } from "@/lib/nfse/evento-builder";
 import { correlacaoVigente, modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
 
-const XSD = resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd");
+const XSD = resolve(__dirname, "../fixtures/xsd-v1.02/DPS_v1.02.xsd");
 const XSD_100 = resolve(__dirname, "../fixtures/xsd/DPS_v1.00.xsd");
+const XSD_102 = resolve(__dirname, "../fixtures/xsd-v1.02/DPS_v1.02.xsd");
+const XSD_EVT_102 = resolve(__dirname, "../fixtures/xsd-v1.02/pedRegEvento_v1.02.xsd");
 function validarXsd(xml: string, xsd = XSD): { ok: boolean; saida: string } {
   const dir = mkdtempSync(join(tmpdir(), "dps-rg-"));
   const arq = join(dir, "dps.xml");
@@ -158,6 +161,31 @@ describe("Regime Normal no leiaute 1.00 (volta quando a Sefin recusa 1.01 com E1
     expect(xml).toContain("<CST>01</CST>");
     expect(xml).toContain("<tpRetPisCofins>2</tpRetPisCofins>");
     const v = validarXsd(xml, XSD_100);
+    expect(v.saida).not.toMatch(/fails to validate/);
+    expect(v.ok).toBe(true);
+  });
+});
+
+describe("leiaute 1.02 (release 3 da NT 009, produção restrita desde 07/12/2026)", () => {
+  it("produção restrita usa 1.02; produção segue no endereço atual", () => {
+    expect(leiautePadrao("restrita")).toBe("1.02");
+    expect(leiautePadrao("producao", new Date("2026-12-17T12:00:00Z"))).toBe("1.01");
+  });
+  it("DPS do Lucro Presumido com IBS/CBS sai com versao 1.02 e é válida no XSD 1.02", () => {
+    const { xml } = montarDps({ ...presumido, leiaute: "1.02" });
+    expect(xml).toContain('versao="1.02"');
+    expect(xml).toContain("<IBSCBS>");
+    const v = validarXsd(xml, XSD_102);
+    expect(v.saida).not.toMatch(/fails to validate/);
+    expect(v.ok).toBe(true);
+  });
+  it("cancelamento 1.02 aceita a chave nova (série + código alfanumérico) e é válido no XSD", () => {
+    // NFS + cMun(7) + amb(1) + tpInsc(1) | CNPJ(14) | nNFSe(13) + AAMM(4) + série DPS(5) | código(4) | DV
+    const nova = "430160221" + "11222333000181" + "0000000000007" + "2612" + "00900" + "AB3C" + "7";
+    expect(nova).toHaveLength(50);
+    const { xml } = montarPedidoCancelamento({ ambiente: "restrita", cnpjAutor: "11222333000181", chaveAcesso: nova, codigoMotivo: "1", motivo: "Erro na emissão da nota de teste", em: new Date("2026-12-17T12:00:00Z"), versao: "1.02" });
+    expect(xml).toContain('versao="1.02"');
+    const v = validarXsd(xml, XSD_EVT_102);
     expect(v.saida).not.toMatch(/fails to validate/);
     expect(v.ok).toBe(true);
   });

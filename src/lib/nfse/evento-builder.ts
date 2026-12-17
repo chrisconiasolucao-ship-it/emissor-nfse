@@ -7,6 +7,11 @@ import { NS_NFSE, VERSAO_DPS, VER_APLIC } from "./dps-builder";
  * registra o evento 105102 sozinha. Id = "PRE" + chave(50) + tipo(6) (TSIdPedRefEvt, 59 posições).
  */
 export const TIPO_CANCELAMENTO = "101101";
+
+/** Chave de 50 posições: a antiga (código numérico de 9) ou a do release 3 da NT 009 (série da DPS + código alfanumérico de 4). */
+export function chaveValida(chave: string): boolean {
+  return /^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$/.test(chave) || /^[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]$/.test(chave);
+}
 export type CodigoCancelamento = "1" | "2" | "9"; // erro na emissão · serviço não prestado · outros
 
 export function montarPedidoCancelamento(a: {
@@ -18,9 +23,9 @@ export function montarPedidoCancelamento(a: {
   codigoMotivo: CodigoCancelamento;
   motivo: string;
   em: Date;
-  versao?: "1.00" | "1.01";
+  versao?: "1.00" | "1.01" | "1.02";
 }): { xml: string; id: string } {
-  if (!/^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$/.test(a.chaveAcesso)) throw new Error("chave de acesso inválida");
+  if (!chaveValida(a.chaveAcesso)) throw new Error("chave de acesso inválida");
   const motivo = a.motivo.trim();
   if (motivo.length < 15 || motivo.length > 255) throw new Error("motivo precisa ter de 15 a 255 caracteres");
   // A produção já valida o pedido de evento no esquema novo (TSIdPedRegEvt: "PRE" + chave + tipo, sem

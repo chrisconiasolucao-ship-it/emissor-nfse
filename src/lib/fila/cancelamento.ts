@@ -17,7 +17,7 @@ export type PedidoCancelar = {
   quem: string;
   ip: string | null;
   /** Só para conferência na produção restrita (worker de eventos); a tela usa o padrão. */
-  variante?: { versao?: "1.00" | "1.01"; autor?: "empresa" | "certificado" } & OpcoesAssinatura;
+  variante?: { versao?: LeiauteDps; autor?: "empresa" | "certificado" } & OpcoesAssinatura;
 };
 export type ResultadoCancelar = { ok: true } | { ok: false; erro: string; corpoSefin?: string };
 
