@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import { Suspense } from "react";
 import { CampoCnpj } from "@/components/campo-cnpj";
 import { CampoMunicipio } from "@/components/campo-municipio";
@@ -215,9 +216,9 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
         <div className="pilha">
           <Suspense>
             <PassosNota
-              empresas={(empresas ?? []).map((e) => ({ id: e.id, titulo: e.razao_social, detalhe: `CNPJ ${documento(e.cnpj)} · ${e.regime}` }))}
+              empresas={(empresas ?? []).map((e) => ({ id: e.id, titulo: e.razao_social, detalhe: `CNPJ ${documento(e.cnpj)} · ${rotuloRegime(e.regime)}` }))}
               empresaId={emp?.id}
-              empresa={emp ? { titulo: emp.razao_social, detalhe: `CNPJ ${documento(emp.cnpj)} · ${emp.regime}` } : null}
+              empresa={emp ? { titulo: emp.razao_social, detalhe: `CNPJ ${documento(emp.cnpj)} · ${rotuloRegime(emp.regime)}` } : null}
               tomador={tomadorEsc}
               servico={servicoEsc}
               trocarEmpresa={!aberta && (eEscritorio(perfil) || (empresas ?? []).length > 1)}

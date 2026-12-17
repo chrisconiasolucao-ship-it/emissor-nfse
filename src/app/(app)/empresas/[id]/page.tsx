@@ -1,3 +1,5 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
+import { CamposTributosAproximados, OpcoesRegime } from "@/components/campos-regime";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CampoMunicipio } from "@/components/campo-municipio";
@@ -54,7 +56,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
       <div className="cab">
         <div>
           <h1>{e.razao_social}</h1>
-          <p>CNPJ {documento(e.cnpj)} · {e.regime}{e.ativa ? "" : " · desativada"}</p>
+          <p>CNPJ {documento(e.cnpj)} · {rotuloRegime(e.regime)}{e.ativa ? "" : " · desativada"}</p>
         </div>
         {e.ativa && (temModulo(perfil, "emissor")
           ? <div className="acoes">{escritorio ? <a className="botao" href={`/api/empresa-atual?id=${id}&para=/painel`}>Abrir painel da empresa</a> : <Link className="botao" href="/painel">Painel</Link>}</div>
@@ -119,7 +121,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
             <label>Nome fantasia<input name="nome_fantasia" defaultValue={e.nome_fantasia ?? ""} /></label>
             <label>Regime
               <select name="regime" defaultValue={e.regime}>
-                <option value="ME">Simples Nacional — ME</option><option value="EPP">Simples Nacional — EPP</option><option value="MEI">MEI</option>
+                <OpcoesRegime />
               </select>
             </label>
             <label>Município<CampoMunicipio name="cod_municipio" codigo={e.cod_municipio} required /></label>
@@ -128,11 +130,12 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
             <label>Telefone<input name="telefone" defaultValue={e.telefone ?? ""} /></label>
             <label>Série da DPS<input name="serie_dps" defaultValue={e.serie_dps} /></label>
             <label>Alíquota do Simples (%)<input name="aliquota_simples" inputMode="decimal" placeholder="ex.: 6,00" defaultValue={e.aliquota_simples ?? ""} /><span className="suave">ME/EPP: vai na nota como percentual aproximado de tributos.</span></label>
+            <CamposTributosAproximados fed={e.p_trib_fed} est={e.p_trib_est} mun={e.p_trib_mun} />
             <label>Regime do ISS<select name="regime_iss" defaultValue={e.regime_iss ?? "normal"}><option value="normal">Normal (ISS pela alíquota, no DAS ou retido)</option><option value="sociedade_profissionais">ISS fixo · sociedade de profissionais</option></select><span className="suave">ISS fixo: a nota sai sem alíquota e sem ISS retido.</span></label>
             <CamposIbsCbsEmpresa regime={e.regime_ibscbs_sn} cativSn={e.cativ_sn} />
           </Formulario>
         ) : (
-          <p>{e.cnpj} · {e.regime} · município {e.cod_municipio}</p>
+          <p>{e.cnpj} · {rotuloRegime(e.regime)} · município {e.cod_municipio}</p>
         )}
       </div>
 

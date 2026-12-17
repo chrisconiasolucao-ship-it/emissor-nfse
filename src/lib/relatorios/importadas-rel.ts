@@ -21,7 +21,10 @@ export type Importada = {
   ret_cofins: number | string | null;
   lida: boolean | null;
   chave_acesso: string | null;
+  /** CBS e IBS lidos do XML (SQL 0039) */
+  valor_cbs: number | string | null;
+  valor_ibs: number | string | null;
 };
 
 export const COLUNAS_IMPORTADA_REL =
-  "id, empresa_id, numero_nfse, competencia, valor, outra_parte, outra_parte_documento, criado_em, situacao, emitida_em, cod_municipio, aliquota, valor_iss, iss_retido, ret_inss, ret_irrf, ret_csll, ret_pis, ret_cofins, lida, chave_acesso";
+  "id, empresa_id, numero_nfse, competencia, valor, outra_parte, outra_parte_documento, criado_em, situacao, emitida_em, cod_municipio, aliquota, valor_iss, iss_retido, ret_inss, ret_irrf, ret_csll, ret_pis, ret_cofins, lida, chave_acesso, valor_cbs, valor_ibs";

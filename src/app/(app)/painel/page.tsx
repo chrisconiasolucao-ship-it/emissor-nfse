@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AcompanharNota } from "@/components/acompanhar-nota";
@@ -77,7 +78,7 @@ export default async function Painel() {
       <div className="cab">
         <div>
           <h1>{empresa.razao_social}</h1>
-          <p>CNPJ {documento(empresa.cnpj)} · {empresa.regime} · competência {MESES_LONGOS[mesAtual - 1]} de {atual.slice(0, 4)}</p>
+          <p>CNPJ {documento(empresa.cnpj)} · {rotuloRegime(empresa.regime)} · competência {MESES_LONGOS[mesAtual - 1]} de {atual.slice(0, 4)}</p>
         </div>
         <div className="acoes">
           <Link className="botao secundario" href="/importar">Importar XML / planilha</Link>

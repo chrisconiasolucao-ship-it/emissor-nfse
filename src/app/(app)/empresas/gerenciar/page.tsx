@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Formulario } from "@/components/formulario";
@@ -49,7 +50,7 @@ export default async function GerenciarEmpresas({ searchParams }: { searchParams
               {lista.map((e) => (
                 <tr key={e.id}>
                   <td><Link className="nome-link" href={`/empresas/${e.id}`}>{e.razao_social}</Link><span className="suave">{documento(e.cnpj)}</span></td>
-                  <td>{e.regime}</td>
+                  <td>{rotuloRegime(e.regime)}</td>
                   <td><span className={`selo ${!e.ativa ? "cancelada" : e.pausada ? "na_fila" : "autorizada"}`}>{!e.ativa ? "Desativada" : e.pausada ? "Ativa · emissão pausada" : "Ativa"}</span></td>
                   <td className="num">
                     <div className="acoes" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>

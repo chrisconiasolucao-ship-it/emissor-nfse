@@ -20,7 +20,7 @@ const entrada = z.object({
   quem: z.uuid().optional(),
   codigo_motivo: z.enum(["1", "2", "9"]).optional(),
   motivo: z.string().trim().min(15).max(255).optional(),
-  versao: z.enum(["1.00", "1.01"]).optional(),
+  versao: z.enum(["1.00", "1.01", "1.02"]).optional(),
   hash: z.enum(["sha256", "sha1"]).optional(),
   c14n: z.enum(["exc", "inc"]).optional(),
   // autor do pedido: CNPJ da empresa ou CPF do certificado (e-CPF de procurador/responsável)

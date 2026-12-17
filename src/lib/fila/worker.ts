@@ -1,7 +1,7 @@
 import { CertificadoVencido, SenhaCertificadoInvalida, type CertificadoAberto } from "@/lib/crypto/pfx";
 import { gerarDanfse, type NomeMunicipio } from "@/lib/nfse/danfse";
-import { ErroCadastroDps, leiautePadrao, montarDps, outroLeiaute, totalTributos, type DadosDps, type LeiauteDps } from "@/lib/nfse/dps-builder";
-import { resolverIbsCbs, type EntradaIbsCbs, type IbsCbsDps, type ModoIbsCbs } from "@/lib/nfse/ibscbs";
+import { ErroCadastroDps, leiauteDaEmpresa, montarDps, outroLeiaute, totalTributos, type DadosDps, type LeiauteDps, type PercentuaisTributos } from "@/lib/nfse/dps-builder";
+import { modoIbsCbsDaEmpresa, resolverIbsCbs, type EntradaIbsCbs, type IbsCbsDps, type ModoIbsCbs } from "@/lib/nfse/ibscbs";
 import { ErroTecnicoSefin } from "@/lib/nfse/erros-sefin";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
 import { dinheiro } from "@/lib/money";
@@ -27,7 +27,19 @@ export type NotaNaFila = {
 };
 
 export type ContextoNota = {
-  empresa: { cnpj: string; codMunicipio: string; opSimpNac: 2 | 3; inscricaoMunicipal?: string | null; aliquotaSimples?: string | null; regimeIss?: "normal" | "sociedade_profissionais" | null };
+  empresa: {
+    cnpj: string;
+    codMunicipio: string;
+    /** 1 = Regime Normal (Lucro Presumido/Real), 2 = MEI, 3 = ME/EPP */
+    opSimpNac: 1 | 2 | 3;
+    /** empresa.regime (ME, EPP, MEI, LUCRO_PRESUMIDO, LUCRO_REAL) */
+    regime?: string | null;
+    inscricaoMunicipal?: string | null;
+    aliquotaSimples?: string | null;
+    regimeIss?: "normal" | "sociedade_profissionais" | null;
+    /** Regime Normal: percentuais aproximados de tributos do cadastro */
+    pTotTrib?: PercentuaisTributos | null;
+  };
   municipio: SituacaoMunicipio | null;
   competencia: string;
   dados: Omit<DadosDps, "ambiente" | "emitidaEm" | "serie" | "numero" | "competencia" | "prestador">;
@@ -50,7 +62,7 @@ export type Portas = {
   agora(): Date;
   ambiente: "restrita" | "producao";
   /** leiaute da DPS; ausente = padrão do ambiente */
-  leiaute?: "1.00" | "1.01";
+  leiaute?: LeiauteDps;
   retryMinutos: number[];
   /** IBS/CBS do Simples na DPS (NFSE_IBSCBS_SIMPLES); ausente = desligado */
   modoIbsCbs?: ModoIbsCbs;
@@ -58,7 +70,8 @@ export type Portas = {
   carregarContexto(n: NotaNaFila): Promise<ContextoNota>;
   /** Lança SenhaCertificadoInvalida, CertificadoVencido ou SemCertificado. */
   abrirCertificado(empresaId: string): Promise<CertificadoEmUso>;
-  sefin(cert: CertificadoEmUso): ClienteSefin;
+  /** Cliente da Sefin; leiaute 1.02 na produção vai para o endereço /v2. */
+  sefin(cert: CertificadoEmUso, leiaute?: LeiauteDps): ClienteSefin;
   guardarDocumento(n: NotaNaFila, tipo: "xml_autorizado" | "danfse", conteudo: Buffer, contentType: string): Promise<string>;
   reagendar(n: NotaNaFila, erro: string): Promise<string>;
   marcarRejeitada(n: NotaNaFila, codigo: string, motivo: string): Promise<void>;
@@ -101,8 +114,8 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
   // cadastro incompleto para a DPS (ex.: ME/EPP sem alíquota do Simples): rejeita sem usar o certificado
   let ibscbs: IbsCbsDps | null;
   try {
-    ibscbs = resolverIbsCbs(p.modoIbsCbs ?? "desligado", ctx.ibscbs);
-    totalTributos({ cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, aliquotaSimples: ctx.empresa.aliquotaSimples });
+    ibscbs = resolverIbsCbs(modoIbsCbsDaEmpresa(p.modoIbsCbs, ctx.empresa.opSimpNac), ctx.ibscbs);
+    totalTributos({ cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, aliquotaSimples: ctx.empresa.aliquotaSimples, pTotTrib: ctx.empresa.pTotTrib });
     if (ctx.empresa.regimeIss === "sociedade_profissionais" && ctx.dados.valores.issRetido) {
       throw new ErroCadastroDps("Empresa com ISS fixo (sociedade de profissionais) não tem ISS retido pelo tomador. Desmarque o ISS retido e emita de novo.");
     }
@@ -128,7 +141,7 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
 
   // 3. DPS e assinatura
   // leiaute: NFSE_LEIAUTE força; sem ela, o do ambiente na data (produção 1.01 desde 07/12/2026)
-  const leiaute = p.leiaute ?? leiautePadrao(p.ambiente, p.agora());
+  const leiaute = p.leiaute ?? leiauteDaEmpresa(p.ambiente, ctx.empresa.opSimpNac, p.agora());
   const dadosDps = {
     ...ctx.dados,
     ambiente: p.ambiente,
@@ -138,15 +151,25 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     competencia: ctx.competencia,
     ibscbs,
     substituicao: ctx.substitui ? { chaveSubstituida: ctx.substitui.chave, codigoMotivo: ctx.substitui.codigoMotivo, motivo: ctx.substitui.motivo } : null,
-    prestador: { cnpj: ctx.empresa.cnpj, codMunicipio: ctx.empresa.codMunicipio, opSimpNac: ctx.empresa.opSimpNac, inscricaoMunicipal: ctx.empresa.inscricaoMunicipal, aliquotaSimples: ctx.empresa.aliquotaSimples, regimeIss: ctx.empresa.regimeIss ?? "normal" },
+    prestador: {
+      cnpj: ctx.empresa.cnpj,
+      codMunicipio: ctx.empresa.codMunicipio,
+      opSimpNac: ctx.empresa.opSimpNac,
+      regime: ctx.empresa.regime ?? null,
+      inscricaoMunicipal: ctx.empresa.inscricaoMunicipal,
+      aliquotaSimples: ctx.empresa.aliquotaSimples,
+      regimeIss: ctx.empresa.regimeIss ?? "normal",
+      pTotTrib: ctx.empresa.pTotTrib ?? null,
+    },
   };
   const montarAssinada = (l: LeiauteDps) => {
-    const { xml, idDps } = montarDps({ ...dadosDps, leiaute: l });
+    // v1.00 não tem o grupo IBS/CBS: na volta para 1.00 a nota sai sem ele (a falta ainda não rejeita, 12/2026)
+    const { xml, idDps } = montarDps({ ...dadosDps, ibscbs: l === "1.00" ? null : dadosDps.ibscbs, leiaute: l });
     if (idDps !== n.idDps) throw new Error(`id da DPS montado (${idDps}) difere do numerado no banco (${n.idDps})`);
     return assinarXml(xml, "infDPS", cert.aberto.chavePrivadaPem, cert.aberto.certificadoPem);
   };
   const assinada = montarAssinada(leiaute);
-  const sefin = p.sefin(cert);
+  const sefin = p.sefin(cert, leiaute);
 
   try {
     // 4. Decision 4: antes de enviar, pergunta se a DPS já virou NFS-e. Vale para toda nota, não só
@@ -180,12 +203,18 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
     }
     if (!chave) {
       let r = await sefin.emitir(assinada);
-      if (r.tipo === "rejeitada" && r.codigo === "E1235" && !p.leiaute && !(ibscbs && leiaute === "1.01")) {
+      const podeSemIbsCbs = !ibscbs || ctx.empresa.opSimpNac === 1;
+      if (r.tipo === "rejeitada" && r.codigo === "E1235" && !p.leiaute && podeSemIbsCbs) {
         // E1235 = falha de esquema: nada foi criado na Receita. Na virada do leiaute (NT 009, 07/12/2026) a
         // produção pode ainda não ter trocado, ou já ter trocado: tenta uma vez o outro leiaute, mesma DPS.
+        // Desde 07/12 a Sefin recusa versao 1.01 nos endpoints atuais (aceita 1.00; a 1.02 vai para endpoints
+        // novos). Regime Normal: volta para 1.00 sem o grupo IBS/CBS, que a Receita ainda não exige.
+        // Simples com IBS/CBS ligado continua parando (o grupo foi pedido de propósito pela chave).
         const outro = outroLeiaute(leiaute);
         await p.auditar(n, "leiaute_alternativo", { id_dps: n.idDps, recusado: leiaute, tentando: outro, mensagem: r.mensagem });
-        r = await sefin.emitir(montarAssinada(outro));
+        // o outro leiaute pode morar em outro endereço (produção: 1.02 em /v2, 1.00/1.01 no atual)
+        const sefinOutro = p.sefin(cert, outro);
+        r = await sefinOutro.emitir(montarAssinada(outro));
       }
       if (r.tipo === "rejeitada" && r.codigo === "E0008") {
         // E0008: a hora da DPS ficou à frente do relógio da Receita (servidores com segundos de diferença).

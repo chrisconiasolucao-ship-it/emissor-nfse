@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { EXEMPLO_RETENCAO, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { CampoMunicipio } from "@/components/campo-municipio";
@@ -42,7 +43,7 @@ export async function TelaCadastros({ aba, p }: { aba: "tomadores" | "servicos";
     return (
       <>
         <div className="cab"><div><h1>{aba === "tomadores" ? "Tomadores (clientes)" : "Serviços"}</h1><p>Escolha a empresa. Cada empresa tem os seus {aba === "tomadores" ? "tomadores" : "serviços"}.</p></div></div>
-        <div className="cartao"><EscolhaEmpresa empresas={(empresas ?? []).map((x) => ({ id: x.id, titulo: x.razao_social, detalhe: `CNPJ ${documento(x.cnpj)} · ${x.regime}` }))} para={base} /></div>
+        <div className="cartao"><EscolhaEmpresa empresas={(empresas ?? []).map((x) => ({ id: x.id, titulo: x.razao_social, detalhe: `CNPJ ${documento(x.cnpj)} · ${rotuloRegime(x.regime)}` }))} para={base} /></div>
       </>
     );
   }

@@ -14,9 +14,15 @@ describe("cadastro da empresa pelo certificado + consulta do CNPJ", () => {
     expect(sugerirEmpresa("1", "x", { ...base, porte: "EMPRESA DE PEQUENO PORTE" }).regime).toBe("EPP");
     expect(sugerirEmpresa("1", "x", { ...base, opcao_pelo_mei: true }).regime).toBe("MEI");
   });
-  it("AT-024: fora do Simples ou CNPJ baixado é recusado", () => {
-    expect(() => sugerirEmpresa("1", "x", { ...base, opcao_pelo_simples: false })).toThrow(EmpresaForaDoEscopo);
+  it("CNPJ baixado é recusado", () => {
     expect(() => sugerirEmpresa("1", "x", { ...base, descricao_situacao_cadastral: "BAIXADA" })).toThrow(EmpresaForaDoEscopo);
+  });
+  it("não optante do Simples (Regime Normal): sugere Lucro Presumido e pede para conferir", async () => {
+    const s = sugerirEmpresa("1", "x", { ...base, opcao_pelo_simples: false });
+    expect(s.regime).toBe("LUCRO_PRESUMIDO");
+    expect(s.avisos.join(" ")).toMatch(/Lucro Real se for o caso/);
+    const { preenchimentoDoCnpj } = await import("@/lib/empresa/consulta-cnpj");
+    expect(preenchimentoDoCnpj({ opcao_pelo_mei: false, opcao_pelo_simples: false, porte: "MICRO EMPRESA" }).regime).toBe("LUCRO_PRESUMIDO");
   });
   it("porte DEMAIS no Simples: traz os dados e pede para escolher ME ou EPP", () => {
     const s = sugerirEmpresa("1", "x", { ...base, porte: "DEMAIS" });

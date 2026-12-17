@@ -34,7 +34,7 @@ describe("assinatura XMLDSig (AT-004)", () => {
     const arq = join(mkdtempSync(join(tmpdir(), "dpsass-")), "d.xml");
     writeFileSync(arq, assinado);
     let erro = "";
-    try { execFileSync("xmllint", ["--noout", "--schema", resolve(__dirname, "../fixtures/xsd-v1.01/DPS_v1.01.xsd"), arq], { stdio: "pipe" }); }
+    try { execFileSync("xmllint", ["--noout", "--schema", resolve(__dirname, "../fixtures/xsd-v1.02/DPS_v1.02.xsd"), arq], { stdio: "pipe" }); }
     catch (e) { erro = (e as { stderr?: Buffer }).stderr?.toString() ?? String(e); }
     expect(erro).toBe("");
   });

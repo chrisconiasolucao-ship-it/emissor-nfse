@@ -79,6 +79,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "No **Repetir mês anterior**, a lista de notas agora vem em **ordem alfabética pelo tomador** e tem uma caixa de **pesquisa** (nome, CPF/CNPJ, serviço ou descrição). Clique no título de uma coluna para ordenar por ela. As marcadas que a pesquisa esconde continuam marcadas.",
     link: (p) => (temModulo(p, "emissor") ? "/notas/repetir" : null),
   },
+  {
+    id: "2026-12-regime-normal",
+    ajuda: "regime-normal",
+    data: "2026-12-17",
+    titulo: "Empresas do Lucro Presumido e do Lucro Real",
+    icone: "🏢",
+    texto: "Agora o Teu Emissor também emite para empresas fora do Simples: no cadastro da empresa, escolha **Regime Normal — Lucro Presumido** ou **Lucro Real**. A nota já sai com **IBS e CBS** (em 2026 é teste, sem pagar nada) e, até dezembro de 2026, com o PIS e a COFINS da empresa.",
+    link: (p) => (temModulo(p, "emissor") && eEscritorio(p) ? "/empresas" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

@@ -28,7 +28,8 @@ export type IbsCbsDps = {
 
 /** Dados lidos do banco para decidir os códigos da nota. */
 export type EntradaIbsCbs = {
-  opSimpNac: 2 | 3;
+  /** 1 = Regime Normal (Lucro Presumido/Real), 2 = MEI, 3 = ME/EPP */
+  opSimpNac: 1 | 2 | 3;
   /** empresa.regime_ibscbs_sn */
   regimeIbsCbsSn: 1 | 2 | 3;
   /** empresa.cativ_sn (padrão da empresa) */
@@ -39,8 +40,38 @@ export type EntradaIbsCbs = {
   correlacao: { indOp: string; cClassTrib: string }[];
   /** cClassTrib válidos para NFS-e → CST */
   cstDoCclasstrib: Record<string, string>;
+  /** o que a busca na correlação achou, para a mensagem de erro (ajuda a achar a causa) */
+  consulta?: string;
 };
 
+
+/**
+ * Modo de IBS/CBS para a empresa: no Regime Normal o grupo IBSCBS sai sempre (obrigatório desde 10/2026,
+ * Ato Conjunto RFB/CGIBS 4/2026; em 2026 é teste, CBS 0,9% e IBS 0,1%, sem recolhimento para quem informa).
+ * No Simples/MEI vale a chave NFSE_IBSCBS_SIMPLES.
+ */
+export function modoIbsCbsDaEmpresa(modoSimples: ModoIbsCbs | undefined, opSimpNac: 1 | 2 | 3): ModoIbsCbs {
+  return opSimpNac === 1 ? "grupo" : (modoSimples ?? "desligado");
+}
+
+/**
+ * Linhas da correlação oficial (código + NBS → cClassTrib/cIndOp) que valem para a competência.
+ * A data de início da tabela é a da versão publicada (a primeira é 07/12/2026), não o início da obrigação:
+ * vale a versão mais nova que começou até o fim do mês da competência; competência anterior à primeira
+ * versão usa a primeira (a obrigação do regime regular é de 10/2026, antes da tabela sair).
+ */
+export function correlacaoVigente(
+  linhas: { indOp: string; cClassTrib: string; inicioVigencia: string }[],
+  competencia: string,
+): { indOp: string; cClassTrib: string }[] {
+  if (!linhas.length) return [];
+  const [a, m] = competencia.slice(0, 7).split("-").map(Number) as [number, number];
+  const fimDoMes = `${competencia.slice(0, 7)}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, "0")}`;
+  const datas = [...new Set(linhas.map((l) => l.inicioVigencia.slice(0, 10)))].sort();
+  const ate = datas.filter((d) => d <= fimDoMes);
+  const versao = ate.length ? ate[ate.length - 1]! : datas[0]!;
+  return linhas.filter((l) => l.inicioVigencia.slice(0, 10) === versao).map(({ indOp, cClassTrib }) => ({ indOp, cClassTrib }));
+}
 
 /** Decide os códigos de IBS/CBS da nota. null quando desligado. Lança ErroCadastroDps quando falta escolha no cadastro. */
 export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undefined): IbsCbsDps | null {
@@ -53,7 +84,7 @@ export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undef
     throw new ErroCadastroDps(
       validos.length
         ? "O código NBS deste serviço tem mais de uma classificação do IBS/CBS (cClassTrib). Escolha a classificação no cadastro do serviço."
-        : "Informe a classificação do IBS/CBS (cClassTrib) no cadastro do serviço: a NBS da nota não tem correlação oficial.",
+        : `Informe a classificação do IBS/CBS (cClassTrib) no cadastro do serviço: a NBS da nota não tem correlação oficial.${e.consulta ? ` (${e.consulta}${e.correlacao.length ? `; cClassTrib sem CST: ${e.correlacao.map((c) => c.cClassTrib).join(", ")}` : ""})` : ""}`,
     );
   }
   const cst = e.cstDoCclasstrib[cClassTrib];
@@ -64,6 +95,7 @@ export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undef
 
   if (modo === "grupo") return { cIndOp, cst, cClassTrib, regApIBSCBSSN: null, cAtvSN: null };
 
+  if (e.opSimpNac === 1) return { cIndOp, cst, cClassTrib, regApIBSCBSSN: null, cAtvSN: null }; // Regime Normal: sem campos do Simples
   const cAtvSN = e.servico?.cAtvSN || e.cAtvSnEmpresa || null;
   if (!cAtvSN && e.opSimpNac === 3) {
     throw new ErroCadastroDps("Informe o código da atividade do Simples (cAtvSN) no serviço ou no cadastro da empresa.");

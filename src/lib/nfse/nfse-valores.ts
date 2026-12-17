@@ -40,6 +40,9 @@ export type ValoresNfse = {
   total_retido: string | null;
   valor_liquido: string | null;
   chave_substituida: string | null;
+  /** CBS e IBS apurados na NFS-e (grupo IBSCBS; no Simples, gTribSN). null quando a nota não traz. */
+  valor_cbs: string | null;
+  valor_ibs: string | null;
 };
 
 /** tpRetPisCofins: quais códigos dizem que o PIS / a COFINS foram retidos (v1.00 usa 1; v1.01 usa 3 a 9). */
@@ -60,6 +63,9 @@ export function lerValoresNfse(xml: string): ValoresNfse {
   const tpRetPC = txt(piscofins.tpRetPisCofins) ?? "";
   const tpRetIss = txt(tribMun.tpRetISSQN);
   const id = txt(inf["@Id"]);
+  const totCIBS = no(no(inf.IBSCBS).totCIBS);
+  const gTribSN = no(totCIBS.gTribSN);
+  const sn = Object.keys(gTribSN).length > 0;
   return {
     chave_acesso: id ? id.replace(/^NFS/, "") : null,
     emitida_em: txt(infDps.dhEmi) ?? txt(inf.dhProc),
@@ -77,6 +83,8 @@ export function lerValoresNfse(xml: string): ValoresNfse {
     total_retido: valor(valoresNfse.vTotalRet),
     valor_liquido: valor(valoresNfse.vLiq),
     chave_substituida: txt(no(infDps.subst).chSubstda),
+    valor_cbs: valor(sn ? gTribSN.vCBSSN : no(totCIBS.gCBS).vCBS),
+    valor_ibs: valor(sn ? gTribSN.vIBSSN : no(totCIBS.gIBS).vIBSTot),
   };
 }
 

@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
@@ -32,7 +33,7 @@ export default async function Baixar({ searchParams }: { searchParams: Promise<{
     return (
       <>
         <div className="cab"><div><h1>Baixar notas em lote</h1><p>Escolha a empresa.</p></div></div>
-        <div className="cartao"><EscolhaEmpresa empresas={(empresas ?? []).map((x) => ({ id: x.id, titulo: x.razao_social, detalhe: `CNPJ ${documento(x.cnpj)} · ${x.regime}` }))} para="/baixar" /></div>
+        <div className="cartao"><EscolhaEmpresa empresas={(empresas ?? []).map((x) => ({ id: x.id, titulo: x.razao_social, detalhe: `CNPJ ${documento(x.cnpj)} · ${rotuloRegime(x.regime)}` }))} para="/baixar" /></div>
       </>
     );
   }

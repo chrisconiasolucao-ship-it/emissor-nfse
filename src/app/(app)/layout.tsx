@@ -1,3 +1,4 @@
+import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { Marca } from "@/components/marca";
 import { ItensMenu, type GrupoMenu } from "@/components/menu-lateral";
@@ -120,7 +121,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <span className="suave">Trabalhando em</span>
               <strong title={empresa.razao_social}>{empresa.razao_social}</strong>
               <span className="suave">{documento(empresa.cnpj)}{empresa.pausada ? " · pausada" : ""}</span>
-              <TrocarEmpresa atual={empresa.id} para={soBusca ? "/importar" : "/painel"} empresas={lista.map((x) => ({ id: x.id, nome: x.razao_social, cnpj: x.cnpj, detalhe: `${documento(x.cnpj)} · ${x.regime}` }))} />
+              <TrocarEmpresa atual={empresa.id} para={soBusca ? "/importar" : "/painel"} empresas={lista.map((x) => ({ id: x.id, nome: x.razao_social, cnpj: x.cnpj, detalhe: `${documento(x.cnpj)} · ${rotuloRegime(x.regime)}` }))} />
             </div>
           ) : (
             <div className="aberta vazia"><span>Nenhuma empresa aberta.</span><span className="suave">{soBusca ? "Abra uma em Primeiros passos para buscar no ADN e baixar em lote." : "Abra uma no Painel inicial para ver painel, notas, tomadores e serviços dela."}</span></div>

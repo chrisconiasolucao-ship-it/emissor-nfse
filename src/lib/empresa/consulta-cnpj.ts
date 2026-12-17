@@ -1,3 +1,5 @@
+import type { Regime } from "@/lib/empresa/regime";
+
 /**
  * Cadastro pela empresa a partir do certificado: o A1 traz CNPJ e razão social; o resto vem da base pública
  * do CNPJ (BrasilAPI, que espelha os dados abertos da Receita): município (IBGE) e opção pelo Simples/MEI.
@@ -26,7 +28,7 @@ export type EmpresaSugerida = {
   cnpj: string;
   razao_social: string;
   nome_fantasia: string | null;
-  regime: "ME" | "EPP" | "MEI" | null; // null: a consulta não diz; o usuário escolhe
+  regime: Regime | null; // null: a consulta não diz; o usuário escolhe
   cod_municipio: string | null;
   municipio: string;
   email: string | null;
@@ -84,20 +86,21 @@ export async function consultarCnpj(cnpj: string, fetcher: typeof fetch = fetch,
 
 /**
  * Sugestão para o formulário de cadastro (o usuário confere antes de gravar).
- * AT-024: recusa só o que com certeza está fora (não optante do Simples/MEI, CNPJ não ativo);
+ * Recusa só CNPJ não ativo. Não optante do Simples vem como Lucro Presumido, com aviso para conferir (ou Real);
  * porte "DEMAIS" ou ausente vira aviso e o usuário escolhe ME ou EPP.
  */
 export function sugerirEmpresa(cnpj: string, titularCertificado: string, d: DadosCnpj): EmpresaSugerida {
   if (d.descricao_situacao_cadastral && d.descricao_situacao_cadastral.toUpperCase() !== "ATIVA") {
     throw new EmpresaForaDoEscopo(`CNPJ com situação cadastral ${d.descricao_situacao_cadastral}.`);
   }
-  if (!d.opcao_pelo_mei && d.opcao_pelo_simples === false) {
-    throw new EmpresaForaDoEscopo("A consulta diz que a empresa não é optante do Simples Nacional nem MEI; a 1ª versão emite só para essas.");
-  }
   const avisos: string[] = [];
   const porte = String(d.porte ?? "").toUpperCase();
   let regime: EmpresaSugerida["regime"] = null;
-  if (d.opcao_pelo_mei) regime = "MEI";
+  if (!d.opcao_pelo_mei && d.opcao_pelo_simples === false) {
+    // Regime Normal (desde 17/12/2026): a consulta pública não diz se é Presumido ou Real; sugere o Presumido
+    regime = "LUCRO_PRESUMIDO";
+    avisos.push("A consulta diz que a empresa não é optante do Simples Nacional. Veio Regime Normal — Lucro Presumido: confira e troque para Lucro Real se for o caso.");
+  } else if (d.opcao_pelo_mei) regime = "MEI";
   else if (porte.includes("MICRO")) regime = "ME";
   else if (porte.includes("PEQUENO")) regime = "EPP";
   else avisos.push(`A consulta informa porte "${d.porte || "não informado"}", que não diz se é ME ou EPP. Escolha o regime.`);
@@ -130,7 +133,7 @@ export type PreenchimentoCnpj = {
   numero: string;
   complemento: string;
   bairro: string;
-  regime: "ME" | "EPP" | "MEI" | "";
+  regime: Regime | "";
   /** opção pelo Simples na Receita; "" quando a consulta não informa */
   tributacao: "MEI" | "SIMPLES" | "NAO_OPTANTE" | "";
   aviso: string | null;
@@ -159,7 +162,8 @@ export function preenchimentoDoCnpj(d: DadosCnpj): PreenchimentoCnpj {
     numero: numero === "0" ? "S/N" : numero,
     complemento: limpo(d.complemento),
     bairro: limpo(d.bairro),
-    regime: d.opcao_pelo_mei ? "MEI" : porte.includes("MICRO") ? "ME" : porte.includes("PEQUENO") ? "EPP" : "",
+    // não optante: Presumido ou Real, a consulta não diz; sugere o Presumido e o usuário confere
+    regime: d.opcao_pelo_mei ? "MEI" : d.opcao_pelo_simples === false ? "LUCRO_PRESUMIDO" : porte.includes("MICRO") ? "ME" : porte.includes("PEQUENO") ? "EPP" : "",
     tributacao: d.opcao_pelo_mei ? "MEI" : d.opcao_pelo_simples === true ? "SIMPLES" : d.opcao_pelo_simples === false ? "NAO_OPTANTE" : "",
     aviso: situacao && situacao.toUpperCase() !== "ATIVA" ? `Atenção: na Receita este CNPJ está com situação ${situacao}.` : null,
   };

@@ -86,7 +86,7 @@ export default async function Relatorio({ params, searchParams }: { params: Prom
           <label>Competência<input type="month" name="competencia" defaultValue={f.competencia} required /></label>
           <label>Regime
             <select name="regime" defaultValue={f.regime ?? ""}>
-              <option value="">Todos</option><option value="MEI">MEI</option><option value="ME">ME</option><option value="EPP">EPP</option>
+              <option value="">Todos</option><option value="MEI">MEI</option><option value="ME">ME</option><option value="EPP">EPP</option><option value="LUCRO_PRESUMIDO">Lucro Presumido</option><option value="LUCRO_REAL">Lucro Real</option>
             </select>
           </label>
         </>}
