@@ -61,6 +61,7 @@ export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 
   const distintos = new Set(comIbs.map((sv) => JSON.stringify(sv)));
   const servico: EntradaIbsCbs["servico"] = distintos.size === 1 ? comIbs[0]! : null;
   let correlacao: EntradaIbsCbs["correlacao"] = [];
+  let consulta = "";
   if (nota.codigo_nbs) {
     const { data: cr, error: e3 } = await db
       .from("correlacao_ibscbs")
@@ -72,7 +73,8 @@ export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 
       (cr ?? []).map((c) => ({ indOp: String(c.ind_op), cClassTrib: String(c.cclasstrib), inicioVigencia: String(c.inicio_vigencia) })),
       String(nota.competencia),
     );
-  }
+    consulta = `código ${String(nota.codigo_tributacao_nacional)}, NBS ${String(nota.codigo_nbs)}, competência ${String(nota.competencia)}: ${(cr ?? []).length} linha(s) na tabela, ${correlacao.length} vigente(s)`;
+  } else consulta = `nota sem NBS (código ${String(nota.codigo_tributacao_nacional)})`;
   const codigos = [...new Set([...correlacao.map((c) => c.cClassTrib), ...(servico?.cClassTrib ? [servico.cClassTrib] : [])])];
   const cstDoCclasstrib: Record<string, string> = {};
   if (codigos.length) {
@@ -88,6 +90,7 @@ export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 
     servico,
     correlacao,
     cstDoCclasstrib,
+    consulta,
   };
 }
 

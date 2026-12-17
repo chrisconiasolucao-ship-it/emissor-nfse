@@ -40,6 +40,8 @@ export type EntradaIbsCbs = {
   correlacao: { indOp: string; cClassTrib: string }[];
   /** cClassTrib válidos para NFS-e → CST */
   cstDoCclasstrib: Record<string, string>;
+  /** o que a busca na correlação achou, para a mensagem de erro (ajuda a achar a causa) */
+  consulta?: string;
 };
 
 
@@ -82,7 +84,7 @@ export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undef
     throw new ErroCadastroDps(
       validos.length
         ? "O código NBS deste serviço tem mais de uma classificação do IBS/CBS (cClassTrib). Escolha a classificação no cadastro do serviço."
-        : "Informe a classificação do IBS/CBS (cClassTrib) no cadastro do serviço: a NBS da nota não tem correlação oficial.",
+        : `Informe a classificação do IBS/CBS (cClassTrib) no cadastro do serviço: a NBS da nota não tem correlação oficial.${e.consulta ? ` (${e.consulta}${e.correlacao.length ? `; cClassTrib sem CST: ${e.correlacao.map((c) => c.cClassTrib).join(", ")}` : ""})` : ""}`,
     );
   }
   const cst = e.cstDoCclasstrib[cClassTrib];
