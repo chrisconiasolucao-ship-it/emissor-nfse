@@ -11,7 +11,7 @@ const rotulo = (o: Opcao) => `${o.codigo} — ${o.descricao}`;
  * Código de tributação nacional (busca pela descrição ou pelo código) e NBS (lista só as NBS aceitas para o
  * código escolhido, pela correlação item × NBS; com uma só, já vem marcada).
  */
-export function CamposServico({ codigo, nbs, ibscbs }: { codigo?: string; nbs?: string; /** mostra os campos de IBS/CBS (cadastro do serviço) */ ibscbs?: ValoresIbsCbsServico }) {
+export function CamposServico({ codigo, nbs, ibscbs, regimeGeral }: { codigo?: string; nbs?: string; /** mostra os campos de IBS/CBS (cadastro do serviço) */ ibscbs?: ValoresIbsCbsServico; /** empresa do Lucro Presumido/Real: sem os campos do Simples */ regimeGeral?: boolean }) {
   const [texto, setTexto] = useState(codigo ?? "");
   const [cod, setCod] = useState(codigo ?? "");
   const [opcoes, setOpcoes] = useState<Opcao[]>([]);
@@ -65,7 +65,7 @@ export function CamposServico({ codigo, nbs, ibscbs }: { codigo?: string; nbs?: 
           {nbsOpcoes.map((o) => <option key={o.codigo} value={o.codigo}>{rotulo(o)}</option>)}
         </select>
       </label>
-      {ibscbs && <CamposIbsCbsServico codigo={cod} nbs={nbsEscolhida} valores={ibscbs} />}
+      {ibscbs && <CamposIbsCbsServico codigo={cod} nbs={nbsEscolhida} valores={ibscbs} regimeGeral={regimeGeral} />}
     </>
   );
 }

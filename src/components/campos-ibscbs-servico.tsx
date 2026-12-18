@@ -12,7 +12,7 @@ export type ValoresIbsCbsServico = { cclasstrib?: string | null; cindOp?: string
  * IBS/CBS do serviço (NT 009): classificação (cClassTrib), indicador da operação (cIndOp) e atividade do Simples (cAtvSN).
  * As listas seguem a correlação oficial do código + NBS; vazio = o sistema usa a correlação quando ela tem uma opção só.
  */
-export function CamposIbsCbsServico({ codigo, nbs, valores }: { codigo: string; nbs: string; valores?: ValoresIbsCbsServico }) {
+export function CamposIbsCbsServico({ codigo, nbs, valores, regimeGeral }: { codigo: string; nbs: string; valores?: ValoresIbsCbsServico; regimeGeral?: boolean }) {
   const [op, setOp] = useState<OpcoesIbsCbs | null>(null);
   const [cc, setCc] = useState(valores?.cclasstrib?.trim() ?? "");
   const [io, setIo] = useState(valores?.cindOp?.trim() ?? "");
@@ -41,7 +41,7 @@ export function CamposIbsCbsServico({ codigo, nbs, valores }: { codigo: string; 
           : nbs
             ? "Esta NBS não tem correlação oficial: escolha a classificação e o indicador."
             : "Escolha a NBS para o sistema sugerir a classificação."}
-        {" "}Só vai na nota quando a Receita liberar os campos.
+        {" "}{regimeGeral ? "Vai em todas as notas desta empresa (Regime Normal)." : "No Simples, só vai na nota quando a Receita liberar os campos."}
       </p>
       <label className="largo">Classificação tributária (cClassTrib)
         <select name="cclasstrib" value={cc} onChange={(e) => setCc(e.target.value)}>
@@ -55,12 +55,16 @@ export function CamposIbsCbsServico({ codigo, nbs, valores }: { codigo: string; 
           {ioOpcoes.map((o) => <option key={o.codigo} value={o.codigo}>{rotulo(o)}</option>)}
         </select>
       </label>
-      <label className="largo">Atividade do Simples (cAtvSN)
-        <select name="cativ_sn" defaultValue={valores?.cativSn?.trim() ?? ""}>
-          <option value="">Usar a da empresa</option>
-          {(op?.atividades ?? []).map((o) => <option key={o.codigo} value={o.codigo}>{rotulo(o)}</option>)}
-        </select>
-      </label>
+      {regimeGeral ? (
+        <input type="hidden" name="cativ_sn" value={valores?.cativSn?.trim() ?? ""} />
+      ) : (
+        <label className="largo">Atividade do Simples (cAtvSN)
+          <select name="cativ_sn" defaultValue={valores?.cativSn?.trim() ?? ""}>
+            <option value="">Usar a da empresa</option>
+            {(op?.atividades ?? []).map((o) => <option key={o.codigo} value={o.codigo}>{rotulo(o)}</option>)}
+          </select>
+        </label>
+      )}
     </fieldset>
   );
 }

@@ -223,7 +223,7 @@ const NOVAS: Secao[] = [
 <ol>
 <li>Cadastre a empresa como sempre (passo 3). Se a consulta do CNPJ disser que a empresa não é do Simples, o regime já vem como <strong>Regime Normal — Lucro Presumido</strong>, com um aviso para conferir.</li>
 <li>Em <strong>Regime</strong>, confira: <strong>Regime Normal — Lucro Presumido</strong> ou <strong>Regime Normal — Lucro Real</strong>.</li>
-<li>Deixe em branco a <strong>Alíquota do Simples</strong> e os campos de <strong>IBS/CBS no Simples</strong> e <strong>Atividade do Simples</strong>: eles são só para o Simples.</li>
+<li>Ao escolher Lucro Presumido ou Lucro Real, os campos do Simples (<strong>Alíquota do Simples</strong>, <strong>IBS/CBS no Simples</strong> e <strong>Atividade do Simples</strong>) somem da tela, e aparecem os de tributos aproximados. No Simples é o contrário.</li>
 <li>Preencha os <strong>tributos aproximados</strong> (federais, estaduais e municipais, em %). Eles saem na nota como o total aproximado de impostos (Lei da Transparência). Em branco nos três, a nota sai sem esse total.</li>
 <li>Clique em <strong>Cadastrar</strong> (ou <strong>Salvar</strong>, se a empresa já existia e você só trocou o regime).</li>
 </ol>
@@ -232,7 +232,8 @@ const NOVAS: Secao[] = [
 <h4>Emitir</h4>
 <p>A Nova nota é igual à das outras empresas (passo 6). A diferença está no que vai para a Receita:</p>
 <div class="tabela"><table><tbody><tr><th>Na nota</th><th>Lucro Presumido</th><th>Lucro Real</th></tr><tr><td>Simples Nacional</td><td colspan="2">Não optante</td></tr><tr><td>IBS e CBS</td><td colspan="2">Sempre. A Receita calcula os valores: em 2026 é teste (CBS 0,9% e IBS 0,1%) e não se paga nada; a CBS passa a ser cobrada em 2027</td></tr><tr><td>PIS e COFINS da empresa (até a competência 12/2026)</td><td>0,65% e 3%</td><td>1,65% e 7,6%</td></tr><tr><td>A partir de 2027</td><td colspan="2">Sem PIS e COFINS na nota (a CBS entra no lugar)</td></tr><tr><td>ISS</td><td colspan="2">Pela alíquota do município, como hoje. ISS retido e retenções federais funcionam igual</td></tr></tbody></table></div>
-<p>Quando o tomador retém o PIS e a COFINS, a nota mostra o percentual retido (o que sai do valor líquido).</p>
+<p>O <strong>PIS e a COFINS</strong> da empresa são automáticos: não há campo para preencher. O sistema usa a alíquota do regime (Presumido 0,65% e 3%, cumulativo; Real 1,65% e 7,6%, não cumulativo) sobre o valor do serviço. Quando o tomador retém o PIS e a COFINS (retenções no serviço ou na nota), a nota mostra o percentual retido (o que sai do valor líquido).</p>
+<p>O <strong>IBS e a CBS</strong> também são automáticos: a nota leva a classificação do serviço, e a Receita aplica a alíquota do ano e a redução daquela classificação (por exemplo, 30% para profissões intelectuais, cClassTrib 200052).</p>
 <h4>Onde ver o IBS e a CBS</h4>
 <ul>
 <li>No <strong>PDF da nota</strong> (DANFSe), no quadro <strong>Tributação IBS/CBS</strong>.</li>
