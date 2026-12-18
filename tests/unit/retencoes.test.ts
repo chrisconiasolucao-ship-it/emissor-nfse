@@ -57,3 +57,11 @@ describe("descontos (18/12/2026)", () => {
     expect(() => calcularNota({ valorServico: "100.00", issRetido: false, pct: {}, descontos: { incondicionado: "100" } })).toThrow();
   });
 });
+
+describe("descontos vindos do banco (agendadas, 18/12/2026)", () => {
+  it("numeric do banco como texto vira desconto e líquido", () => {
+    const l = camposFiscaisNota({ valorServico: "300.00", issRetido: false, pct: {}, descontos: { incondicionado: "30", condicionado: "0" } });
+    expect(l.valor_liquido).toBe("270.00");
+    expect(l.desconto_incondicionado).toBe("30.00");
+  });
+});
