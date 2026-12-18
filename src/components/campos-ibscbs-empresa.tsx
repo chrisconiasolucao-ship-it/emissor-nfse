@@ -4,7 +4,7 @@ import { catalogo } from "@/lib/catalogo";
 export function CamposIbsCbsEmpresa({ regime, cativSn }: { regime?: number | null; cativSn?: string | null }) {
   return (
     <>
-      <label>
+      <label className="so-simples">
         IBS/CBS no Simples (2027)
         <select name="regime_ibscbs_sn" defaultValue={String(regime ?? 1)}>
           <option value="1">IBS e CBS pelo Simples (padrão)</option>
@@ -13,7 +13,7 @@ export function CamposIbsCbsEmpresa({ regime, cativSn }: { regime?: number | nul
         </select>
         <span className="suave">ME/EPP. Só vai na nota quando a Receita liberar os campos novos.</span>
       </label>
-      <label>
+      <label className="so-simples">
         Atividade do Simples (cAtvSN)
         <select name="cativ_sn" defaultValue={cativSn?.trim() ?? ""}>
           <option value="">Escolher depois</option>

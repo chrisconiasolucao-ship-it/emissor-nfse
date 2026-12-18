@@ -582,3 +582,10 @@ details.recolhido > summary h2 { margin: 0; }
 .das-passos > div.agora { border-color: var(--primaria); }
 .das-passos h3 { margin: 0; font-size: 14px; }
 .das-passos p { margin: 0; font-size: 13px; color: var(--suave); }
+
+/* Cadastro da empresa: campos do Simples só para ME/EPP/MEI; tributos aproximados só para o Regime Normal (pedido do José, 18/12/2026). */
+form:has(select[name="regime"] option[value="LUCRO_PRESUMIDO"]:checked) .so-simples,
+form:has(select[name="regime"] option[value="LUCRO_REAL"]:checked) .so-simples,
+form:has(select[name="regime"] option[value="ME"]:checked) .so-regime-normal,
+form:has(select[name="regime"] option[value="EPP"]:checked) .so-regime-normal,
+form:has(select[name="regime"] option[value="MEI"]:checked) .so-regime-normal { display: none; }
