@@ -1,6 +1,6 @@
 "use server";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -20,6 +20,7 @@ import { consultarCnpj, EmpresaForaDoEscopo, sugerirEmpresa, type EmpresaSugerid
 import { cnpjValido } from "@/lib/importacao/planilha";
 import { REGIMES } from "@/lib/empresa/regime";
 import { podeGerirUsuariosDaConta } from "@/lib/auth/usuarios-conta";
+import { entregarLink, linkDeAcesso } from "@/lib/auth/link-acesso";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import type { Estado } from "../notas/actions";
@@ -400,17 +401,37 @@ export async function criarUsuario(_: Estado, form: FormData): Promise<Estado> {
   // usuário do escritório: por enquanto só o dono do produto, em Contas e acessos (11/12/2026)
   if (!empresaId && !podeGerirUsuariosDaConta(perfil, perfil.contaId)) return { erro: "Usuários do escritório são liberados pelo suporte do Teu Emissor." };
   const admin = supabaseAdmin();
-  const senhaInicial = randomBytes(12).toString("base64url");
-  const { data: u, error } = await admin.auth.admin.createUser({ email: d.email, password: senhaInicial, email_confirm: true, user_metadata: { nome: d.nome } });
-  if (error || !u.user) return { erro: error?.message ?? "não criou o usuário" };
-  const p = await admin.from("perfil_usuario").insert({ usuario_id: u.user.id, conta_id: perfil.contaId, empresa_id: empresaId, papel: d.papel, nome: d.nome, email: d.email });
+  const email = d.email.trim().toLowerCase();
+  const { count } = await admin.from("perfil_usuario").select("usuario_id", { count: "exact", head: true }).ilike("email", email.replace(/[\\%_]/g, (c) => `\\${c}`));
+  if ((count ?? 0) > 0) return { erro: "Este e-mail já tem acesso ao emissor. Cada pessoa entra com um e-mail próprio." };
+  // 18/12/2026: em vez de senha inicial na tela, a pessoa recebe por e-mail o link para criar a senha (mesmo convite do escritório)
+  const l = await linkDeAcesso(email, d.nome, true);
+  if ("erro" in l) return l;
+  const p = await admin.from("perfil_usuario").insert({ usuario_id: l.usuarioId, conta_id: perfil.contaId, empresa_id: empresaId, papel: d.papel, nome: d.nome, email, criado_por: perfil.usuarioId });
   if (p.error) {
-    await admin.auth.admin.deleteUser(u.user.id);
+    if (l.link.includes("tipo=invite")) await admin.auth.admin.deleteUser(l.usuarioId);
     return { erro: p.error.message };
   }
-  await auditar(admin, { empresaId, acao: "criar_usuario", entidade: "perfil_usuario", entidadeId: u.user.id, depois: { email: d.email, papel: d.papel }, quem: perfil.usuarioId });
+  await auditar(admin, { empresaId, acao: "criar_usuario", entidade: "perfil_usuario", entidadeId: l.usuarioId, depois: { email, papel: d.papel }, quem: perfil.usuarioId });
   revalidatePath(empresaId ? `/empresas/${empresaId}` : "/empresas");
-  return { ok: true, mensagem: `Usuário criado. Senha inicial (mostrada só agora): ${senhaInicial}` };
+  const aviso = await entregarLink({ email, nome: d.nome, link: l.link, tipo: "convite", respostaPara: perfil.email });
+  return { ok: true, mensagem: `Usuário criado. ${aviso}` };
+}
+
+/** Manda de novo o link de senha para um usuário da empresa (não recebeu, venceu ou esqueceu a senha). */
+export async function reenviarLinkUsuario(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const usuarioId = z.uuid().parse(form.get("usuario_id"));
+  const admin = supabaseAdmin();
+  const { data: u } = await admin.from("perfil_usuario").select("email, nome, papel, empresa_id").eq("usuario_id", usuarioId).maybeSingle();
+  if (!u?.email || !u.empresa_id) return { erro: "Usuário não encontrado." };
+  if (!podeCriarUsuario(perfil, u.empresa_id, u.papel as Papel)) return { erro: "Você não pode mandar link para este usuário." };
+  const { data: auth } = await admin.auth.admin.getUserById(usuarioId);
+  const l = await linkDeAcesso(u.email, u.nome ?? "", false);
+  if ("erro" in l) return { erro: l.erro };
+  await auditar(admin, { empresaId: u.empresa_id, acao: "novo_link_acesso", entidade: "perfil_usuario", entidadeId: usuarioId, depois: { email: u.email }, quem: perfil.usuarioId });
+  const aviso = await entregarLink({ email: u.email, nome: u.nome ?? "", link: l.link, tipo: auth.user?.last_sign_in_at ? "nova_senha" : "convite", respostaPara: perfil.email });
+  return { ok: true, mensagem: aviso };
 }
 
 export async function retomarEmpresa(form: FormData): Promise<void> {
