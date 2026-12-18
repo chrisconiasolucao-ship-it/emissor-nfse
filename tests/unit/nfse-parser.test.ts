@@ -20,3 +20,22 @@ describe("lerNfse (AT-019)", () => {
     expect(() => lerNfse("<nota><x>1</x></nota>")).toThrow();
   });
 });
+
+describe("descontos no modelo (18/12/2026)", () => {
+  it("lê vDescIncond e vDescCond; sem o grupo fica 0.00", async () => {
+    const { lerNfse } = await import("@/lib/nfse/nfse-parser");
+    const { montarDps } = await import("@/lib/nfse/dps-builder");
+    const { xml } = montarDps({
+      ambiente: "restrita", leiaute: "1.01", emitidaEm: new Date("2026-12-10T12:00:00Z"), serie: "900", numero: 1, competencia: "2026-12-01",
+      prestador: { cnpj: "11222333000181", codMunicipio: "4301602", opSimpNac: 3, aliquotaSimples: "6.00" },
+      tomador: { tipoDocumento: "CPF", documento: "52998224725", nome: "MARIA" },
+      servico: { codMunicipioPrestacao: "4301602", codigoTributacaoNacional: "010601", descricao: "Serviço" },
+      valores: { valorServico: "500.00", issRetido: false, descontoIncondicionado: "25.00", descontoCondicionado: "5.50" },
+    });
+    const m = lerNfse(xml);
+    expect(m.descontoIncondicionado).toBe("25.00");
+    expect(m.descontoCondicionado).toBe("5.50");
+    const sem = lerNfse(xml.replace(/<vDescCondIncond>.*<\/vDescCondIncond>/, ""));
+    expect(sem.descontoIncondicionado).toBe("0.00");
+  });
+});

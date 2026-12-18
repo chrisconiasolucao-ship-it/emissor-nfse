@@ -1,4 +1,4 @@
-import { dinheiro, lerValor } from "@/lib/money";
+import { dinheiro, lerValor, subtrair } from "@/lib/money";
 import { montarIdDps } from "./dps-id";
 import type { IbsCbsDps } from "./ibscbs";
 import { lerPercentual, tipoRetPisCofins, valoresRetencao, type PercentuaisRetencao } from "./retencoes";
@@ -106,8 +106,12 @@ export type DadosDps = {
     valorServico: string;
     issRetido: boolean;
     aliquotaIss?: string | null; // obrigatória quando retido
-    /** percentuais retidos pelo tomador sobre o valor do serviço */
+    /** percentuais retidos pelo tomador sobre o valor do serviço (menos o desconto incondicionado) */
     retencoes?: PercentuaisRetencao | null;
+    /** vDescIncond: reduz a base do ISS, das retenções e do IBS/CBS; "0.00"/ausente = sem */
+    descontoIncondicionado?: string | null;
+    /** vDescCond: só reduz o valor líquido */
+    descontoCondicionado?: string | null;
   };
   /** IBS/CBS do Simples (NT 009). null/ausente = DPS sem nada de IBS/CBS. */
   ibscbs?: IbsCbsDps | null;
@@ -220,6 +224,14 @@ export function tributosFederais(
   return corpo ? grupo("tribFed", corpo) : "";
 }
 
+/** "12,50" → "12.50"; zero, vazio ou ausente → null (a tag não vai). */
+function positivo(v: string | null | undefined): string | null {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
+  const x = dinheiro(v);
+  if (lerValor(x).lessThan(0)) throw new ErroCadastroDps("Desconto não pode ser negativo.");
+  return lerValor(x).greaterThan(0) ? x : null;
+}
+
 export function montarDps(d: DadosDps): { xml: string; idDps: string } {
   const idDps = montarIdDps(d.prestador.codMunicipio, d.prestador.cnpj, d.serie, d.numero);
   const vServ = dinheiro(d.valores.valorServico);
@@ -228,6 +240,11 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     throw new Error("descrição do serviço precisa ter de 1 a 2000 caracteres");
   }
   if (d.valores.issRetido && !d.valores.aliquotaIss) throw new Error("ISS retido exige alíquota");
+  const descIncond = positivo(d.valores.descontoIncondicionado);
+  const descCond = positivo(d.valores.descontoCondicionado);
+  // base do ISS, das retenções e do PIS/COFINS: serviço menos o desconto incondicionado
+  const base = descIncond ? subtrair(vServ, descIncond) : vServ;
+  if (!lerValor(base).greaterThan(0)) throw new ErroCadastroDps("O desconto incondicionado precisa ser menor que o valor do serviço.");
   const issFixo = d.prestador.regimeIss === "sociedade_profissionais";
   if (issFixo && d.valores.issRetido) {
     throw new ErroCadastroDps("Empresa com ISS fixo (sociedade de profissionais) não tem ISS retido pelo tomador. Desmarque o ISS retido.");
@@ -312,7 +329,8 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
     grupo(
       "valores",
       grupo("vServPrest", el("vServ", vServ)) +
-        grupo("trib", grupo("tribMun", tribMun) + tributosFederais(vServ, d.valores.retencoes, leiaute, pisCofinsProprio(d.prestador.regime, d.competencia)) + grupo("totTrib", totTrib)),
+        grupo("vDescCondIncond", el("vDescIncond", descIncond) + el("vDescCond", descCond)) +
+        grupo("trib", grupo("tribMun", tribMun) + tributosFederais(base, d.valores.retencoes, leiaute, pisCofinsProprio(d.prestador.regime, d.competencia)) + grupo("totTrib", totTrib)),
     ) +
     grupoIbsCbs(d.ibscbs);
 

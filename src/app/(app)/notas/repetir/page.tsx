@@ -9,7 +9,7 @@ import { empresaAtual } from "@/lib/empresa-atual";
 import { codigoServico, documento } from "@/lib/formato";
 import { competenciaAtual, mesAnterior, notasParaRepetir } from "@/lib/importacao/repetir-mes";
 import { reais } from "@/lib/money";
-import { EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
+import { descontoTela, EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { textoAgenda } from "@/lib/recorrentes/agenda";
@@ -254,6 +254,8 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
               </label>
               <label>Competência<input type="month" name="competencia" defaultValue={String(n.competencia ?? para).slice(0, 7)} required /></label>
               <label>Valor (R$)<input name="valor" defaultValue={String(n.valor_servico ?? "").replace(".", ",")} required inputMode="decimal" /></label>
+              <label>Desconto incondicional (R$)<input name="desconto_incondicionado" defaultValue={descontoTela(n.desconto_incondicionado)} inputMode="decimal" placeholder="0,00" /></label>
+              <label>Desconto condicional (R$)<input name="desconto_condicionado" defaultValue={descontoTela(n.desconto_condicionado)} inputMode="decimal" placeholder="0,00" /></label>
               <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={String(n.descricao ?? "")} required maxLength={2000} /></label>
               <details className="largo" open={Boolean(n.iss_retido) || TRIBUTOS_RETIDOS.some((t) => pct[t])}>
                 <summary>ISS retido e retenções</summary>

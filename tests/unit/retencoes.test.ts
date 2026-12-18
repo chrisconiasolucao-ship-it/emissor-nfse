@@ -37,3 +37,23 @@ describe("retenções", () => {
     expect(tipoRetPisCofins(false, false, false)).toBe("0");
   });
 });
+
+describe("descontos (18/12/2026)", () => {
+  it("incondicional reduz a base do ISS e das retenções; condicional só o líquido", () => {
+    const c = calcularNota({ valorServico: "1000.00", issRetido: true, aliquotaIss: "5", pct: { irrf: "1.5" }, descontos: { incondicionado: "100,00", condicionado: "50" } });
+    expect(c.base).toBe("900.00");
+    expect(c.valorIssRetido).toBe("45.00");
+    expect(c.retencoes.irrf).toBe("13.50");
+    expect(c.valorLiquido).toBe("791.50"); // 1000 − 100 − 50 − 45 − 13,50
+  });
+  it("grava as colunas só quando a tela manda os descontos", () => {
+    expect(camposFiscaisNota({ valorServico: "100.00", issRetido: false, pct: {} })).not.toHaveProperty("desconto_incondicionado");
+    const l = camposFiscaisNota({ valorServico: "100.00", issRetido: false, pct: {}, descontos: { incondicionado: "10", condicionado: "" } });
+    expect(l.desconto_incondicionado).toBe("10.00");
+    expect(l.desconto_condicionado).toBe("0.00");
+    expect(l.valor_liquido).toBe("90.00");
+  });
+  it("recusa desconto incondicional igual ou maior que o serviço", () => {
+    expect(() => calcularNota({ valorServico: "100.00", issRetido: false, pct: {}, descontos: { incondicionado: "100" } })).toThrow();
+  });
+});

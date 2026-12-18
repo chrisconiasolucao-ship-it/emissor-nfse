@@ -226,6 +226,9 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
             issRetido: Boolean(nota.iss_retido),
             aliquotaIss: s(nota.aliquota_iss),
             retencoes: { inss: s(nota.pct_ret_inss), irrf: s(nota.pct_ret_irrf), csll: s(nota.pct_ret_csll), pis: s(nota.pct_ret_pis), cofins: s(nota.pct_ret_cofins) },
+            // sem o SQL 0042 as colunas não existem: undefined = sem desconto
+            descontoIncondicionado: s(nota.desconto_incondicionado),
+            descontoCondicionado: s(nota.desconto_condicionado),
           },
         },
       };

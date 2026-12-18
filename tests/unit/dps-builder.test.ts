@@ -189,3 +189,24 @@ describe("IBS/CBS do Simples (NT 009)", () => {
     expect(xml).toContain("<cNBS>113032000</cNBS><cAtvSN>08</cAtvSN><xDescServ>");
   });
 });
+
+describe("descontos na DPS (18/12/2026)", () => {
+  it("vDescCondIncond logo depois de vServPrest, válido no XSD 1.01 e 1.00; retenções sobre o valor menos o incondicional", () => {
+    const d: DadosDps = { ...base, valores: { valorServico: "1000.00", issRetido: false, retencoes: { irrf: "1.5" }, descontoIncondicionado: "100.00", descontoCondicionado: "50,00" } };
+    const { xml } = montarDps({ ...d, leiaute: "1.01" });
+    expect(xml).toContain("<vServPrest><vServ>1000.00</vServ></vServPrest><vDescCondIncond><vDescIncond>100.00</vDescIncond><vDescCond>50.00</vDescCond></vDescCondIncond>");
+    expect(xml).toContain("<vRetIRRF>13.50</vRetIRRF>");
+    const v = validarXsd(xml, XSD_101);
+    expect(v.ok, v.saida).toBe(true);
+    expect(validarXsd(montarDps({ ...d, leiaute: "1.00" }).xml, XSD_100).ok).toBe(true);
+  });
+  it("sem desconto (ou zero) não manda o grupo", () => {
+    const { xml } = montarDps({ ...base, valores: { ...base.valores, descontoIncondicionado: "0.00", descontoCondicionado: null } });
+    expect(xml).not.toContain("vDescCondIncond");
+  });
+  it("só o condicional: vai só vDescCond", () => {
+    const { xml } = montarDps({ ...base, leiaute: "1.01", valores: { ...base.valores, descontoCondicionado: "10" } });
+    expect(xml).toContain("<vDescCondIncond><vDescCond>10.00</vDescCond></vDescCondIncond>");
+    expect(validarXsd(xml, XSD_101).ok).toBe(true);
+  });
+});

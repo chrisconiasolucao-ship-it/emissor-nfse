@@ -41,6 +41,21 @@ const pctOpc = z
   }, "percentual de retenção precisa ser maior que 0, menor que 100 e ter até 2 casas")
   .transform((v) => lerPercentual(v));
 
+/** Desconto em reais ("1.234,56"); vazio = 0. */
+const descontoOpc = z
+  .string()
+  .optional()
+  .transform((v) => (v ?? "").trim())
+  .refine((v) => {
+    if (v === "") return true;
+    try {
+      return lerValor(v).greaterThanOrEqualTo(0);
+    } catch {
+      return false;
+    }
+  }, "desconto inválido")
+  .transform((v) => (v === "" ? "0.00" : dinheiro(v)));
+
 const notaSchema = z
   .object({
     id: z.uuid().optional().or(z.literal("").transform(() => undefined)),
@@ -74,6 +89,8 @@ const notaSchema = z
     ret_csll: pctOpc,
     ret_pis: pctOpc,
     ret_cofins: pctOpc,
+    desconto_incondicionado: descontoOpc,
+    desconto_condicionado: descontoOpc,
     origem: z.enum(["avulsa", "modelo"]).default("avulsa"),
     documento_origem_id: z.uuid().optional().or(z.literal("").transform(() => undefined)),
     nota_substituida_id: z.uuid().optional().or(z.literal("").transform(() => undefined)),
@@ -143,7 +160,7 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
   for (const t of TRIBUTOS_RETIDOS) pct[t] = d[`ret_${t}`];
   let fiscais;
   try {
-    fiscais = camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: d.iss_retido ? d.aliquota_iss : null, pct });
+    fiscais = camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: d.iss_retido ? d.aliquota_iss : null, pct, descontos: { incondicionado: d.desconto_incondicionado, condicionado: d.desconto_condicionado } });
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }
@@ -394,6 +411,8 @@ const rapidoSchema = z
     ret_csll: pctOpc,
     ret_pis: pctOpc,
     ret_cofins: pctOpc,
+    desconto_incondicionado: descontoOpc,
+    desconto_condicionado: descontoOpc,
     acao: z.enum(["salvar", "emitir"]).default("salvar"),
     confirmar_duplicidade: z.string().optional().transform((v) => v === "sim"),
   })
@@ -421,7 +440,7 @@ export async function salvarRascunhoRapido(_: Estado, form: FormData): Promise<E
   const aliquota = d.iss_retido ? lerValor(d.aliquota_iss!).toFixed(2) : null;
   let fiscais;
   try {
-    fiscais = camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: aliquota, pct });
+    fiscais = camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: aliquota, pct, descontos: { incondicionado: d.desconto_incondicionado, condicionado: d.desconto_condicionado } });
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }
