@@ -1,4 +1,4 @@
-import { iss, lerValor, somar, subtrair, type Valor } from "@/lib/money";
+import { dinheiro, iss, lerValor, somar, subtrair, type Valor } from "@/lib/money";
 
 /**
  * Retenções da nota (pedido do José, 27/11/2026): percentuais sobre o valor do serviço.
@@ -46,21 +46,35 @@ export function valoresRetencao(valorServico: string, pct: PercentuaisRetencao):
 }
 
 export type CalculoNota = {
+  /** valor do serviço − desconto incondicionado: base do ISS e das retenções */
+  base: Valor;
   retencoes: ValoresRetencao;
   valorIssRetido: Valor | null;
   totalRetido: Valor;
   valorLiquido: Valor;
 };
 
-/** Valor líquido = serviço − ISS retido − retenções federais. Recusa líquido negativo. */
-export function calcularNota(args: { valorServico: string; issRetido: boolean; aliquotaIss?: string | null; pct: PercentuaisRetencao }): CalculoNota {
-  const retencoes = valoresRetencao(args.valorServico, args.pct);
-  const valorIssRetido = args.issRetido && args.aliquotaIss ? iss(args.valorServico, args.aliquotaIss) : null;
+/** Descontos da nota (vDescIncond e vDescCond da DPS), em reais. */
+export type DescontosNota = { incondicionado?: string | null; condicionado?: string | null };
+
+/**
+ * Valor líquido = serviço − desconto incondicionado − desconto condicionado − ISS retido − retenções federais
+ * (vLiq do padrão nacional). O desconto incondicionado reduz a base do ISS e das retenções; o condicionado
+ * não. Recusa desconto maior que o serviço e líquido negativo.
+ */
+export function calcularNota(args: { valorServico: string; issRetido: boolean; aliquotaIss?: string | null; pct: PercentuaisRetencao; descontos?: DescontosNota | null }): CalculoNota {
+  const descIncond = args.descontos?.incondicionado || "0";
+  const descCond = args.descontos?.condicionado || "0";
+  if (lerValor(descIncond).lessThan(0) || lerValor(descCond).lessThan(0)) throw new Error("desconto não pode ser negativo");
+  const base = subtrair(args.valorServico, descIncond);
+  if (!lerValor(base).greaterThan(0)) throw new Error("o desconto incondicionado precisa ser menor que o valor do serviço");
+  const retencoes = valoresRetencao(base, args.pct);
+  const valorIssRetido = args.issRetido && args.aliquotaIss ? iss(base, args.aliquotaIss) : null;
   const partes = [...TRIBUTOS_RETIDOS.map((t) => retencoes[t]), valorIssRetido ?? "0"];
   const totalRetido = somar(...partes);
-  const valorLiquido = subtrair(args.valorServico, ...partes);
-  if (lerValor(valorLiquido).lessThan(0)) throw new Error("as retenções somam mais que o valor do serviço");
-  return { retencoes, valorIssRetido, totalRetido, valorLiquido };
+  const valorLiquido = subtrair(args.valorServico, descIncond, descCond, ...partes);
+  if (lerValor(valorLiquido).lessThan(0)) throw new Error("descontos e retenções somam mais que o valor do serviço");
+  return { base, retencoes, valorIssRetido, totalRetido, valorLiquido };
 }
 
 /**
@@ -83,10 +97,17 @@ export function temRetencaoFederal(pct: PercentuaisRetencao): boolean {
   return TRIBUTOS_RETIDOS.some((t) => Boolean(pct[t]));
 }
 
-/** Colunas da nota (percentuais, valores retidos, ISS retido e líquido) a partir dos dados digitados. */
-export function camposFiscaisNota(args: { valorServico: string; issRetido: boolean; aliquotaIss?: string | null; pct: PercentuaisRetencao }) {
+/**
+ * Colunas da nota (percentuais, valores retidos, ISS retido e líquido) a partir dos dados digitados.
+ * Com `descontos`, grava também desconto_incondicionado e desconto_condicionado (SQL 0042).
+ */
+export function camposFiscaisNota(args: { valorServico: string; issRetido: boolean; aliquotaIss?: string | null; pct: PercentuaisRetencao; descontos?: DescontosNota | null }) {
   const c = calcularNota(args);
   const linha: Record<string, string | null> = { valor_iss: c.valorIssRetido, valor_liquido: c.valorLiquido };
+  if (args.descontos) {
+    linha.desconto_incondicionado = dinheiro(args.descontos.incondicionado || "0");
+    linha.desconto_condicionado = dinheiro(args.descontos.condicionado || "0");
+  }
   for (const t of TRIBUTOS_RETIDOS) {
     linha[`pct_ret_${t}`] = args.pct[t] ?? null;
     linha[`valor_ret_${t}`] = c.retencoes[t];
@@ -102,4 +123,11 @@ export function percentuaisDaLinha(l: Record<string, unknown> | null | undefined
     r[t] = v === null || v === undefined || v === "" ? null : lerPercentual(String(v));
   }
   return r;
+}
+
+/** Desconto do banco para o campo da tela: 0 / vazio → "", senão "12,50". */
+export function descontoTela(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "";
+  const x = dinheiro(String(v));
+  return lerValor(x).greaterThan(0) ? x.replace(".", ",") : "";
 }

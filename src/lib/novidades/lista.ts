@@ -88,6 +88,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "Agora o Teu Emissor também emite para empresas fora do Simples: no cadastro da empresa, escolha **Regime Normal — Lucro Presumido** ou **Lucro Real**. A nota já sai com **IBS e CBS** (em 2026 é teste, sem pagar nada) e, até dezembro de 2026, com o PIS e a COFINS da empresa.",
     link: (p) => (temModulo(p, "emissor") && eEscritorio(p) ? "/empresas" : null),
   },
+  {
+    id: "2026-12-descontos-nota",
+    ajuda: "s7",
+    data: "2026-12-18",
+    titulo: "Desconto incondicional e condicional na nota",
+    icone: "🏷️",
+    texto: "A Nova nota tem os campos **Desconto incondicional** e **Desconto condicional**. Ao usar uma nota antiga como modelo ou repetir o mês anterior, os descontos dela já vêm preenchidos, vão para a Receita e aparecem no PDF.",
+    link: (p) => (!temModulo(p, "emissor") ? null : "/notas/nova"),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

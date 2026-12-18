@@ -15,10 +15,10 @@ import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
 import { avisoCompetenciaAnterior } from "@/lib/nfse/regra-municipio";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { reais } from "@/lib/money";
+import { dinheiro, reais } from "@/lib/money";
 import { codigoServico, documento } from "@/lib/formato";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { calcularNota, EXEMPLO_RETENCAO, lerPercentual, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
+import { calcularNota, descontoTela, EXEMPLO_RETENCAO, lerPercentual, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { salvarNota } from "../actions";
 import { salvarTomador } from "../../cadastros/actions";
 
@@ -34,7 +34,7 @@ function liquidoResumo(v: Valores, retido: boolean): string | null {
     if (!v.valor) return null;
     const pct: PercentuaisRetencao = {};
     for (const t of TRIBUTOS_RETIDOS) pct[t] = lerPercentual(v[`ret_${t}`] ?? "");
-    return calcularNota({ valorServico: v.valor, issRetido: retido, aliquotaIss: retido ? v.aliquota_iss : null, pct }).valorLiquido;
+    return calcularNota({ valorServico: v.valor, issRetido: retido, aliquotaIss: retido ? v.aliquota_iss : null, pct, descontos: { incondicionado: v.desconto_incondicionado, condicionado: v.desconto_condicionado } }).valorLiquido;
   } catch {
     return null;
   }
@@ -81,6 +81,8 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
         cod_municipio_prestacao: n.cod_municipio_prestacao ?? "",
         valor: n.valor_servico == null ? "" : String(n.valor_servico),
         aliquota_iss: n.aliquota_iss == null ? "" : String(n.aliquota_iss),
+        desconto_incondicionado: descontoTela(n.desconto_incondicionado),
+        desconto_condicionado: descontoTela(n.desconto_condicionado),
         ...retencoesTela(n),
       };
       retido = Boolean(n.iss_retido);
@@ -119,6 +121,8 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
             cod_municipio_prestacao: m.servico.codMunicipioPrestacao ?? "",
             valor: m.valorServico,
             aliquota_iss: m.aliquotaIss ?? "",
+            desconto_incondicionado: descontoTela(m.descontoIncondicionado),
+            desconto_condicionado: descontoTela(m.descontoCondicionado),
           };
           retido = m.issRetido;
           titulo = `Nova nota a partir da NFS-e ${m.numeroNfse ?? ""}`;
@@ -269,6 +273,8 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={v.descricao} required maxLength={2000} /></label>
           <label>Valor (R$)<input name="valor" defaultValue={v.valor?.replace(".", ",")} required inputMode="decimal" /></label>
           <label>Competência<input name="competencia" type="month" defaultValue={v.competencia} required /></label>
+          <label>Desconto incondicional (R$)<input name="desconto_incondicionado" defaultValue={v.desconto_incondicionado} inputMode="decimal" placeholder="0,00" title="Desconto dado na hora, sem condição. Diminui a base do ISS e das retenções." /></label>
+          <label>Desconto condicional (R$)<input name="desconto_condicionado" defaultValue={v.desconto_condicionado} inputMode="decimal" placeholder="0,00" title="Desconto que depende de uma condição (ex.: pagar até o vencimento). Não muda a base do ISS." /></label>
           {avisoCompetencia && <p className="suave largo" style={{ margin: 0 }}>Competência antes de 11/2026: {avisoCompetencia}</p>}
           {issFixo ? (
             <p className="msg alerta largo" style={{ margin: 0 }}>ISS fixo (sociedade de profissionais): o ISS não é calculado nesta nota e o tomador não retém ISS.</p>
@@ -316,6 +322,8 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <div className="linha"><span className="suave">Tomador</span><span>{tomadorEsc?.novo ? "novo" : (tomadorEsc?.titulo ?? "—")}</span></div>
           <div className="linha"><span className="suave">Serviço</span><span>{servicoEsc?.novo ? "novo" : (servicoEsc?.codigo || servicoEsc?.titulo || "—")}</span></div>
           <div className="linha"><span className="suave">ISS</span><span>{issFixo ? "fixo (sociedade de profissionais)" : retido ? "retido pelo tomador" : "no DAS"}</span></div>
+          {v.desconto_incondicionado && <div className="linha"><span className="suave">Desconto incondicional</span><span>{reais(dinheiro(v.desconto_incondicionado))}</span></div>}
+          {v.desconto_condicionado && <div className="linha"><span className="suave">Desconto condicional</span><span>{reais(dinheiro(v.desconto_condicionado))}</span></div>}
           <div className="linha"><span className="suave">Valor líquido</span><span>{liquido ? reais(liquido) : "—"}</span></div>
           <p className="msg alerta" style={{ margin: 0, fontSize: 13 }} hidden={pronto}>Falta escolher {falta}.</p>
           <div id="resumo-acoes" hidden={!pronto} />

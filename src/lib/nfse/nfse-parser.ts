@@ -23,6 +23,9 @@ export type ModeloNota = {
   valorServico: string;
   issRetido: boolean;
   aliquotaIss: string | null;
+  /** vDescIncond e vDescCond da DPS ("0.00" quando a nota não tem) */
+  descontoIncondicionado: string;
+  descontoCondicionado: string;
 };
 
 const parser = new XMLParser({
@@ -55,6 +58,7 @@ export function lerNfse(xml: string): ModeloNota {
   const cServ = no(serv.cServ);
   const tribMun = no(no(no(infDps.valores).trib).tribMun);
   const vServ = txt(no(no(infDps.valores).vServPrest).vServ);
+  const desc = no(no(infDps.valores).vDescCondIncond);
   if (!vServ) throw new Error("NFS-e sem valor do serviço");
   const cTribNac = txt(cServ.cTribNac);
   if (!cTribNac) throw new Error("NFS-e sem código de tributação nacional");
@@ -95,5 +99,7 @@ export function lerNfse(xml: string): ModeloNota {
     valorServico: dinheiro(vServ),
     issRetido: txt(tribMun.tpRetISSQN) === "2",
     aliquotaIss: txt(tribMun.pAliq),
+    descontoIncondicionado: dinheiro(txt(desc.vDescIncond) ?? "0"),
+    descontoCondicionado: dinheiro(txt(desc.vDescCond) ?? "0"),
   };
 }

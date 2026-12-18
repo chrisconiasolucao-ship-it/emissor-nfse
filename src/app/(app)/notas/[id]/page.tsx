@@ -85,6 +85,8 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
         <section className="cartao"><div className="cartao-cab"><h3>Valores</h3></div>
           <dl>
             <dt>Valor do serviço</dt><dd className="num" style={{ textAlign: "left" }}><b>{reais(n.valor_servico)}</b></dd>
+            {Number(n.desconto_incondicionado ?? 0) > 0 && <><dt>Desconto incondicional</dt><dd className="num" style={{ textAlign: "left" }}>{reais(n.desconto_incondicionado)}</dd></>}
+            {Number(n.desconto_condicionado ?? 0) > 0 && <><dt>Desconto condicional</dt><dd className="num" style={{ textAlign: "left" }}>{reais(n.desconto_condicionado)}</dd></>}
             <dt>ISS</dt><dd>{n.iss_retido ? `retido pelo tomador (${n.aliquota_iss}%)` : "não retido (recolhido no DAS)"}</dd>
             {TRIBUTOS_RETIDOS.some((t) => Number(n[`valor_ret_${t}`] ?? 0) > 0) && (
               <>

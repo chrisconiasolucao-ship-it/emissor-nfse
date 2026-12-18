@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { dinheiro, lerValor } from "@/lib/money";
 import { lerNfse } from "@/lib/nfse/nfse-parser";
-import { camposFiscaisNota, lerPercentual, percentuaisDaLinha, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
+import { camposFiscaisNota, lerPercentual, percentuaisDaLinha, TRIBUTOS_RETIDOS, type DescontosNota, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { semDuplicadas } from "@/lib/notas/importadas";
 
 /**
@@ -88,6 +88,8 @@ export type Candidata = {
   issRetido: boolean;
   aliquotaIss: string | null;
   retencoes: PercentuaisRetencao;
+  /** desconto incondicional e condicional da nota de origem, em reais */
+  descontos: DescontosNota;
 };
 
 type Db = { from: (t: string) => any; storage: { from: (b: string) => any } }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -116,7 +118,7 @@ export async function notasParaRepetir(db: Db, empresaId: string, competencia: s
   const anterior = mesAnterior(competencia);
   const [sis, imp, numeros, jaFeitas, emp] = await Promise.all([
     db.from("nota")
-      .select("id, numero_nfse, documento_id, tomador_id, servico_id, codigo_tributacao_nacional, codigo_nbs, descricao, cod_municipio_prestacao, valor_servico, iss_retido, aliquota_iss, pct_ret_inss, pct_ret_irrf, pct_ret_csll, pct_ret_pis, pct_ret_cofins, criado_em, tomador:tomador(nome, documento)")
+      .select("id, numero_nfse, documento_id, tomador_id, servico_id, codigo_tributacao_nacional, codigo_nbs, descricao, cod_municipio_prestacao, valor_servico, iss_retido, aliquota_iss, pct_ret_inss, pct_ret_irrf, pct_ret_csll, pct_ret_pis, pct_ret_cofins, desconto_incondicionado, desconto_condicionado, criado_em, tomador:tomador(nome, documento)")
       .eq("empresa_id", empresaId).eq("competencia", anterior).eq("situacao", "autorizada").order("criado_em"),
     db.from("nfse_importada")
       .select("id, empresa_id, numero_nfse, outra_parte, outra_parte_documento, valor, storage_path, iss_retido, aliquota, ret_inss, ret_irrf, ret_csll, ret_pis, ret_cofins, situacao, emitida_em")
@@ -152,6 +154,7 @@ export async function notasParaRepetir(db: Db, empresaId: string, competencia: s
       issRetido: Boolean(n.iss_retido),
       aliquotaIss: n.aliquota_iss == null ? null : String(n.aliquota_iss),
       retencoes: percentuaisDaLinha(n),
+      descontos: { incondicionado: dinheiro(String(n.desconto_incondicionado ?? "0")), condicionado: dinheiro(String(n.desconto_condicionado ?? "0")) },
     };
   });
 
@@ -179,6 +182,7 @@ export async function notasParaRepetir(db: Db, empresaId: string, competencia: s
       issRetido: Boolean(d.iss_retido),
       aliquotaIss: d.iss_retido && d.aliquota != null ? String(d.aliquota) : null,
       retencoes: Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [t, percentualDoValor(d[`ret_${t}`] as string | null, valor)])),
+      descontos: { incondicionado: "0.00", condicionado: "0.00" },
     };
     try {
       const arq = await db.storage.from("documentos").download(String(d.storage_path));
@@ -189,6 +193,12 @@ export async function notasParaRepetir(db: Db, empresaId: string, competencia: s
       base.codigoNbs = m.servico.codigoNbs;
       base.codMunicipioPrestacao = m.servico.codMunicipioPrestacao ?? munEmpresa;
       if (base.issRetido && !base.aliquotaIss) base.aliquotaIss = m.aliquotaIss;
+      base.descontos = { incondicionado: m.descontoIncondicionado, condicionado: m.descontoCondicionado };
+      // com desconto incondicional, as retenções foram calculadas sobre o valor menos o desconto
+      if (lerValor(m.descontoIncondicionado).greaterThan(0)) {
+        const baseRet = lerValor(valor).minus(lerValor(m.descontoIncondicionado)).toFixed(2);
+        base.retencoes = Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [t, percentualDoValor(d[`ret_${t}`] as string | null, baseRet)]));
+      }
       if (!m.tomador || m.tomador.tipoDocumento === "EXTERIOR" || !m.tomador.documento) base.impedimento = "tomador sem CPF/CNPJ (exterior ou não informado)";
       else {
         base.tomadorXml = { ...m.tomador, tipoDocumento: m.tomador.tipoDocumento };
@@ -257,7 +267,7 @@ export async function repetirEscolhidas(db: Db, empresaId: string, competencia: 
     try {
       if (!tomadorId && c.tomadorXml) tomadorId = await tomadorDoXml(db, empresaId, c.tomadorXml);
       if (!tomadorId) throw new Error("sem tomador");
-      const fiscais = camposFiscaisNota({ valorServico: c.valor, issRetido: c.issRetido, aliquotaIss: c.issRetido ? c.aliquotaIss : null, pct: c.retencoes });
+      const fiscais = camposFiscaisNota({ valorServico: c.valor, issRetido: c.issRetido, aliquotaIss: c.issRetido ? c.aliquotaIss : null, pct: c.retencoes, descontos: c.descontos });
       linhas.push({
         empresa_id: empresaId,
         situacao: "rascunho",
