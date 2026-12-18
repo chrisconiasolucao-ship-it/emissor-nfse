@@ -13,7 +13,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { documento } from "@/lib/formato";
 import { alterarAssinaturaAutomatica } from "../../relatorios/assinados/actions";
-import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, responderTroca, retomarEmpresa, salvarEmpresa } from "../actions";
+import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, reenviarLinkUsuario, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, responderTroca, retomarEmpresa, salvarEmpresa } from "../actions";
 import { dataBR } from "@/lib/empresa/troca";
 
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
@@ -257,8 +257,17 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
       <h2>Usuários da empresa</h2>
       <div className="tabela">
         <table>
-          <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th></tr></thead>
-          <tbody>{(usuarios ?? []).map((u) => <tr key={u.usuario_id}><td>{u.nome}</td><td>{u.email}</td><td>{u.papel.replace("_", " ")}{u.ativo ? "" : " (inativo)"}</td></tr>)}</tbody>
+          <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th></th></tr></thead>
+          <tbody>{(usuarios ?? []).map((u) => (
+            <tr key={u.usuario_id}>
+              <td>{u.nome}</td><td>{u.email}</td><td>{u.papel.replace("_", " ")}{u.ativo ? "" : " (inativo)"}</td>
+              <td>{u.ativo && podeCriarUsuario(perfil, id, u.papel) && (
+                <Formulario acao={reenviarLinkUsuario} className="em-linha" botao={<button type="submit" className="mini secundario">Enviar link de senha</button>}>
+                  <input type="hidden" name="usuario_id" value={u.usuario_id} />
+                </Formulario>
+              )}</td>
+            </tr>
+          ))}</tbody>
         </table>
       </div>
       {podeCriarUsuario(perfil, id, "cliente_usuario") && (
