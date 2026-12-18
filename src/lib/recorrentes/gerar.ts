@@ -21,6 +21,9 @@ export type Recorrencia = {
   valor_servico: string | number;
   iss_retido: boolean;
   aliquota_iss: string | number | null;
+  /** 0043; ausente antes do SQL = sem desconto */
+  desconto_incondicionado?: string | number | null;
+  desconto_condicionado?: string | number | null;
   dia: number;
   hora: string;
   inicio: string;
@@ -58,7 +61,13 @@ export async function criarNotaDaRecorrencia(db: SupabaseClient, r: Recorrencia,
   const valor = dinheiro(String(r.valor_servico));
   const aliquota = r.iss_retido && r.aliquota_iss != null ? lerValor(String(r.aliquota_iss)).toFixed(2) : null;
   try {
-    fiscais = camposFiscaisNota({ valorServico: valor, issRetido: r.iss_retido, aliquotaIss: aliquota, pct: percentuaisDaLinha(r) });
+    fiscais = camposFiscaisNota({
+      valorServico: valor,
+      issRetido: r.iss_retido,
+      aliquotaIss: aliquota,
+      pct: percentuaisDaLinha(r),
+      descontos: { incondicionado: String(r.desconto_incondicionado ?? "0"), condicionado: String(r.desconto_condicionado ?? "0") },
+    });
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }

@@ -7,7 +7,7 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { codigoServico, documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
-import { EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
+import { descontoTela, EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { competenciaDe, somarMeses, textoAgenda } from "@/lib/recorrentes/agenda";
 import { situacaoAgendamento } from "@/lib/recorrentes/situacao";
 import { supabaseServidor } from "@/lib/supabase/server";
@@ -325,6 +325,8 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
               {form.servicos.length === 0 && !r && <p className="msg alerta largo" style={{ margin: 0 }}>Nenhum serviço cadastrado. <Link href="/servicos?novo=1">Cadastre o serviço</Link> e volte aqui.</p>}
               <label className="largo">Descrição da nota<textarea name="descricao" defaultValue={r?.descricao ?? ""} required maxLength={2000} placeholder="Ex.: Honorários contábeis referentes a {mes}" /></label>
               <label>Valor fixo (R$)<input name="valor" defaultValue={r ? String(r.valor_servico).replace(".", ",") : ""} required inputMode="decimal" /></label>
+              <label>Desconto incondicional (R$)<input name="desconto_incondicionado" defaultValue={descontoTela(r?.desconto_incondicionado)} inputMode="decimal" placeholder="0,00" /></label>
+              <label>Desconto condicional (R$)<input name="desconto_condicionado" defaultValue={descontoTela(r?.desconto_condicionado)} inputMode="decimal" placeholder="0,00" /></label>
               <label>Dia do mês<input name="dia" type="number" min={1} max={31} defaultValue={r?.dia ?? 10} required /></label>
               <label>Horário (Brasília)<input name="hora" type="time" defaultValue={r ? r.hora.slice(0, 5) : "08:00"} required /></label>
               <label>Primeira nota (mês)<input name="inicio" type="month" defaultValue={(r?.inicio ?? hoje).slice(0, 7)} required /></label>

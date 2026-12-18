@@ -29,6 +29,21 @@ const pctOpc = z
   }, "percentual de retenção precisa ser maior que 0, menor que 100 e ter até 2 casas")
   .transform((v) => lerPercentual(v));
 
+/** Desconto em reais ("1.234,56"); vazio = 0. */
+const descontoOpc = z
+  .string()
+  .optional()
+  .transform((v) => (v ?? "").trim())
+  .refine((v) => {
+    if (v === "") return true;
+    try {
+      return lerValor(v).greaterThanOrEqualTo(0);
+    } catch {
+      return false;
+    }
+  }, "desconto inválido")
+  .transform((v) => (v === "" ? "0.00" : dinheiro(v)));
+
 const schema = z
   .object({
     id: z.uuid().optional().or(z.literal("").transform(() => undefined)),
@@ -54,6 +69,8 @@ const schema = z
     ret_csll: pctOpc,
     ret_pis: pctOpc,
     ret_cofins: pctOpc,
+    desconto_incondicionado: descontoOpc,
+    desconto_condicionado: descontoOpc,
     enviar_email: z.string().optional().transform((v) => v === "on" || v === "true"),
   })
   .refine((d) => !d.iss_retido || !!d.aliquota_iss, { message: "ISS retido exige alíquota", path: ["aliquota_iss"] })
@@ -100,7 +117,7 @@ export async function salvarRecorrencia(_: Estado, form: FormData): Promise<Esta
   const pct: PercentuaisRetencao = {};
   for (const t of TRIBUTOS_RETIDOS) pct[t] = d[`ret_${t}`];
   try {
-    camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: aliquota, pct });
+    camposFiscaisNota({ valorServico: valor, issRetido: d.iss_retido, aliquotaIss: aliquota, pct, descontos: { incondicionado: d.desconto_incondicionado, condicionado: d.desconto_condicionado } });
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }
@@ -117,6 +134,8 @@ export async function salvarRecorrencia(_: Estado, form: FormData): Promise<Esta
     iss_retido: d.iss_retido,
     aliquota_iss: aliquota,
     ...Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [`pct_ret_${t}`, pct[t] ?? null])),
+    desconto_incondicionado: d.desconto_incondicionado,
+    desconto_condicionado: d.desconto_condicionado,
     dia: d.dia,
     hora,
     inicio,
@@ -259,6 +278,8 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
         iss_retido: Boolean(n.iss_retido),
         aliquota_iss: n.iss_retido ? n.aliquota_iss : null,
         ...Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [`pct_ret_${t}`, n[`pct_ret_${t}`] ?? null])),
+        desconto_incondicionado: n.desconto_incondicionado ?? 0,
+        desconto_condicionado: n.desconto_condicionado ?? 0,
         dia: d.dia,
         hora,
         inicio,
