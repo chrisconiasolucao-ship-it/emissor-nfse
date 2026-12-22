@@ -106,6 +106,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "Nos serviços de obra e instalação (ex.: **07.02.01**), a nota agora mostra o quadro **Dados da obra**: informe o **CNO** ou o **endereço da obra**. Se uma nota foi rejeitada com o erro **E0370**, abra a nota, clique em **Corrigir e reenviar** e preencha.",
     link: (p) => (!temModulo(p, "emissor") ? null : "/notas/nova"),
   },
+  {
+    id: "2026-12-editar-usuario-empresa",
+    ajuda: "s4",
+    data: "2026-12-22",
+    titulo: "Editar usuário da empresa",
+    icone: "👤",
+    texto: "Agora dá para mudar um usuário da empresa depois de salvo. Em **Cadastro da empresa › Usuários da empresa**, clique em **Editar** para trocar o **nome**, o **e-mail** ou o **perfil** (Usuário ou Administrador), ou para **desativar** o acesso de quem saiu.",
+    link: (p) => (p.papel === "escritorio_admin" ? "/empresas" : p.papel === "cliente_admin" && p.empresaId ? `/empresas/${p.empresaId}` : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };
