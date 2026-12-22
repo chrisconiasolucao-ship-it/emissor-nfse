@@ -20,6 +20,7 @@ import { consultarCnpj, EmpresaForaDoEscopo, sugerirEmpresa, type EmpresaSugerid
 import { cnpjValido } from "@/lib/importacao/planilha";
 import { REGIMES } from "@/lib/empresa/regime";
 import { podeGerirUsuariosDaConta } from "@/lib/auth/usuarios-conta";
+import { conferirEdicao, PAPEL_CLIENTE } from "@/lib/auth/usuarios-empresa";
 import { entregarLink, linkDeAcesso } from "@/lib/auth/link-acesso";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
@@ -432,6 +433,64 @@ export async function reenviarLinkUsuario(_: Estado, form: FormData): Promise<Es
   await auditar(admin, { empresaId: u.empresa_id, acao: "novo_link_acesso", entidade: "perfil_usuario", entidadeId: usuarioId, depois: { email: u.email }, quem: perfil.usuarioId });
   const aviso = await entregarLink({ email: u.email, nome: u.nome ?? "", link: l.link, tipo: auth.user?.last_sign_in_at ? "nova_senha" : "convite", respostaPara: perfil.email });
   return { ok: true, mensagem: aviso };
+}
+
+const edicaoUsuarioSchema = z.object({
+  usuario_id: z.uuid(),
+  nome: z.string().trim().min(1, "informe o nome").max(200),
+  // no próprio cadastro a tela só manda o nome
+  email: z.string().trim().toLowerCase().pipe(z.email("e-mail inválido")).optional(),
+  papel: z.enum(["cliente_admin", "cliente_usuario"]).optional(),
+  ativo: z.enum(["sim", "nao"]).optional(),
+});
+
+/** Muda nome, e-mail, perfil e acesso de um usuário da empresa já salvo (22/12/2026). */
+export async function editarUsuario(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const r = edicaoUsuarioSchema.safeParse(Object.fromEntries(form));
+  if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
+  const d = r.data;
+  const admin = supabaseAdmin();
+  const { data: alvo } = await admin.from("perfil_usuario").select("usuario_id, empresa_id, nome, email, papel, ativo").eq("usuario_id", d.usuario_id).maybeSingle();
+  if (!alvo) return { erro: "Usuário não encontrado." };
+  const emailAntigo = String(alvo.email ?? "").toLowerCase();
+  const novo = { nome: d.nome, email: d.email ?? emailAntigo, papel: d.papel ?? alvo.papel, ativo: d.ativo ? d.ativo === "sim" : alvo.ativo };
+  const erro = conferirEdicao(perfil, alvo, novo);
+  if (erro) return { erro };
+  const mudouEmail = novo.email !== emailAntigo;
+  if (!mudouEmail && novo.nome === alvo.nome && novo.papel === alvo.papel && novo.ativo === alvo.ativo) return { ok: true, mensagem: "Nada mudou." };
+
+  let jaEntrou = true;
+  if (mudouEmail) {
+    const { count } = await admin.from("perfil_usuario").select("usuario_id", { count: "exact", head: true }).ilike("email", novo.email.replace(/[\\%_]/g, (c) => `\\${c}`)).neq("usuario_id", d.usuario_id);
+    if ((count ?? 0) > 0) return { erro: "Este e-mail já tem acesso ao emissor. Cada pessoa entra com um e-mail próprio." };
+    // o e-mail é o login: muda primeiro no Supabase Auth
+    const a = await admin.auth.admin.updateUserById(d.usuario_id, { email: novo.email, email_confirm: true });
+    if (a.error) return { erro: /already|registered|exists/i.test(a.error.message) ? "Este e-mail já tem acesso ao emissor. Cada pessoa entra com um e-mail próprio." : `Não consegui trocar o e-mail: ${a.error.message}` };
+    jaEntrou = Boolean(a.data.user?.last_sign_in_at);
+  }
+  const { error } = await admin.from("perfil_usuario").update(novo).eq("usuario_id", d.usuario_id);
+  if (error) {
+    // o login não pode ficar com um e-mail e o cadastro com outro
+    if (mudouEmail && emailAntigo) await admin.auth.admin.updateUserById(d.usuario_id, { email: emailAntigo, email_confirm: true });
+    return { erro: error.message };
+  }
+  await auditar(admin, {
+    empresaId: alvo.empresa_id, acao: "editar_usuario", entidade: "perfil_usuario", entidadeId: d.usuario_id,
+    antes: { nome: alvo.nome, email: alvo.email, papel: alvo.papel, ativo: alvo.ativo }, depois: novo, quem: perfil.usuarioId, ip: ipDe(await headers()),
+  });
+  revalidatePath(`/empresas/${alvo.empresa_id}`);
+
+  const partes = ["Alterações salvas."];
+  if (novo.papel !== alvo.papel) partes.push(`${novo.nome} agora tem o perfil ${PAPEL_CLIENTE[novo.papel as keyof typeof PAPEL_CLIENTE]}.`);
+  if (novo.ativo !== alvo.ativo) partes.push(novo.ativo ? `${novo.nome} voltou a ter acesso.` : `${novo.nome} não entra mais no emissor. O que essa pessoa fez continua guardado.`);
+  if (mudouEmail && jaEntrou) partes.push(`Agora ${novo.nome} entra com ${novo.email} e a mesma senha de antes. Avise a pessoa.`);
+  if (mudouEmail && !jaEntrou && novo.ativo) {
+    // ainda não criou a senha: o convite foi para o e-mail antigo, então manda outro para o novo
+    const l = await linkDeAcesso(novo.email, novo.nome, false);
+    partes.push("erro" in l ? `Não consegui gerar o link de senha (${l.erro}); use "Enviar link de senha".` : await entregarLink({ email: novo.email, nome: novo.nome, link: l.link, tipo: "convite", respostaPara: perfil.email }));
+  }
+  return { ok: true, mensagem: partes.join(" ") };
 }
 
 export async function retomarEmpresa(form: FormData): Promise<void> {

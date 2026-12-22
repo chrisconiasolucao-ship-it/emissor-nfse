@@ -13,8 +13,10 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { documento } from "@/lib/formato";
 import { alterarAssinaturaAutomatica } from "../../relatorios/assinados/actions";
-import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, reenviarLinkUsuario, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, responderTroca, retomarEmpresa, salvarEmpresa } from "../actions";
+import { alterarAtivaEmpresa, alterarModuloEmpresa, criarUsuario, enviarCertificado, enviarLogo, escolherCertificado, excluirEmpresa, removerLogo, responderTroca, retomarEmpresa, salvarEmpresa } from "../actions";
 import { dataBR } from "@/lib/empresa/troca";
+import { PAPEL_CLIENTE_DESCRICAO } from "@/lib/auth/usuarios-empresa";
+import { UsuariosEmpresa } from "./usuarios-empresa";
 
 export default async function Empresa({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -255,21 +257,7 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
       )}
 
       <h2>Usuários da empresa</h2>
-      <div className="tabela">
-        <table>
-          <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th></th></tr></thead>
-          <tbody>{(usuarios ?? []).map((u) => (
-            <tr key={u.usuario_id}>
-              <td>{u.nome}</td><td>{u.email}</td><td>{u.papel.replace("_", " ")}{u.ativo ? "" : " (inativo)"}</td>
-              <td>{u.ativo && podeCriarUsuario(perfil, id, u.papel) && (
-                <Formulario acao={reenviarLinkUsuario} className="em-linha" botao={<button type="submit" className="mini secundario">Enviar link de senha</button>}>
-                  <input type="hidden" name="usuario_id" value={u.usuario_id} />
-                </Formulario>
-              )}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
+      <UsuariosEmpresa usuarios={usuarios ?? []} podeEditar={podeCriarUsuario(perfil, id, "cliente_usuario")} euMesmo={perfil.usuarioId} />
       {podeCriarUsuario(perfil, id, "cliente_usuario") && (
         <div className="cartao" style={{ marginTop: 12 }}>
           <Formulario acao={criarUsuario} className="grade" botao={<button type="submit">Criar usuário</button>}>
@@ -278,8 +266,8 @@ export default async function Empresa({ params }: { params: Promise<{ id: string
             <label>E-mail<input name="email" type="email" required /></label>
             <label>Perfil
               <select name="papel" defaultValue="cliente_usuario">
-                <option value="cliente_usuario">Usuário (emite)</option>
-                <option value="cliente_admin">Administrador (emite, cancela, cria usuários)</option>
+                <option value="cliente_usuario">{PAPEL_CLIENTE_DESCRICAO.cliente_usuario}</option>
+                <option value="cliente_admin">{PAPEL_CLIENTE_DESCRICAO.cliente_admin}</option>
               </select>
             </label>
           </Formulario>
