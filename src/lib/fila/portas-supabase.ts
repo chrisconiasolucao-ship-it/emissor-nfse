@@ -12,6 +12,7 @@ import { correlacaoVigente, modoIbsCbsDaEmpresa, type EntradaIbsCbs } from "@/li
 import { opSimpNacDoRegime } from "@/lib/empresa/regime";
 import { guardarValoresNfse } from "@/lib/nfse/adn-eventos";
 import { SefinClient, agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
+import { obraDaLinha } from "@/lib/nfse/obra";
 import { urlSefinDoLeiaute } from "@/lib/nfse/dps-builder";
 import { SemCertificado, type ContextoNota, type NotaNaFila, type Portas } from "./worker";
 
@@ -220,6 +221,7 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
             codigoTributacaoNacional: String(nota.codigo_tributacao_nacional),
             codigoNbs: s(nota.codigo_nbs),
             descricao: String(nota.descricao),
+            obra: obraDaLinha(nota.obra),
           },
           valores: {
             valorServico: String(nota.valor_servico),

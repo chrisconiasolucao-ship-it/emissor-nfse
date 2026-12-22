@@ -18,6 +18,7 @@ import { aprenderDaNfse, guardarServico } from "@/lib/cadastros/aprender";
 import { cancelarNaReceita } from "@/lib/fila/cancelamento";
 import { dispararFila } from "@/lib/fila/disparar";
 import { camposFiscaisNota, lerPercentual, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
+import { colunaObra, exigeObra, FALTA_OBRA, obraDaLinha, obraDoFormulario } from "@/lib/nfse/obra";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 
@@ -138,6 +139,10 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
   if (!r.success) return { erro: r.error.issues.map((i) => i.message).join("; ") };
   const d = r.data;
   exigir(podeEmitir(perfil, d.empresa_id));
+  const comObra = exigeObra(d.codigo_tributacao_nacional);
+  const ob = comObra ? obraDoFormulario(form) : { obra: null };
+  if ("erro" in ob) return { erro: ob.erro };
+  if (comObra && !ob.obra && d.acao === "emitir") return { erro: FALTA_OBRA };
   const db = await supabaseServidor();
 
   const tomadorId = await garantirTomador(db, d.empresa_id, {
@@ -195,6 +200,7 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
     documento_origem_id: d.documento_origem_id ?? null,
     codigo_motivo_substituicao: d.codigo_motivo_substituicao ?? null,
     motivo_substituicao: d.motivo_substituicao,
+    ...colunaObra(d.codigo_tributacao_nacional, ob.obra),
   };
 
   let id = d.id;
@@ -219,9 +225,10 @@ type Db = Awaited<ReturnType<typeof supabaseServidor>>;
 
 /** Rascunho → fila, com o aviso de nota parecida (AT-022). Devolve Estado só quando para. */
 async function enfileirar(db: Db, perfil: Awaited<ReturnType<typeof perfilAtual>>, empresaId: string, id: string, confirmado: boolean, disparar = true): Promise<Estado | null> {
-  const { data: n, error: e0 } = await db.from("nota").select("tomador_id, valor_servico, descricao, competencia, situacao").eq("empresa_id", empresaId).eq("id", id).single();
+  const { data: n, error: e0 } = await db.from("nota").select("*").eq("empresa_id", empresaId).eq("id", id).single();
   if (e0 || !n) return { erro: "Nota não encontrada." };
   if (n.situacao !== "rascunho" && n.situacao !== "rejeitada") return { erro: "Esta nota já foi enviada." };
+  if (exigeObra(n.codigo_tributacao_nacional) && !obraDaLinha(n.obra)) return { erro: `${FALTA_OBRA} Abra a nota em Editar e preencha.` };
   const { data: outras } = await db
     .from("nota")
     .select("id, empresa_id, tomador_id, valor_servico, descricao, competencia, situacao")
@@ -309,6 +316,9 @@ export async function importarPlanilha(_: Estado, form: FormData): Promise<Estad
     throw e;
   }
   if (lida.erros.length > 0) return { erro: "A planilha tem erros; nada foi importado. Corrija e envie de novo.", erros: lida.erros };
+
+  const deObra = lida.linhas.find((l) => exigeObra(l.codigoTributacaoNacional));
+  if (deObra) return { erro: `Linha ${deObra.linha}: este serviço exige os Dados da obra, que a planilha não tem. Emita essa nota pela Nova nota. Nada foi importado.` };
 
   const admin = supabaseAdmin();
   const caminho = `${empresaId}/planilhas/${lida.sha256}.${arquivo.name.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"}`;
@@ -426,7 +436,7 @@ export async function salvarRascunhoRapido(_: Estado, form: FormData): Promise<E
   const d = r.data;
   exigir(podeEmitir(perfil, d.empresa_id));
   const db = await supabaseServidor();
-  const { data: atual } = await db.from("nota").select("situacao").eq("empresa_id", d.empresa_id).eq("id", d.id).maybeSingle();
+  const { data: atual } = await db.from("nota").select("situacao, codigo_tributacao_nacional").eq("empresa_id", d.empresa_id).eq("id", d.id).maybeSingle();
   if (!atual) return { erro: "Rascunho não encontrado." };
   if (atual.situacao !== "rascunho" && atual.situacao !== "rejeitada") return { erro: "Esta nota já foi enviada e não pode mais ser editada." };
   const { data: emp } = await db.from("empresa").select("regime_iss").eq("id", d.empresa_id).single();
@@ -462,6 +472,13 @@ export async function salvarRascunhoRapido(_: Estado, form: FormData): Promise<E
     campos.codigo_tributacao_nacional = sv.codigo_tributacao_nacional;
     campos.codigo_nbs = sv.codigo_nbs;
     if (sv.cod_municipio_prestacao) campos.cod_municipio_prestacao = sv.cod_municipio_prestacao;
+  }
+  const codigo = String(campos.codigo_tributacao_nacional ?? atual.codigo_tributacao_nacional ?? "");
+  if (exigeObra(codigo)) {
+    const ob = obraDoFormulario(form);
+    if ("erro" in ob) return { erro: ob.erro };
+    if (!ob.obra && d.acao === "emitir") return { erro: FALTA_OBRA };
+    campos.obra = ob.obra;
   }
   const { error } = await db.from("nota").update(campos).eq("empresa_id", d.empresa_id).eq("id", d.id).in("situacao", ["rascunho", "rejeitada"]);
   if (error) return { erro: error.message };

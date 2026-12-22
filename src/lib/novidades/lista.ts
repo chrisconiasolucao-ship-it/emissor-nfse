@@ -97,6 +97,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "A Nova nota tem os campos **Desconto incondicional** e **Desconto condicional**. Ao usar uma nota antiga como modelo ou repetir o mês anterior, os descontos dela já vêm preenchidos, vão para a Receita e aparecem no PDF.",
     link: (p) => (!temModulo(p, "emissor") ? null : "/notas/nova"),
   },
+  {
+    id: "2026-12-dados-obra",
+    ajuda: "obra",
+    data: "2026-12-22",
+    titulo: "Dados da obra na nota",
+    icone: "🏗️",
+    texto: "Nos serviços de obra e instalação (ex.: **07.02.01**), a nota agora mostra o quadro **Dados da obra**: informe o **CNO** ou o **endereço da obra**. Se uma nota foi rejeitada com o erro **E0370**, abra a nota, clique em **Corrigir e reenviar** e preencha.",
+    link: (p) => (!temModulo(p, "emissor") ? null : "/notas/nova"),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };
