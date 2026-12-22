@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { dinheiro } from "@/lib/money";
+import { obraDaLinha, type Obra } from "./obra";
 
 /**
  * Lê o XML de uma NFS-e (autorizada ou baixada do ADN) e devolve o que serve de modelo para uma
@@ -19,7 +20,7 @@ export type ModeloNota = {
     email: string | null;
     endereco: { codMunicipio: string; cep: string; logradouro: string; numero: string; complemento: string | null; bairro: string } | null;
   } | null;
-  servico: { codigoTributacaoNacional: string; codigoNbs: string | null; descricao: string; codMunicipioPrestacao: string | null };
+  servico: { codigoTributacaoNacional: string; codigoNbs: string | null; descricao: string; codMunicipioPrestacao: string | null; obra: Obra | null };
   valorServico: string;
   issRetido: boolean;
   aliquotaIss: string | null;
@@ -56,6 +57,8 @@ export function lerNfse(xml: string): ModeloNota {
   const tipoDoc = toma.CNPJ ? "CNPJ" : toma.CPF ? "CPF" : toma.NIF || toma.cNaoNIF ? "EXTERIOR" : null;
   const serv = no(infDps.serv);
   const cServ = no(serv.cServ);
+  const obra = no(serv.obra);
+  const endObra = no(obra.end);
   const tribMun = no(no(no(infDps.valores).trib).tribMun);
   const vServ = txt(no(no(infDps.valores).vServPrest).vServ);
   const desc = no(no(infDps.valores).vDescCondIncond);
@@ -95,6 +98,10 @@ export function lerNfse(xml: string): ModeloNota {
       codigoNbs: txt(cServ.cNBS),
       descricao: txt(cServ.xDescServ) ?? "",
       codMunicipioPrestacao: txt(no(serv.locPrest).cLocPrestacao),
+      obra: obraDaLinha({
+        tipo: obra.end ? "endereco" : "cno", cno: txt(obra.cObra), inscricaoImobiliaria: txt(obra.inscImobFisc),
+        cep: txt(endObra.CEP), logradouro: txt(endObra.xLgr), numero: txt(endObra.nro), complemento: txt(endObra.xCpl), bairro: txt(endObra.xBairro),
+      }),
     },
     valorServico: dinheiro(vServ),
     issRetido: txt(tribMun.tpRetISSQN) === "2",

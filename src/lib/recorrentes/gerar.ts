@@ -5,6 +5,7 @@ import { enviarEmailDaNota } from "@/lib/envio/enviar-email";
 import type { NotaParaEnvio } from "@/lib/envio/arquivos";
 import { lerEmails } from "@/lib/envio/mensagens";
 import { dinheiro, lerValor, reais } from "@/lib/money";
+import { colunaObra, exigeObra, FALTA_OBRA, obraDaLinha } from "@/lib/nfse/obra";
 import { camposFiscaisNota, percentuaisDaLinha } from "@/lib/nfse/retencoes";
 import { competenciaDe, descricaoDoMes, proximaEmissao } from "./agenda";
 
@@ -24,6 +25,8 @@ export type Recorrencia = {
   /** 0043; ausente antes do SQL = sem desconto */
   desconto_incondicionado?: string | number | null;
   desconto_condicionado?: string | number | null;
+  /** 0044: dados da obra, nos serviços que exigem */
+  obra?: unknown;
   dia: number;
   hora: string;
   inicio: string;
@@ -57,6 +60,8 @@ export async function criarNotaDaRecorrencia(db: SupabaseClient, r: Recorrencia,
   if (!emp) return { erro: "Empresa não encontrada." };
   if (!emp.ativa) return { erro: "A empresa está desativada." };
 
+  if (exigeObra(r.codigo_tributacao_nacional) && !obraDaLinha(r.obra)) return { erro: `${FALTA_OBRA} Abra o agendamento em Editar e preencha.` };
+
   let fiscais: Record<string, string | null>;
   const valor = dinheiro(String(r.valor_servico));
   const aliquota = r.iss_retido && r.aliquota_iss != null ? lerValor(String(r.aliquota_iss)).toFixed(2) : null;
@@ -89,6 +94,7 @@ export async function criarNotaDaRecorrencia(db: SupabaseClient, r: Recorrencia,
       iss_retido: r.iss_retido,
       aliquota_iss: aliquota,
       ...fiscais,
+      ...colunaObra(r.codigo_tributacao_nacional, r.obra),
       criado_por: criadoPor,
     })
     .select("id")

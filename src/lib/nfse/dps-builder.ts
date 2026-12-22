@@ -2,6 +2,7 @@ import { dinheiro, lerValor, subtrair } from "@/lib/money";
 import { montarIdDps } from "./dps-id";
 import type { IbsCbsDps } from "./ibscbs";
 import { lerPercentual, tipoRetPisCofins, valoresRetencao, type PercentuaisRetencao } from "./retencoes";
+import { exigeObra, FALTA_OBRA, type Obra } from "./obra";
 import { dataHoraBrasilia, el, esc, grupo } from "./xml";
 import { pisCofinsProprio } from "@/lib/empresa/regime";
 
@@ -101,6 +102,8 @@ export type DadosDps = {
     codigoTributacaoNacional: string;
     codigoNbs?: string | null;
     descricao: string;
+    /** dados da obra; só vai para a DPS nos códigos que exigem (./obra.ts) */
+    obra?: Obra | null;
   };
   valores: {
     valorServico: string;
@@ -163,6 +166,19 @@ export class ErroCadastroDps extends Error {}
 export function grupoIbsCbs(i: IbsCbsDps | null | undefined): string {
   if (!i) return "";
   return grupo("IBSCBS", el("cIndOp", i.cIndOp) + grupo("valores", grupo("trib", el("CST", i.cst) + el("cClassTrib", i.cClassTrib))));
+}
+
+/** Grupo obra: obrigatório nos códigos de obra (E0370) e proibido nos outros (E0372). Mesma forma nos leiautes 1.00 a 1.02. */
+function grupoObra(codigo: string, o: Obra | null | undefined): string {
+  if (!exigeObra(codigo)) return "";
+  if (!o) throw new ErroCadastroDps(FALTA_OBRA);
+  return grupo(
+    "obra",
+    el("inscImobFisc", o.inscricaoImobiliaria) +
+      (o.tipo === "cno"
+        ? el("cObra", so(o.cno))
+        : grupo("end", el("CEP", so(o.cep)) + el("xLgr", o.logradouro) + el("nro", o.numero) + el("xCpl", o.complemento) + el("xBairro", o.bairro))),
+  );
 }
 
 /** ISS fixo no Simples (ex.: escritório contábil, LC 123 art. 18 §22-A): federais no SN, ISS por fora (validar na restrita). */
@@ -324,7 +340,8 @@ export function montarDps(d: DadosDps): { xml: string; idDps: string } {
           v101
             ? el("cTribNac", d.servico.codigoTributacaoNacional) + el("cNBS", d.servico.codigoNbs) + el("cAtvSN", d.ibscbs?.cAtvSN ?? null) + el("xDescServ", d.servico.descricao)
             : el("cTribNac", d.servico.codigoTributacaoNacional) + el("xDescServ", d.servico.descricao) + el("cNBS", d.servico.codigoNbs), // v1.00: cNBS depois da descrição
-        ),
+        ) +
+        grupoObra(d.servico.codigoTributacaoNacional, d.servico.obra),
     ) +
     grupo(
       "valores",

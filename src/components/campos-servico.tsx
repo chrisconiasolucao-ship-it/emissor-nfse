@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CamposIbsCbsServico, type ValoresIbsCbsServico } from "@/components/campos-ibscbs-servico";
+import { CamposObra } from "@/components/campos-obra";
 import { ComboBusca } from "@/components/combo-busca";
+import { exigeObra, type Obra } from "@/lib/nfse/obra";
 import { buscarCodigosTributacao, descricaoCodigo, nbsDoCodigo, type Opcao } from "@/app/(app)/notas/catalogo-actions";
 
 const rotulo = (o: Opcao) => `${o.codigo} — ${o.descricao}`;
@@ -11,7 +13,7 @@ const rotulo = (o: Opcao) => `${o.codigo} — ${o.descricao}`;
  * Código de tributação nacional (busca pela descrição ou pelo código) e NBS (lista só as NBS aceitas para o
  * código escolhido, pela correlação item × NBS; com uma só, já vem marcada).
  */
-export function CamposServico({ codigo, nbs, ibscbs, regimeGeral }: { codigo?: string; nbs?: string; /** mostra os campos de IBS/CBS (cadastro do serviço) */ ibscbs?: ValoresIbsCbsServico; /** empresa do Lucro Presumido/Real: sem os campos do Simples */ regimeGeral?: boolean }) {
+export function CamposServico({ codigo, nbs, ibscbs, regimeGeral, obra }: { codigo?: string; nbs?: string; /** mostra os campos de IBS/CBS (cadastro do serviço) */ ibscbs?: ValoresIbsCbsServico; /** empresa do Lucro Presumido/Real: sem os campos do Simples */ regimeGeral?: boolean; /** na nota: mostra os Dados da obra quando o código exige (null = ainda sem obra) */ obra?: Obra | null }) {
   const [texto, setTexto] = useState(codigo ?? "");
   const [cod, setCod] = useState(codigo ?? "");
   const [opcoes, setOpcoes] = useState<Opcao[]>([]);
@@ -65,6 +67,7 @@ export function CamposServico({ codigo, nbs, ibscbs, regimeGeral }: { codigo?: s
           {nbsOpcoes.map((o) => <option key={o.codigo} value={o.codigo}>{rotulo(o)}</option>)}
         </select>
       </label>
+      {obra !== undefined && exigeObra(cod) && <CamposObra obra={obra} tomador />}
       {ibscbs && <CamposIbsCbsServico codigo={cod} nbs={nbsEscolhida} valores={ibscbs} regimeGeral={regimeGeral} />}
     </>
   );

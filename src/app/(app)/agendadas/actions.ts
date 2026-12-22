@@ -7,6 +7,7 @@ import { exigir, podeEmitir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { dispararFila } from "@/lib/fila/disparar";
 import { dinheiro, lerValor } from "@/lib/money";
+import { colunaObra, exigeObra, FALTA_OBRA, obraDaLinha, obraDoFormulario } from "@/lib/nfse/obra";
 import { camposFiscaisNota, lerPercentual, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { competenciaDe, proximaEmissao } from "@/lib/recorrentes/agenda";
 import { criarNotaDaRecorrencia, type Recorrencia } from "@/lib/recorrentes/gerar";
@@ -111,6 +112,12 @@ export async function salvarRecorrencia(_: Estado, form: FormData): Promise<Esta
       cod_municipio_prestacao: sv.cod_municipio_prestacao ?? emp?.cod_municipio,
     });
   } else if (!atual) return { erro: "Escolha o serviço." };
+  if (exigeObra(String(campos.codigo_tributacao_nacional ?? atual?.codigo_tributacao_nacional ?? ""))) {
+    const ob = obraDoFormulario(form);
+    if ("erro" in ob) return { erro: ob.erro };
+    if (!ob.obra) return { erro: FALTA_OBRA };
+    campos.obra = ob.obra;
+  }
 
   const valor = dinheiro(d.valor);
   const aliquota = d.iss_retido ? lerValor(d.aliquota_iss!).toFixed(2) : null;
@@ -257,6 +264,7 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
       paradas.push(`${nome}: rascunho incompleto (abra em Editar)`);
       continue;
     }
+    if (exigeObra(String(n.codigo_tributacao_nacional)) && !obraDaLinha(n.obra)) { paradas.push(`${nome}: faltam os Dados da obra (abra em Editar)`); continue; }
     const competenciaRascunho = String(n.competencia);
     const inicio = d.inicio ? `${d.inicio}-01` : competenciaRascunho;
     if (inicio < competenciaRascunho) { paradas.push(`${nome}: o primeiro mês é antes da competência do rascunho`); continue; }
@@ -280,6 +288,7 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
         ...Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [`pct_ret_${t}`, n[`pct_ret_${t}`] ?? null])),
         desconto_incondicionado: n.desconto_incondicionado ?? 0,
         desconto_condicionado: n.desconto_condicionado ?? 0,
+        ...colunaObra(String(n.codigo_tributacao_nacional), n.obra),
         dia: d.dia,
         hora,
         inicio,

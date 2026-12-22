@@ -7,6 +7,8 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { codigoServico, documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
+import { exigeObra, obraDaLinha } from "@/lib/nfse/obra";
+import { CamposObra } from "@/components/campos-obra";
 import { descontoTela, EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { competenciaDe, somarMeses, textoAgenda } from "@/lib/recorrentes/agenda";
 import { situacaoAgendamento } from "@/lib/recorrentes/situacao";
@@ -333,6 +335,10 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
               <label>Última nota (mês, opcional)<input name="fim" type="month" defaultValue={r?.fim ? r.fim.slice(0, 7) : ""} /></label>
               <label>Mandar a nota por e-mail ao cliente<input name="enviar_email" type="checkbox" defaultChecked={r ? r.enviar_email : true} /></label>
               <p className="suave largo" style={{ margin: 0 }}>Dia 29, 30 ou 31 em mês mais curto: a nota sai no último dia do mês. A competência é o mês da emissão.</p>
+              {(exigeObra(r?.codigo_tributacao_nacional) || form.servicos.some((s) => exigeObra(s.codigo_tributacao_nacional))) && <details className="largo" open={exigeObra(r?.codigo_tributacao_nacional)}>
+                <summary>Dados da obra (só para serviço de obra, ex.: 07.02)</summary>
+                <div className="grade" style={{ marginTop: 10 }}><CamposObra obra={obraDaLinha(r?.obra)} /></div>
+              </details>}
               <details className="largo" open={Boolean(r?.iss_retido) || TRIBUTOS_RETIDOS.some((t) => pct[t])}>
                 <summary>ISS retido e retenções</summary>
                 <div className="grade" style={{ marginTop: 10 }}>

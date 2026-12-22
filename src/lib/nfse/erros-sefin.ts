@@ -10,6 +10,8 @@ export type Classificacao = { tipo: "tecnico" | "dado"; codigo: string; mensagem
 const ORIENTACAO: Record<string, string> = {
   E0008: "A hora da nota ficou à frente do relógio da Receita; o sistema tenta de novo sozinho.",
   E0014: "A DPS informada já foi utilizada.",
+  E0370: "Clique em Corrigir e reenviar e preencha os Dados da obra (CNO ou endereço da obra).",
+  E0380: "O CEP da obra é de outra cidade: em Corrigir e reenviar, deixe o Município da prestação igual à cidade da obra.",
 };
 
 export class ErroTecnicoSefin extends Error {

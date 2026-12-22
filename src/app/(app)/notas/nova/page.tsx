@@ -13,6 +13,7 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
+import { obraDaLinha, type Obra } from "@/lib/nfse/obra";
 import { avisoCompetenciaAnterior } from "@/lib/nfse/regra-municipio";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { dinheiro, reais } from "@/lib/money";
@@ -54,6 +55,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
   const empresaPadrao = p.empresa ?? (eEscritorio(perfil) ? undefined : (perfil.empresaId ?? undefined));
   let v: Valores = { competencia: competenciaAtual().slice(0, 7) };
   let retido = false;
+  let obra: Obra | null = null;
   let origem: "avulsa" | "modelo" = "avulsa";
   let titulo = "Nova nota";
 
@@ -86,6 +88,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
         ...retencoesTela(n),
       };
       retido = Boolean(n.iss_retido);
+      obra = obraDaLinha(n.obra);
       if (p.editar) {
         v.id = n.id;
         v.competencia = n.competencia?.slice(0, 7) ?? v.competencia;
@@ -125,6 +128,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
             desconto_condicionado: descontoTela(m.descontoCondicionado),
           };
           retido = m.issRetido;
+          obra = m.servico.obra;
           titulo = `Nova nota a partir da NFS-e ${m.numeroNfse ?? ""}`;
         } catch {
           /* XML fora do padrão: formulário em branco */
@@ -268,7 +272,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <label>Número<input name="tomador_numero" defaultValue={v.tomador_numero} /></label>
           <label>Complemento<input name="tomador_complemento" defaultValue={v.tomador_complemento} /></label>
           <label>Bairro<input name="tomador_bairro" defaultValue={v.tomador_bairro} /></label>
-          <CamposServico codigo={v.codigo_tributacao_nacional} nbs={v.codigo_nbs} />
+          <CamposServico codigo={v.codigo_tributacao_nacional} nbs={v.codigo_nbs} obra={obra} />
           <label>Município da prestação<CampoMunicipio name="cod_municipio_prestacao" codigo={v.cod_municipio_prestacao || munPadrao} required /></label>
           <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={v.descricao} required maxLength={2000} /></label>
           <label>Valor (R$)<input name="valor" defaultValue={v.valor?.replace(".", ",")} required inputMode="decimal" /></label>

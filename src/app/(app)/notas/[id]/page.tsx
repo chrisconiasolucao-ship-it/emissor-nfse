@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { reais } from "@/lib/money";
+import { exigeObra, obraDaLinha, textoObra } from "@/lib/nfse/obra";
 import { ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { codigoServico, documento } from "@/lib/formato";
 import { notFound } from "next/navigation";
@@ -31,6 +32,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
   ]);
   const empresa = n.empresa as unknown as { razao_social: string; cnpj: string };
   const tomador = n.tomador as unknown as { nome: string; documento: string } | null;
+  const obra = exigeObra(n.codigo_tributacao_nacional) ? obraDaLinha(n.obra) : null;
   const pode = podeCancelarOuSubstituir(perfil, n.empresa_id);
   const docRotulo = (t: string) => (t === "danfse" ? "Baixar DANFSe" : t === "xml_autorizado" ? "XML autorizado" : t === "xml_evento" ? "XML do evento" : t);
   const quando = (d: string | null) => (d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }) : null);
@@ -79,6 +81,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
           <dl>
             {n.codigo_tributacao_nacional && <><dt>Código</dt><dd><span className="codigo">{codigoServico(n.codigo_tributacao_nacional)}</span>{n.codigo_nbs ? <span className="suave"> · NBS {n.codigo_nbs}</span> : null}</dd></>}
             <dt>Descrição</dt><dd>{n.descricao}</dd>
+            {obra && <><dt>Obra</dt><dd>{textoObra(obra)}</dd></>}
             <dt>Competência</dt><dd>{n.competencia ? `${n.competencia.slice(5, 7)}/${n.competencia.slice(0, 4)}` : "—"}</dd>
           </dl>
         </section>

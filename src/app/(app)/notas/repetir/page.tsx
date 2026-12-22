@@ -9,6 +9,8 @@ import { empresaAtual } from "@/lib/empresa-atual";
 import { codigoServico, documento } from "@/lib/formato";
 import { competenciaAtual, mesAnterior, notasParaRepetir } from "@/lib/importacao/repetir-mes";
 import { reais } from "@/lib/money";
+import { exigeObra, obraDaLinha } from "@/lib/nfse/obra";
+import { CamposObra } from "@/components/campos-obra";
 import { descontoTela, EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
@@ -257,6 +259,10 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
               <label>Desconto incondicional (R$)<input name="desconto_incondicionado" defaultValue={descontoTela(n.desconto_incondicionado)} inputMode="decimal" placeholder="0,00" /></label>
               <label>Desconto condicional (R$)<input name="desconto_condicionado" defaultValue={descontoTela(n.desconto_condicionado)} inputMode="decimal" placeholder="0,00" /></label>
               <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={String(n.descricao ?? "")} required maxLength={2000} /></label>
+              {(exigeObra(String(n.codigo_tributacao_nacional ?? "")) || edicao.servicos.some((s) => exigeObra(s.codigo_tributacao_nacional))) && <details className="largo" open={exigeObra(String(n.codigo_tributacao_nacional ?? ""))}>
+                <summary>Dados da obra (só para serviço de obra, ex.: 07.02)</summary>
+                <div className="grade" style={{ marginTop: 10 }}><CamposObra obra={obraDaLinha(n.obra)} /></div>
+              </details>}
               <details className="largo" open={Boolean(n.iss_retido) || TRIBUTOS_RETIDOS.some((t) => pct[t])}>
                 <summary>ISS retido e retenções</summary>
                 <div className="grade" style={{ marginTop: 10 }}>
