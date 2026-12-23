@@ -73,6 +73,10 @@ const servidorSchema = z.object({
   EMAIL_ESCRITORIO: textoOpc(),
   // Assina o link temporário do WhatsApp; sem ele usa o WORKER_SECRET.
   ENVIO_LINK_SECRET: opcional("ENVIO_LINK_SECRET", z.string().min(32)),
+  // Mensalidade pelo Asaas: chave da API (a de teste começa com $aact_hmlg_, a real com $aact_prod_) e o código
+  // que o Asaas manda no cabeçalho de cada aviso (o mesmo digitado lá em Webhooks). Sem elas, nada é cobrado.
+  ASAAS_API_KEY: textoOpc(),
+  ASAAS_WEBHOOK_TOKEN: opcional("ASAAS_WEBHOOK_TOKEN", z.string().min(32)),
   // IBS/CBS do Simples na DPS (NT 009): desligado até a Receita liberar; "grupo" manda só o grupo IBSCBS
   // (esquema atual), "completo" manda também regApIBSCBSSN e cAtvSN (Release 4).
   NFSE_IBSCBS_SIMPLES: z.enum(["desligado", "grupo", "completo"]).default("desligado"),

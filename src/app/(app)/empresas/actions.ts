@@ -534,10 +534,11 @@ export async function excluirEmpresa(_: Estado, form: FormData): Promise<Estado>
   if (!emp) return { erro: "Empresa não encontrada." };
   if (String(form.get("confirmacao") ?? "").replace(/\D/g, "") !== emp.cnpj) return { erro: "Digite o CNPJ da empresa para confirmar a exclusão." };
   const contar = async (tabela: string) => (await admin.from(tabela).select("*", { count: "exact", head: true }).eq("empresa_id", empresaId)).count ?? 0;
-  const [notas, importacoes, documentos, usuarios] = await Promise.all([contar("nota"), contar("importacao"), contar("documento"), contar("perfil_usuario")]);
+  const [notas, importacoes, documentos, usuarios, cobrancas] = await Promise.all([contar("nota"), contar("importacao"), contar("documento"), contar("perfil_usuario"), contar("cobranca_empresa")]);
   if (notas > 0) return { erro: `Esta empresa tem ${notas} ${notas === 1 ? "nota" : "notas"}. Nota fiscal não pode ser apagada; use Desativar.` };
   if (importacoes + documentos > 0) return { erro: "Esta empresa tem arquivos importados guardados. Use Desativar." };
   if (usuarios > 0) return { erro: `Esta empresa tem ${usuarios} ${usuarios === 1 ? "usuário" : "usuários"} de acesso. Use Desativar.` };
+  if (cobrancas > 0) return { erro: "Esta empresa tem mensalidade ativa. Fale com o suporte para encerrar a cobrança antes de excluir." };
 
   // a trilha grava antes de apagar: se não gravar, nada é apagado (AT-033)
   await auditar(admin, { empresaId, acao: "excluir_empresa", entidade: "empresa", entidadeId: empresaId, antes: { cnpj: emp.cnpj, razao_social: emp.razao_social }, quem: perfil.usuarioId, ip: ipDe(await headers()) });

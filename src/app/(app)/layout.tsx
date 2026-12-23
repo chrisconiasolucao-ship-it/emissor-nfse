@@ -12,6 +12,8 @@ import { empresaAtual } from "@/lib/empresa-atual";
 import { documento } from "@/lib/formato";
 import { cookies } from "next/headers";
 import { linkSuporte } from "@/lib/suporte";
+import { avisoDaMensalidade } from "@/lib/cobranca/aviso";
+import { AvisoMensalidade } from "@/components/aviso-mensalidade";
 import { COOKIE_MODULO, MENU_MODULO, MODULOS, type Modulo } from "@/lib/modulos";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/avisos", rotulo: "Avisos" },
             { href: "/municipios", rotulo: "Municípios" },
           ] },
-          ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }] }] : []),
+          ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }, { href: "/cobranca", rotulo: "Cobrança" }] }] : []),
         ];
   // Módulos (0029): com mais de um, o menu mostra a troca no topo e os itens do módulo em uso.
   const modulos = MODULOS.filter((m) => (perfil.modulos ?? ["emissor"]).includes(m.id)).map(({ id, nome, inicio }) => ({ id, nome, inicio }));
@@ -69,7 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           { href: "/contador", rotulo: "Cadastro do contador" },
           { href: "/avisos", rotulo: "Avisos" },
         ] },
-        ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }] }] : []),
+        ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }, { href: "/cobranca", rotulo: "Cobrança" }] }] : []),
       ]
     : [];
   // TEU BUSCA ADN (0034): só buscar no ADN e baixar em lote, com a trilha de primeiros passos.
@@ -104,6 +106,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     : diasCortesia !== null && diasCortesia <= 10
       ? `O seu período de cortesia termina em ${new Date(`${fimCortesia}T12:00:00`).toLocaleDateString("pt-BR")}.`
       : null;
+  const mensalidade = await avisoDaMensalidade(perfil, empresa?.id ?? null, hoje);
   // novidades que este usuário ainda não viu (aparece uma vez; Acessar ou Entendi marcam como vistas)
   const novidades = novidadesDoPerfil(perfil, perfil.criadoEm).filter((n) => !perfil.novidadesVistas.includes(n.id));
   return (
@@ -132,7 +135,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
           <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>
         </aside>
-        <main>{avisoConta && <div className="msg erro" role="status">{avisoConta} <a href={linkSuporte()} target="_blank" rel="noopener noreferrer">Falar com o suporte no WhatsApp</a></div>}{children}</main>
+        <main>{avisoConta && <div className="msg erro" role="status">{avisoConta} <a href={linkSuporte()} target="_blank" rel="noopener noreferrer">Falar com o suporte no WhatsApp</a></div>}{mensalidade && <AvisoMensalidade aviso={mensalidade} />}{children}</main>
       </div>
     </>
   );

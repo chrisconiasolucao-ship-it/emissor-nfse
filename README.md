@@ -35,6 +35,10 @@ combina com as URLs da Sefin/ADN.
    `SEFIN_BASE_URL`, `ADN_BASE_URL`, `BLOB_READ_WRITE_TOKEN` ou `BLOB_STORE_ID` (crie um Blob store privado e ligue ao projeto; a Vercel preenche).
 7. **Municípios**: entre como escritório, vá em Municípios e importe o painel da Receita (repita todo mês).
 8. **Empresas**: cadastre (só ME, EPP ou MEI), envie o certificado A1 (.pfx + senha) e crie os usuários do cliente.
+9. **Mensalidade (Asaas)**: rode `0045_cobranca.sql` e cadastre na Vercel `ASAAS_API_KEY` (teste: chave do sandbox,
+   `$aact_hmlg_`; produção: `$aact_prod_`) e `ASAAS_WEBHOOK_TOKEN` (`openssl rand -hex 32`). No Asaas, em
+   Integrações → Webhooks, aponte os eventos de cobranças para `<app>/api/asaas/webhook` com o mesmo código.
+   Mudou variável na Vercel: só vale depois de um novo deploy.
 
 A chave `CERT_MASTER_KEY` fica só na Vercel. Sem ela o certificado guardado não abre; perder a chave
 exige reenviar os certificados.

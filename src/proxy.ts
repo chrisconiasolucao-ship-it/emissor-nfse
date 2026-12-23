@@ -3,7 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE_MODULO, modulosDoCaminho } from "@/lib/modulos";
 
-/** Exige sessão em tudo, menos login, cadastro (pedir acesso), convite (criar senha), imagens públicas (logo da tela de entrada) e rotas dos workers (que conferem o segredo). */
+/** Exige sessão em tudo, menos login, cadastro (pedir acesso), convite (criar senha), imagens públicas (logo da tela de entrada) rotas dos workers e o aviso do Asaas (que conferem o segredo). */
 export async function proxy(req: NextRequest) {
   let res = NextResponse.next({ request: req });
   const db = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", {
@@ -48,5 +48,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|convite|cadastro|esqueci|api/auth/login|api/worker/|n/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico|mp4)$).*)"],
+  matcher: ["/((?!login|convite|cadastro|esqueci|api/auth/login|api/worker/|api/asaas/webhook|n/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico|mp4)$).*)"],
 };
