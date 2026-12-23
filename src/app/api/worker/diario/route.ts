@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { armazemVercelBlob, gravarAncoraDoDia, lerAncoras } from "@/lib/auditoria/ancora";
 import { descreverQuebra, verificarCadeia } from "@/lib/auditoria/verificador";
 import { segredoDoWorkerConfere } from "@/lib/auth/sessao";
+import { sincronizarTodas } from "@/lib/cobranca/sincronizar";
 import { config } from "@/lib/config";
 import { alertaDeVencimento, diasParaVencer } from "@/lib/crypto/pfx";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -89,6 +90,14 @@ export async function POST(req: Request) {
       saida.verificador = r;
     } catch (e) {
       saida.verificador = { erro: String(e) };
+    }
+  }
+  // 5. mensalidades: confere no Asaas o que os avisos possam ter perdido (0045)
+  if (c.ASAAS_API_KEY) {
+    try {
+      saida.mensalidades = await sincronizarTodas(db, 40_000);
+    } catch (e) {
+      saida.mensalidades = { erro: String(e) };
     }
   }
   console.info(JSON.stringify({ worker: "diario", ...saida }));

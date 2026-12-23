@@ -592,3 +592,9 @@ form:has(select[name="regime"] option[value="LUCRO_REAL"]:checked) .so-simples,
 form:has(select[name="regime"] option[value="ME"]:checked) .so-regime-normal,
 form:has(select[name="regime"] option[value="EPP"]:checked) .so-regime-normal,
 form:has(select[name="regime"] option[value="MEI"]:checked) .so-regime-normal { display: none; }
+
+/* Cobrança (23/12/2026): mensalidade do escritório e lista de empresas que ela paga */
+.bloco-cobranca { border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 12px 14px; margin: 8px 0 14px; }
+.lista-cobranca { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 16px; max-height: 320px; overflow-y: auto; }
+.lista-cobranca label:has(> input[type="checkbox"]) { padding-top: 0; color: inherit; }
+details.mais-usuario h3 { margin-top: 18px; }
