@@ -305,7 +305,7 @@ const NOVAS: Secao[] = [
 <li>Quando o pagamento cai, o aviso some sozinho. Boleto pode levar até 3 dias úteis.</li>
 </ol>
 <h4>Se atrasar</h4>
-<div class="tabela"><table><tbody><tr><th>Atraso</th><th>O que acontece</th></tr><tr><td>Até 10 dias</td><td>Tudo funciona. O aviso mostra até que dia dá para emitir</td></tr><tr><td>Mais de 10 dias</td><td>Não emite nota nova. Continua vendo, baixando e cancelando notas</td></tr><tr><td>Pagou</td><td>Volta a emitir sozinho, sem pedir liberação</td></tr></tbody></table></div>
+<div class="tabela"><table><tbody><tr><th>Atraso</th><th>O que acontece</th></tr><tr><td>A partir do 1º dia</td><td>Multa de 2% e juros de 1% ao mês, contados por dia. O valor atualizado aparece na página de pagamento</td></tr><tr><td>Até 10 dias</td><td>Tudo funciona. O aviso mostra até que dia dá para emitir</td></tr><tr><td>Mais de 10 dias</td><td>Não emite nota nova. Continua vendo, baixando e cancelando notas</td></tr><tr><td>Pagou</td><td>Volta a emitir sozinho, sem pedir liberação</td></tr></tbody></table></div>
 <p>O atraso de uma empresa que paga a própria mensalidade <strong>não afeta as outras empresas</strong> do escritório. Quando é o escritório que paga, a parada vale para as empresas incluídas na mensalidade dele.</p>
 <p><strong>Notas agendadas</strong> que deveriam sair com a emissão parada não saem. Depois de pagar, abra <strong>Agendar notas</strong> e use <strong>Detalhes › Emitir agora</strong>.</p>
 <p>Precisa de mais prazo ou quer mudar quem paga? Fale com o suporte (passo 16).</p>`,

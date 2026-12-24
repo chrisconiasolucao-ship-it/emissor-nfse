@@ -1,4 +1,5 @@
 import "server-only";
+import { JUROS_MES, MULTA_ATRASO } from "./regras";
 import { config } from "@/lib/config";
 
 /**
@@ -78,12 +79,13 @@ export async function buscarAssinatura(a: Asaas, ref: string, f: typeof fetch = 
   return ja.data.find((s) => !s.deleted)?.id ?? null;
 }
 
-/** Mensal, o cliente escolhe Pix, boleto ou cartão. O Pix Automático é oferecido sozinho se a conta Asaas puder. */
+/** Mensal, com multa e juros no atraso; o cliente escolhe Pix, boleto ou cartão. O Pix Automático é oferecido sozinho se a conta Asaas puder. */
 export async function garantirAssinatura(a: Asaas, d: { clienteId: string; valor: string; vencimento: string; descricao: string }, ref: string, f: typeof fetch = fetch): Promise<string> {
   const achada = await buscarAssinatura(a, ref, f);
   if (achada) return achada;
   return (await chamar<{ id: string }>(a, "POST", "/subscriptions", {
     customer: d.clienteId, billingType: "UNDEFINED", value: Number(d.valor), nextDueDate: d.vencimento, cycle: "MONTHLY", description: d.descricao, externalReference: ref,
+    fine: { value: MULTA_ATRASO, type: "PERCENTAGE" }, interest: { value: JUROS_MES },
   }, f)).id;
 }
 

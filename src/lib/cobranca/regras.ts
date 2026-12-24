@@ -4,6 +4,9 @@
  */
 export const VALOR_EMPRESA = "49.90";
 export const TOLERANCIA_DIAS = 10;
+/** Pagamento depois do vencimento (José, 24/12/2026): multa única e juros ao mês, em %. Quem calcula é o Asaas. */
+export const MULTA_ATRASO = 2;
+export const JUROS_MES = 1;
 
 export type Fatura = { asaas_id: string; situacao: string; valor: string | number; vencimento: string; pago_em: string | null; link: string | null };
 export type RegraCobranca = { situacao: string; trava_atraso: boolean; tolerancia_dias: number; prazo_ate: string | null };
