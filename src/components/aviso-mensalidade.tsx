@@ -12,7 +12,7 @@ export function AvisoMensalidade({ aviso: a }: { aviso: Aviso & { tipoCobranca: 
     : a.tipo === "vence"
       ? `A mensalidade ${dona} no Teu Emissor (${reais(a.valor)}) vence em ${data(a.vencimento)}.`
       : a.tipo === "atrasada"
-        ? `A mensalidade ${dona} no Teu Emissor (${reais(a.valor)}) venceu em ${data(a.vencimento)}.${a.emiteAte ? ` Pague até ${data(a.emiteAte)} para continuar emitindo.` : ""}`
+        ? `A mensalidade ${dona} no Teu Emissor (${reais(a.valor)}) venceu em ${data(a.vencimento)}. O valor com multa e juros aparece na página de pagamento.${a.emiteAte ? ` Pague até ${data(a.emiteAte)} para continuar emitindo.` : ""}`
         : `A emissão está parada: a mensalidade ${dona} (${reais(a.valor)}) venceu em ${data(a.vencimento)}. Você continua vendo e baixando as notas, e a emissão volta sozinha quando o pagamento cair.`;
   return (
     <div className={`msg ${a.tipo === "travada" ? "erro" : "alerta"}`} role="status">

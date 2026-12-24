@@ -3,7 +3,7 @@ import { Formulario } from "@/components/formulario";
 import { eDono } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { asaas } from "@/lib/cobranca/asaas";
-import { emiteAte, faixaPara, faturaAtrasada, maisAtrasada, rotuloFatura, TOLERANCIA_DIAS, travada, VALOR_EMPRESA, vencimentoSugerido, type Faixa, type Fatura } from "@/lib/cobranca/regras";
+import { emiteAte, faixaPara, faturaAtrasada, JUROS_MES, maisAtrasada, MULTA_ATRASO, rotuloFatura, TOLERANCIA_DIAS, travada, VALOR_EMPRESA, vencimentoSugerido, type Faixa, type Fatura } from "@/lib/cobranca/regras";
 import { config } from "@/lib/config";
 import { documento } from "@/lib/formato";
 import { reais, somar } from "@/lib/money";
@@ -150,7 +150,7 @@ export default async function Cobranca() {
       <div className="cab">
         <div>
           <h1>Cobrança</h1>
-          <p>Você escolhe quem paga, empresa por empresa. Quem está <strong>sem cobrança</strong> não recebe nada e nunca trava por pagamento. O cliente paga na página do Asaas, por Pix, boleto ou cartão.</p>
+          <p>Você escolhe quem paga, empresa por empresa. Quem está <strong>sem cobrança</strong> não recebe nada e nunca trava por pagamento. O cliente paga na página do Asaas, por Pix, boleto ou cartão. Depois do vencimento, o Asaas soma multa de {MULTA_ATRASO}% e juros de {JUROS_MES}% ao mês.</p>
         </div>
       </div>
       {ligacao && <div className="msg alerta">{ligacao} Até lá dá para cadastrar as faixas, mas não para cobrar.</div>}

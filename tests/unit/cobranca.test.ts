@@ -51,10 +51,10 @@ describe("cliente do Asaas", () => {
     expect(await garantirAssinatura(A, d, "ref", f as unknown as typeof fetch)).toBe("sub_1");
     expect(f).toHaveBeenCalledTimes(1);
   });
-  it("cria mensal, com o cliente escolhendo como paga", async () => {
+  it("cria mensal, com multa e juros no atraso e o cliente escolhendo como paga", async () => {
     const f = vi.fn(async (_u: string, i: RequestInit) => (i.method === "GET" ? resposta({ data: [] }) : resposta({ id: "sub_2" })));
     await garantirAssinatura(A, { clienteId: "cus_1", valor: "49.90", vencimento: "2027-01-10", descricao: "x" }, "ref", f as unknown as typeof fetch);
-    expect(JSON.parse(String(f.mock.calls[1]![1].body))).toMatchObject({ customer: "cus_1", billingType: "UNDEFINED", value: 49.9, cycle: "MONTHLY", nextDueDate: "2027-01-10", externalReference: "ref" });
+    expect(JSON.parse(String(f.mock.calls[1]![1].body))).toMatchObject({ customer: "cus_1", billingType: "UNDEFINED", value: 49.9, cycle: "MONTHLY", nextDueDate: "2027-01-10", externalReference: "ref", fine: { value: 2, type: "PERCENTAGE" }, interest: { value: 1 } });
   });
   it("lê todas as páginas, aceita assinatura já removida e mostra o motivo da recusa", async () => {
     const f = vi.fn(async (u: string) => resposta(u.includes("offset=0") ? { data: [{ id: "a" }], hasMore: true } : { data: [{ id: "b" }], hasMore: false }));
