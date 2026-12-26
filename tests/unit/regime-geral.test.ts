@@ -199,6 +199,13 @@ describe("produção: Regime Normal na 1.02, no endereço /v2", () => {
     expect(leiauteDaEmpresa("producao", 2, agora)).toBe("1.01");
     expect(leiauteDaEmpresa("restrita", 3, agora)).toBe("1.02");
   });
+  it("com NFSE_SIMPLES_V2=sim, Simples e MEI também vão na 1.02 na produção", () => {
+    expect(leiauteDaEmpresa("producao", 3, agora, true)).toBe("1.02");
+    expect(leiauteDaEmpresa("producao", 2, agora, true)).toBe("1.02");
+    expect(leiauteDaEmpresa("producao", 1, agora, true)).toBe("1.02");
+    expect(leiauteDaEmpresa("restrita", 3, agora, true)).toBe("1.02");
+    expect(leiauteDaEmpresa("producao", 3, agora, false)).toBe("1.01");
+  });
   it("só a 1.02 na produção troca de endereço", () => {
     const atual = "https://sefin.nfse.gov.br/SefinNacional";
     expect(urlSefinDoLeiaute(atual, "producao", "1.02")).toBe(SEFIN_V2_PRODUCAO);

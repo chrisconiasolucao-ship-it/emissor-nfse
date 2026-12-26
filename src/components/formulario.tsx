@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useSyncExternalStore } from "react";
+import { startTransition, useActionState, useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import type { Estado } from "@/app/(app)/notas/actions";
@@ -32,11 +32,24 @@ export function Formulario({
 }) {
   const [estado, enviar, pendente] = useActionState(acao, {});
   const router = useRouter();
-  useEffect(() => { if (estado.ok && aoConcluir) { router.replace(aoConcluir, { scroll: false }); router.refresh(); } }, [estado, aoConcluir, router]);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (estado.ok && aoConcluir) { router.replace(aoConcluir, { scroll: false }); router.refresh(); }
+    // limpa só quando deu certo e fica na tela (como antes); com erro ou aviso de duplicidade os campos ficam
+    else if (estado.ok) form.current?.reset();
+  }, [estado, aoConcluir, router]);
+  // O React limpa o formulário depois de toda ação (<form action>): com erro ou com o aviso de nota parecida, o
+  // "Sim, emitir mesmo assim" reenviava os campos voltados ao valor inicial e as listas (NBS, cClassTrib) vazias.
+  // Enviando pelo onSubmit o React não limpa; o action fica para o envio antes de a página carregar o script.
+  function aoEnviar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const dados = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => enviar(dados));
+  }
   // o elemento de destino só existe no navegador; no servidor fica null e os botões laterais aparecem após hidratar
   const alvo = useSyncExternalStore(semInscricao, () => (lateralEm ? document.getElementById(lateralEm) : null), () => null);
   return (
-    <form action={enviar} className={className} id={id}>
+    <form ref={form} action={enviar} onSubmit={aoEnviar} className={className} id={id}>
       {alvo && lateral && createPortal(
         <fieldset className="botoes-lateral" disabled={pendente}>
           {lateral}

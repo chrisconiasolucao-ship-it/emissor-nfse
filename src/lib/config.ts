@@ -80,6 +80,9 @@ const servidorSchema = z.object({
   // IBS/CBS do Simples na DPS (NT 009): desligado até a Receita liberar; "grupo" manda só o grupo IBSCBS
   // (esquema atual), "completo" manda também regApIBSCBSSN e cAtvSN (Release 4).
   NFSE_IBSCBS_SIMPLES: z.enum(["desligado", "grupo", "completo"]).default("desligado"),
+  // Produção: "sim" manda as notas do Simples e do MEI na 1.02 (endereço /v2), como já vai o Presumido/Real.
+  // Padrão "nao" (endereço atual, 1.01). Ligar só se a Receita recusar o IBS/CBS do Simples no endereço atual.
+  NFSE_SIMPLES_V2: z.enum(["nao", "sim"]).default("nao"),
   // Leiaute da DPS e dos eventos. Vazio: produção 1.00 (até a Receita liberar o 1.01 em 07/12/2026), restrita 1.01.
   NFSE_LEIAUTE: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["1.00", "1.01", "1.02"]).optional()),
 });

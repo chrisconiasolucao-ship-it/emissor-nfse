@@ -47,10 +47,16 @@ export function urlSefinDoLeiaute(baseConfigurada: string, ambiente: "restrita" 
 
 /**
  * Leiaute de uma empresa: na produção, o Regime Normal (opSimpNac 1) vai na 1.02 (com IBS/CBS, endereço /v2);
- * Simples e MEI seguem no endereço atual como antes. Na restrita, sempre 1.02.
+ * Simples e MEI seguem no endereço atual como antes, ou também na 1.02 com NFSE_SIMPLES_V2=sim (para quando a
+ * Receita só aceitar o IBS/CBS do Simples no /v2, Release 4 da NT 009). Na restrita, sempre 1.02.
  */
-export function leiauteDaEmpresa(ambiente: "restrita" | "producao", opSimpNac: 1 | 2 | 3, agora: Date = new Date()): LeiauteDps {
-  if (ambiente === "producao" && opSimpNac === 1) return "1.02";
+export function leiauteDaEmpresa(
+  ambiente: "restrita" | "producao",
+  opSimpNac: 1 | 2 | 3,
+  agora: Date = new Date(),
+  simplesNaV2 = false,
+): LeiauteDps {
+  if (ambiente === "producao" && (opSimpNac === 1 || simplesNaV2)) return "1.02";
   return leiautePadrao(ambiente, agora);
 }
 
