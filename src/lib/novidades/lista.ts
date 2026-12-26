@@ -115,6 +115,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "Agora dá para mudar um usuário da empresa depois de salvo. Em **Cadastro da empresa › Usuários da empresa**, clique em **Editar** para trocar o **nome**, o **e-mail** ou o **perfil** (Usuário ou Administrador), ou para **desativar** o acesso de quem saiu.",
     link: (p) => (p.papel === "escritorio_admin" ? "/empresas" : p.papel === "cliente_admin" && p.empresaId ? `/empresas/${p.empresaId}` : null),
   },
+  {
+    id: "2026-12-simples-2027",
+    ajuda: "simples-2027",
+    data: "2026-12-26",
+    titulo: "Simples 2027: veja o que falta no cadastro",
+    icone: "📋",
+    texto: "A partir de **01/03/2027**, a nota das empresas do Simples (ME e EPP) precisa levar o IBS e a CBS. A tela **Simples 2027** mostra quais empresas e serviços ainda estão sem os códigos e leva direto para preencher. O aviso fica no painel até estar tudo certo. Hoje as notas continuam saindo normalmente.",
+    link: (p) => (temModulo(p, "emissor") ? "/simples-2027" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };
