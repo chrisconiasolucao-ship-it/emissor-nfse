@@ -115,6 +115,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "Agora dá para mudar um usuário da empresa depois de salvo. Em **Cadastro da empresa › Usuários da empresa**, clique em **Editar** para trocar o **nome**, o **e-mail** ou o **perfil** (Usuário ou Administrador), ou para **desativar** o acesso de quem saiu.",
     link: (p) => (p.papel === "escritorio_admin" ? "/empresas" : p.papel === "cliente_admin" && p.empresaId ? `/empresas/${p.empresaId}` : null),
   },
+  {
+    id: "2026-12-arquivar-servicos",
+    ajuda: "arquivar-servicos",
+    data: "2026-12-26",
+    titulo: "Arquivar vários serviços de uma vez",
+    icone: "🗂️",
+    texto: "A lista de serviços ficou comprida? Em **Serviços**, marque os que não usa mais e clique em **Arquivar**: eles saem da lista e da Nova nota, sem apagar nada. Para trazer de volta, use **Ver arquivados** e **Reativar**.",
+    link: (p) => (temModulo(p, "emissor") ? "/servicos" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

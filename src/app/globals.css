@@ -320,10 +320,13 @@ main > h2 { margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) { .janela-fundo { animation: none; } }
 
 /* ---------- Lista de cadastros e escolha de empresa ---------- */
-.lista-cadastro { padding: 0; overflow: hidden; }
+.lista-cadastro { padding: 0; overflow: clip; }
 .busca-linha { display: flex; gap: 8px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--borda); flex-wrap: wrap; }
 .busca-linha input[name="q"] { flex: 1; min-width: 220px; }
 .busca-linha .dir { margin-left: auto; }
+.barra-marcados { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--borda); background: var(--cartao); position: sticky; top: 0; z-index: 2; }
+.barra-marcados .dir { margin-left: auto; }
+.aviso-lista { border-radius: 0; }
 .tabela.sem-borda { border: 0; border-radius: 0; }
 .nome-link { color: var(--texto); font-weight: 600; text-decoration: none; }
 .nome-link:hover { color: var(--primaria); text-decoration: underline; }
@@ -340,7 +343,7 @@ td > .suave { display: block; font-size: 12.5px; }
 .resumo-empresas td:first-child { min-width: 240px; }
 
 /* ---------- Importar: faixa do ADN em destaque ---------- */
-.adn { background: linear-gradient(135deg, var(--grafite) 0%, var(--grafite-2) 100%); color: #fff; border-radius: var(--raio); padding: 22px 24px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; }
+section.adn { background: linear-gradient(135deg, var(--grafite) 0%, var(--grafite-2) 100%); color: #fff; border-radius: var(--raio); padding: 22px 24px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px; }
 .adn h2 { margin: 4px 0 6px; font-size: 19px; color: #fff; }
 .adn p { margin: 0; color: var(--grafite-texto); font-size: 13.5px; max-width: 58ch; }
 .adn-rot { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #9cc3ff; font-weight: 600; }
@@ -371,7 +374,7 @@ td > .suave { display: block; font-size: 12.5px; }
 .outras-importacoes .cartao { display: grid; gap: 8px; }
 .outras-importacoes h3, .outras-importacoes p { margin: 0; }
 .outras-importacoes form { display: grid; gap: 10px; }
-@media (max-width: 1100px) { .adn, .outras-importacoes { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { section.adn, .outras-importacoes { grid-template-columns: 1fr; } }
 
 /* ---------- Relatórios ---------- */
 .relatorios { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }

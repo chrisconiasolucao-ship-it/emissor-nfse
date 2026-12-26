@@ -156,7 +156,7 @@ export async function salvarServico(_: Estado, form: FormData): Promise<Estado> 
   } else {
     try {
       const res = await guardarServico(db, d.empresa_id, { ...linha, origem: "manual" });
-      if (res === "existente") return { erro: "Já existe um serviço com este código e esta descrição." };
+      if (res === "existente") return { erro: "Já existe um serviço com este código e esta descrição. Se ele não aparece na lista, está arquivado: clique em Ver arquivados e reative." };
     } catch (e) {
       return { erro: e instanceof Error ? e.message : String(e) };
     }
@@ -180,6 +180,32 @@ export async function arquivarServico(_: Estado, form: FormData): Promise<Estado
   revalidatePath("/servicos");
   revalidatePath("/simples-2027");
   return { ok: true, mensagem: ativo ? "Serviço reativado." : "Serviço arquivado." };
+}
+
+const idsServicos = z.array(z.uuid()).min(1).max(500);
+
+/** Arquiva ou reativa vários serviços de uma vez, pela lista (pedido do José, 26/12/2026). Nada é apagado. */
+export async function arquivarServicos(empresaId: string, ids: string[], ativo: boolean): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const lista = idsServicos.safeParse(ids);
+  if (!z.uuid().safeParse(empresaId).success || !lista.success || typeof ativo !== "boolean") return { erro: "Marque pelo menos um serviço (até 500 por vez)." };
+  exigir(podeEmitir(perfil, empresaId));
+  const db = await supabaseServidor();
+  let n = 0;
+  let erro: string | null = null;
+  // os ids vão no endereço da consulta: em blocos, para ele não passar do tamanho aceito
+  for (let i = 0; i < lista.data.length && !erro; i += 100) {
+    const { data, error } = await db.from("servico").update({ ativo }).eq("empresa_id", empresaId).in("id", lista.data.slice(i, i + 100)).select("id");
+    if (error) erro = error.message;
+    else n += data.length;
+  }
+  revalidatePath("/tomadores");
+  revalidatePath("/servicos");
+  revalidatePath("/simples-2027");
+  const feito = n === 1 ? `1 serviço ${ativo ? "reativado" : "arquivado"}.` : `${n} serviços ${ativo ? "reativados" : "arquivados"}.`;
+  if (erro) return { erro: n > 0 ? `${feito} Os outros não foram alterados: ${erro}` : erro };
+  if (n === 0) return { erro: "Nenhum serviço foi alterado. Atualize a página e tente de novo." };
+  return { ok: true, mensagem: feito };
 }
 
 /* ---------- Busca para a nova nota ---------- */
