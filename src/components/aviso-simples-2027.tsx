@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { INICIO_IBSCBS_SIMPLES_BR } from "@/lib/empresa/simples2027";
+import { INICIO_IBSCBS_SIMPLES_BR, mostraAvisoSimples } from "@/lib/empresa/simples2027";
 import { lerPendenciasSimples } from "@/lib/empresa/simples2027-ler";
 
-/** Aviso no painel enquanto faltar cadastro do IBS/CBS do Simples (pedido do José, 26/12/2026). Some sozinho. */
+/** Aviso no painel, a partir de 04/01/2027, enquanto faltar cadastro do IBS/CBS do Simples (pedido do José, 26/12/2026). Some sozinho. */
 export async function AvisoSimples2027({ db, empresaId }: { db: SupabaseClient; empresaId: string | null }) {
+  if (!mostraAvisoSimples(new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }))) return null;
   // é só um lembrete: se a leitura falhar, o painel abre sem ele
   const r = await lerPendenciasSimples(db, empresaId).catch((e: unknown) => { console.error("aviso Simples 2027:", e); return null; });
   const n = r?.pendentes.length ?? 0;

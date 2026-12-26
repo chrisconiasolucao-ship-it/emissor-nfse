@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogo } from "@/lib/catalogo";
-import { faltaNoServico, pendenciasSimples, type ServicoSimples } from "@/lib/empresa/simples2027";
+import { faltaNoServico, mostraAvisoSimples, pendenciasSimples, type ServicoSimples } from "@/lib/empresa/simples2027";
 import { resolverIbsCbs } from "@/lib/nfse/ibscbs";
 
 const sv = (x: Partial<ServicoSimples> = {}): ServicoSimples => ({
@@ -8,6 +8,9 @@ const sv = (x: Partial<ServicoSimples> = {}): ServicoSimples => ({
 });
 
 describe("Simples 2027: o que falta no cadastro", () => {
+  it("aviso só a partir de 04/01/2027", () => {
+    expect(["2026-12-31", "2027-01-03", "2027-01-04", "2027-02-01"].map(mostraAvisoSimples)).toEqual([false, false, true, true]);
+  });
   it("código + NBS com uma opção só na tabela oficial: nada a preencher", () => {
     expect(faltaNoServico(sv())).toBeNull();
   });

@@ -12,6 +12,11 @@ import { unico } from "@/lib/nfse/ibscbs-sugestao";
 export const INICIO_IBSCBS_SIMPLES = "2027-03-01";
 export const INICIO_IBSCBS_SIMPLES_BR = INICIO_IBSCBS_SIMPLES.split("-").reverse().join("/");
 
+/** O aviso no painel começa neste dia, sozinho (José, 26/12/2026). */
+export const INICIO_AVISO_SIMPLES = "2027-01-04";
+/** hoje = AAAA-MM-DD em Brasília. */
+export const mostraAvisoSimples = (hoje: string) => hoje >= INICIO_AVISO_SIMPLES;
+
 export type EmpresaSimples = { id: string; cativ_sn: string | null };
 export type ServicoSimples = {
   id: string; empresa_id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string; codigo_nbs: string | null;

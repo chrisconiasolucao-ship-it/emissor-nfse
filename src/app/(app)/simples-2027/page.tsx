@@ -24,7 +24,7 @@ function doisMesesAntes(atual: string): string {
 
 /**
  * O que falta no cadastro das empresas do Simples para o IBS/CBS (pedido do José, 26/12/2026): a lista fica até
- * todos preencherem. Escritório sem empresa aberta vê todas; com empresa aberta (ou cliente), só ela.
+ * todos preencherem. Não fica no menu (José, 26/12/2026): abre pelo aviso do painel. Escritório sem empresa aberta vê todas; com empresa aberta (ou cliente), só ela.
  */
 export default async function Simples2027() {
   const perfil = await perfilAtual();

@@ -313,11 +313,11 @@ const NOVAS: Secao[] = [
   {
     id: "simples-2027",
     titulo: "24. Simples 2027: completar o cadastro para o IBS e a CBS",
-    html: `<p>A partir de <strong>01/03/2027</strong>, a nota das empresas do Simples Nacional (ME e EPP) precisa levar o <strong>IBS e a CBS</strong> (Ato Conjunto RFB/CGIBS 27/2026). Para isso, o cadastro precisa de três códigos. A tela <strong>Simples 2027</strong> mostra em quais empresas falta algum. Enquanto faltar, um aviso aparece no painel. Ele não impede emitir: hoje as notas continuam saindo normalmente.</p>
-<h4>Onde fica</h4>
+    html: `<p>A partir de <strong>01/03/2027</strong>, a nota das empresas do Simples Nacional (ME e EPP) precisa levar o <strong>IBS e a CBS</strong> (Ato Conjunto RFB/CGIBS 27/2026). Para isso, o cadastro precisa de três códigos. A partir de <strong>04/01/2027</strong>, enquanto faltar algum, aparece um aviso no alto do painel. Ele não impede emitir: até março as notas continuam saindo normalmente.</p>
+<h4>Ver o que falta</h4>
 <ul>
-<li><strong>Escritório</strong>: no Painel inicial, clique em <strong>Simples 2027</strong> no menu, ou em <strong>Ver o que falta</strong> no aviso. Aparecem todas as empresas com pendência; as que emitiram nota nos últimos meses vêm primeiro.</li>
-<li><strong>Com uma empresa aberta</strong>: o mesmo item do menu mostra só a empresa aberta.</li>
+<li><strong>Escritório</strong>: no Painel inicial, clique em <strong>Ver o que falta</strong>, no aviso. Aparecem todas as empresas com pendência; as que emitiram nota nos últimos meses vêm primeiro.</li>
+<li><strong>Com uma empresa aberta</strong>: o aviso fica no Painel da empresa, e a lista mostra só ela.</li>
 </ul>
 <h4>1. Atividade do Simples (na empresa)</h4>
 <ol>
@@ -331,7 +331,7 @@ const NOVAS: Secao[] = [
 <li>Na linha da empresa, clique em <strong>Preencher</strong> ao lado do serviço. O cadastro do serviço abre.</li>
 <li>Se falta a <strong>NBS</strong>, escolha-a primeiro: em muitos serviços o sistema acha o resto sozinho pela tabela da Receita, e aparece <strong>Automático</strong>.</li>
 <li>Se ainda aparecer <strong>Escolha…</strong>, escolha a <strong>Classificação tributária (cClassTrib)</strong> e o <strong>Indicador da operação (cIndOp)</strong>.</li>
-<li>Clique em <strong>Salvar</strong> e volte em <strong>Simples 2027</strong>. O que foi resolvido sai da lista.</li>
+<li>Clique em <strong>Salvar</strong> e volte ao <strong>Painel</strong>, no aviso. O que foi resolvido sai da lista.</li>
 </ol>
 <p>Quando tudo estiver preenchido, o aviso some sozinho. Serviço que não é mais usado pode ser arquivado, e deixa de contar. O <strong>MEI</strong> e as empresas do Lucro Presumido ou Real não entram nesta lista.</p>
 <p><strong>Atenção:</strong> a data de março vale para quem paga o IBS e a CBS dentro do Simples. Quem optou por pagar pelo regime regular pode ter prazo diferente: confira com o contador.</p>`,
