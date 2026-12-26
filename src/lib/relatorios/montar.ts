@@ -14,6 +14,7 @@ import {
   mesAno, mesCurto, mesLongo, percentualLimite, periodo, rotuloPeriodo, somarMeses, total,
 } from "./calculos";
 import type { Celula, ChaveRelatorio, Filtros, Relatorio, Selo } from "./tipos";
+import { todas } from "@/lib/supabase/todas";
 
 type Db = Awaited<ReturnType<typeof supabaseServidor>>;
 type Opcao = { id: string; nome: string };
@@ -32,18 +33,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROTULO: Record<string, string> = { rascunho: "Rascunho", na_fila: "Na fila", enviando: "Enviando", autorizada: "Autorizada", rejeitada: "Rejeitada", cancelada: "Cancelada", substituida: "Substituída" };
 export const SITUACOES: [string, string][] = [["", "Todas (autorizadas, importadas, canceladas e substituídas)"], ["autorizada", "Autorizadas e importadas"], ["importada", "Só importadas (ADN/XML)"], ["cancelada", "Só canceladas"], ["substituida", "Só substituídas"], ["rejeitada", "Só rejeitadas"], ["na_fila", "Na fila"]];
 export const TIPOS_OCORRENCIA: [string, string][] = [["", "Todas"], ["cancelada", "Canceladas"], ["substituida", "Substituídas"], ["rejeitada", "Rejeitadas"]];
-
-/** PostgREST devolve no máximo 1000 linhas por vez: lê em páginas até acabar (limite de segurança 50 mil). */
-async function todas<T>(consulta: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let de = 0; de < 50_000; de += 1000) {
-    const { data, error } = await consulta(de, de + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-  }
-  return out;
-}
 
 const um = <T,>(x: unknown): T | null => (Array.isArray(x) ? (x[0] ?? null) : (x ?? null)) as T | null;
 const numeroNota = (n: { numero_nfse: string | null; serie_dps?: string | null; numero_dps?: number | null }) =>

@@ -1,4 +1,4 @@
-import { rotuloRegime } from "@/lib/empresa/regime";
+import { opSimpNacDoRegime, rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { Marca } from "@/components/marca";
 import { ItensMenu, type GrupoMenu } from "@/components/menu-lateral";
@@ -39,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/importar", rotulo: "Importar" },
     { href: "/baixar", rotulo: "Baixar em lote" },
     { href: "/relatorios", rotulo: "Relatórios" },
+    ...(empresa && opSimpNacDoRegime(empresa.regime) === 3 ? [{ href: "/simples-2027", rotulo: "Simples 2027" }] : []),
   ];
   // Escritório sem empresa aberta: painel inicial e as telas do escritório. Com empresa aberta: só as telas dela,
   // a troca rápida no topo e a volta ao painel inicial (que fecha a empresa).
@@ -58,6 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/agendadas/acompanhar", rotulo: "Agendar notas" },
             { href: "/contador", rotulo: "Cadastro do contador" },
             { href: "/avisos", rotulo: "Avisos" },
+            { href: "/simples-2027", rotulo: "Simples 2027" },
             { href: "/municipios", rotulo: "Municípios" },
           ] },
           ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }, { href: "/cobranca", rotulo: "Cobrança" }] }] : []),

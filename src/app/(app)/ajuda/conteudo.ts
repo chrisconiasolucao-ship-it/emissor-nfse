@@ -310,6 +310,32 @@ const NOVAS: Secao[] = [
 <p><strong>Notas agendadas</strong> que deveriam sair com a emissão parada não saem. Depois de pagar, abra <strong>Agendar notas</strong> e use <strong>Detalhes › Emitir agora</strong>.</p>
 <p>Precisa de mais prazo ou quer mudar quem paga? Fale com o suporte (passo 16).</p>`,
   },
+  {
+    id: "simples-2027",
+    titulo: "24. Simples 2027: completar o cadastro para o IBS e a CBS",
+    html: `<p>A partir de <strong>01/03/2027</strong>, a nota das empresas do Simples Nacional (ME e EPP) precisa levar o <strong>IBS e a CBS</strong> (Ato Conjunto RFB/CGIBS 27/2026). Para isso, o cadastro precisa de três códigos. A tela <strong>Simples 2027</strong> mostra em quais empresas falta algum. Enquanto faltar, um aviso aparece no painel. Ele não impede emitir: hoje as notas continuam saindo normalmente.</p>
+<h4>Onde fica</h4>
+<ul>
+<li><strong>Escritório</strong>: no Painel inicial, clique em <strong>Simples 2027</strong> no menu, ou em <strong>Ver o que falta</strong> no aviso. Aparecem todas as empresas com pendência; as que emitiram nota nos últimos meses vêm primeiro.</li>
+<li><strong>Com uma empresa aberta</strong>: o mesmo item do menu mostra só a empresa aberta.</li>
+</ul>
+<h4>1. Atividade do Simples (na empresa)</h4>
+<ol>
+<li>Na linha da empresa, escolha a atividade na lista e clique em <strong>Salvar</strong>. Só o escritório preenche este campo.</li>
+<li>Se a empresa tem serviços de anexos diferentes, escolha aqui a principal e, no cadastro do serviço diferente, escolha a <strong>Atividade do Simples</strong> dele.</li>
+</ol>
+<div class="tabela"><table><tbody><tr><th>Código</th><th>Quando usar</th></tr><tr><td>07</td><td>Serviço com ISS, tributado só pelo Anexo III</td></tr><tr><td>08</td><td>Contabilidade que paga ISS fixo ao município</td></tr><tr><td>09</td><td>Serviço sujeito ao Fator R (Anexo III ou V)</td></tr><tr><td>14</td><td>Serviço do Anexo IV</td></tr></tbody></table></div>
+<p>Os outros códigos (transporte municipal, locação sem ISS e construção) estão na lista. Na dúvida, confira com o contador da empresa: o sistema não escolhe por você.</p>
+<h4>2. Classificação e indicador (no serviço)</h4>
+<ol>
+<li>Na linha da empresa, clique em <strong>Preencher</strong> ao lado do serviço. O cadastro do serviço abre.</li>
+<li>Se falta a <strong>NBS</strong>, escolha-a primeiro: em muitos serviços o sistema acha o resto sozinho pela tabela da Receita, e aparece <strong>Automático</strong>.</li>
+<li>Se ainda aparecer <strong>Escolha…</strong>, escolha a <strong>Classificação tributária (cClassTrib)</strong> e o <strong>Indicador da operação (cIndOp)</strong>.</li>
+<li>Clique em <strong>Salvar</strong> e volte em <strong>Simples 2027</strong>. O que foi resolvido sai da lista.</li>
+</ol>
+<p>Quando tudo estiver preenchido, o aviso some sozinho. Serviço que não é mais usado pode ser arquivado, e deixa de contar. O <strong>MEI</strong> e as empresas do Lucro Presumido ou Real não entram nesta lista.</p>
+<p><strong>Atenção:</strong> a data de março vale para quem paga o IBS e a CBS dentro do Simples. Quem optou por pagar pelo regime regular pode ter prazo diferente: confira com o contador.</p>`,
+  },
 ];
 
 /** Ordem do manual: passos 1 a 9, passos 10 em diante e, no fim, as Dúvidas comuns. */
