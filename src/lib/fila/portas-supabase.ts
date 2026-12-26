@@ -151,6 +151,7 @@ export function portasSupabase(db: SupabaseClient, dono: string): Portas {
     agora: () => new Date(),
     ambiente: c.NFSE_AMBIENTE,
     leiaute: c.NFSE_LEIAUTE,
+    simplesNaV2: c.NFSE_SIMPLES_V2 === "sim",
     retryMinutos: c.RETRY_MINUTOS,
     modoIbsCbs: c.NFSE_IBSCBS_SIMPLES,
 

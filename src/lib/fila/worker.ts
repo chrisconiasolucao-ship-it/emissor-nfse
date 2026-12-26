@@ -63,6 +63,8 @@ export type Portas = {
   ambiente: "restrita" | "producao";
   /** leiaute da DPS; ausente = padrão do ambiente */
   leiaute?: LeiauteDps;
+  /** produção: Simples e MEI também na 1.02 (/v2), NFSE_SIMPLES_V2=sim */
+  simplesNaV2?: boolean;
   retryMinutos: number[];
   /** IBS/CBS do Simples na DPS (NFSE_IBSCBS_SIMPLES); ausente = desligado */
   modoIbsCbs?: ModoIbsCbs;
@@ -141,7 +143,7 @@ export async function processarNota(p: Portas, n: NotaNaFila): Promise<Resultado
 
   // 3. DPS e assinatura
   // leiaute: NFSE_LEIAUTE força; sem ela, o do ambiente na data (produção 1.01 desde 07/12/2026)
-  const leiaute = p.leiaute ?? leiauteDaEmpresa(p.ambiente, ctx.empresa.opSimpNac, p.agora());
+  const leiaute = p.leiaute ?? leiauteDaEmpresa(p.ambiente, ctx.empresa.opSimpNac, p.agora(), p.simplesNaV2);
   const dadosDps = {
     ...ctx.dados,
     ambiente: p.ambiente,
