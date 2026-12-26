@@ -8,6 +8,7 @@ import { z } from "zod";
 import { auditar, ipDe, logSeguranca } from "@/lib/auditoria/audit";
 import { exigir, temModulo, podeCriarUsuario, podeGerirCertificado, podeGerirEmpresa, podeGerirEmpresas, type Papel } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
+import { catalogo } from "@/lib/catalogo";
 import { config } from "@/lib/config";
 import { COOKIE_EMPRESA } from "@/lib/empresa-atual";
 import { chaveMestra, cifrarArquivo, cifrarTexto } from "@/lib/crypto/cert-vault";
@@ -88,6 +89,21 @@ export async function salvarEmpresa(_: Estado, form: FormData): Promise<Estado> 
   const vinculo = await vincularCertificadoDoCadastro(data.id, cert, perfil);
   if (vinculo.erro) return { erro: `Empresa cadastrada, mas o certificado não ficou vinculado: ${vinculo.erro}. Abra a empresa em Empresas e escolha o certificado lá.` };
   redirect(`/empresas/${data.id}`);
+}
+
+/** Só a atividade do Simples (cAtvSN), direto na tela Simples 2027, sem abrir o cadastro inteiro. */
+export async function salvarAtividadeSimples(_: Estado, form: FormData): Promise<Estado> {
+  const perfil = await perfilAtual();
+  const id = z.uuid().safeParse(form.get("empresa_id"));
+  if (!id.success) return { erro: "Empresa não encontrada." };
+  exigir(podeGerirEmpresa(perfil, id.data));
+  const codigo = String(form.get("cativ_sn") ?? "").trim();
+  if (!catalogo.rtcAtividadeSn.some(([c]) => c === codigo)) return { erro: "Escolha a atividade na lista." };
+  const { error } = await (await supabaseServidor()).from("empresa").update({ cativ_sn: codigo }).eq("id", id.data);
+  if (error) return { erro: error.message };
+  revalidatePath("/simples-2027");
+  revalidatePath(`/empresas/${id.data}`);
+  return { ok: true, mensagem: "Atividade salva." };
 }
 
 type CertificadoCadastro =

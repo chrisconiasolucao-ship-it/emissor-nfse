@@ -1,6 +1,7 @@
 import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AvisoSimples2027 } from "@/components/aviso-simples-2027";
 import { AcompanharNota } from "@/components/acompanhar-nota";
 import { eEscritorio } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
@@ -90,6 +91,8 @@ export default async function Painel() {
       {empresa.pausada && <div className="msg alerta">Emissão pausada{empresa.motivo_pausa ? `: ${empresa.motivo_pausa}` : ""}. <Link href={`/empresas/${id}`}>Ver no cadastro</Link></div>}
       {!cert && <div className="msg alerta">Esta empresa não tem certificado A1: a emissão fica parada. <Link href={`/empresas/${id}`}>Enviar certificado</Link></div>}
       {dias !== null && dias <= 30 && <div className="msg alerta">O certificado vence em {dias} {dias === 1 ? "dia" : "dias"}. <Link href={`/empresas/${id}`}>Trocar certificado</Link></div>}
+
+      {!empresa.emissao_encerrada_em && <AvisoSimples2027 db={db} empresaId={id} />}
 
       {t.fila > 0 && <AcompanharNota texto={`${t.fila} ${t.fila === 1 ? "nota na fila ou enviando" : "notas na fila ou enviando"} para a Receita. O painel atualiza sozinho.`} />}
 

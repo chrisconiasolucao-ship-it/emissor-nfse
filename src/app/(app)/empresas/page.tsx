@@ -1,5 +1,6 @@
 import { rotuloRegime } from "@/lib/empresa/regime";
 import Link from "next/link";
+import { AvisoSimples2027 } from "@/components/aviso-simples-2027";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
 import { redirect } from "next/navigation";
 import { eEscritorio, temModulo } from "@/lib/auth/permissoes";
@@ -95,6 +96,8 @@ export default async function Empresas() {
           <Link className="botao" href="/empresas/nova">+ Cadastrar empresa</Link>
         </div>
       </div>
+
+      <AvisoSimples2027 db={db} empresaId={null} />
 
       <section className="cartao abrir-empresa" aria-labelledby="t-abrir">
         <div className="cartao-cab" style={{ margin: 0 }}><h2 id="t-abrir">Abrir uma empresa</h2><span className="suave">o menu passa a mostrar painel, notas, tomadores e serviços dela</span></div>

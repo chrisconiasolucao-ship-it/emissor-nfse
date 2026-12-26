@@ -163,6 +163,7 @@ export async function salvarServico(_: Estado, form: FormData): Promise<Estado> 
   }
   revalidatePath("/tomadores");
   revalidatePath("/servicos");
+  revalidatePath("/simples-2027");
   return { ok: true, mensagem: id ? "Serviço atualizado." : "Serviço cadastrado." };
 }
 
@@ -177,6 +178,7 @@ export async function arquivarServico(_: Estado, form: FormData): Promise<Estado
   if (error) return { erro: error.message };
   revalidatePath("/tomadores");
   revalidatePath("/servicos");
+  revalidatePath("/simples-2027");
   return { ok: true, mensagem: ativo ? "Serviço reativado." : "Serviço arquivado." };
 }
 

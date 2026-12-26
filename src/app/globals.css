@@ -598,3 +598,12 @@ form:has(select[name="regime"] option[value="MEI"]:checked) .so-regime-normal { 
 .lista-cobranca { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 16px; max-height: 320px; overflow-y: auto; }
 .lista-cobranca label:has(> input[type="checkbox"]) { padding-top: 0; color: inherit; }
 details.mais-usuario h3 { margin-top: 18px; }
+
+/* Simples 2027 (26/12/2026): o que falta no cadastro para o IBS/CBS */
+.simples-2027 td { vertical-align: top; }
+.simples-2027 td .suave { display: block; }
+.atividade-simples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.atividade-simples select { width: 260px; max-width: 100%; }
+.atividade-simples .acoes.largo, .atividade-simples .msg.largo { width: auto; }
+.servicos-simples { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.servicos-simples li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
