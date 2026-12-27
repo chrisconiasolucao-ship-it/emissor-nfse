@@ -336,6 +336,26 @@ const NOVAS: Secao[] = [
 <p>Quando tudo estiver preenchido, o aviso some sozinho. Serviço que não é mais usado pode ser arquivado, e deixa de contar. O <strong>MEI</strong> e as empresas do Lucro Presumido ou Real não entram nesta lista.</p>
 <p><strong>Atenção:</strong> a data de março vale para quem paga o IBS e a CBS dentro do Simples. Quem optou por pagar pelo regime regular pode ter prazo diferente: confira com o contador.</p>`,
   },
+  {
+    id: "arquivar-servicos",
+    titulo: "25. Arquivar serviços que não usa mais",
+    html: `<p>A busca no ADN e as notas emitidas cadastram serviços sozinhas, e a lista pode ficar comprida. Arquive os que não usa: eles saem da lista e da escolha na Nova nota, mas <strong>nada é apagado</strong>.</p>
+<h4>Arquivar vários de uma vez</h4>
+<ol>
+<li>Abra a empresa e clique em <strong>Serviços</strong> no menu.</li>
+<li>Marque a caixa ao lado de cada serviço. Para marcar todos os que aparecem, use a caixa do cabeçalho da tabela. Dica: procure antes por um nome ou código, e a caixa do cabeçalho marca só os encontrados.</li>
+<li>Clique em <strong>Arquivar N serviços</strong>, acima da lista.</li>
+<li>Arquivou por engano? Clique em <strong>Desfazer</strong>, no aviso verde que aparece.</li>
+</ol>
+<h4>Arquivar um só</h4>
+<p>Clique em <strong>Arquivar</strong> na linha do serviço.</p>
+<h4>Trazer de volta</h4>
+<ol>
+<li>Em <strong>Serviços</strong>, clique em <strong>Ver arquivados</strong>.</li>
+<li>Clique em <strong>Reativar</strong> na linha, ou marque vários e clique em <strong>Reativar N serviços</strong>.</li>
+</ol>
+<p>As notas já emitidas não mudam. As <strong>notas agendadas</strong> que usam um serviço arquivado <strong>continuam saindo</strong>: para parar, clique em <strong>Pausar</strong> no agendamento (passo 10). Se a busca no ADN encontrar de novo um serviço arquivado, com o mesmo código e a mesma descrição, ele continua arquivado.</p>`,
+  },
 ];
 
 /** Ordem do manual: passos 1 a 9, passos 10 em diante e, no fim, as Dúvidas comuns. */

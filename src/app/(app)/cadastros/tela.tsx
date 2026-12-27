@@ -7,16 +7,20 @@ import { CamposTomador } from "@/components/campos-tomador";
 import { EscolhaEmpresa } from "@/components/escolha-empresa";
 import { Formulario } from "@/components/formulario";
 import { Janela } from "@/components/janela";
+import { podeEmitir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { empresaAtual } from "@/lib/empresa-atual";
 import { codigoServico, documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { ListaServicos } from "../servicos/lista";
 import { arquivarServico, excluirTomador, salvarServico, salvarTomador } from "./actions";
 
 export type Busca = { q?: string; editar?: string; novo?: string; arquivados?: string };
 type Linha = Record<string, string | number | boolean | null>;
 const s = (v: unknown) => (v == null ? "" : String(v));
+/** Serviços têm limite maior para dar para arquivar de uma vez os que a busca no ADN trouxe. */
+const LIMITE = { tomadores: 200, servicos: 500 };
 const TRIBUTACAO: Record<string, string> = { SIMPLES: "Simples", MEI: "MEI", NAO_OPTANTE: "Não optante" };
 const ORIGEM: Record<string, string> = { manual: "cadastro", nota: "nota emitida", planilha: "planilha", xml: "XML importado", adn: "ADN" };
 
@@ -52,12 +56,12 @@ export async function TelaCadastros({ aba, p }: { aba: "tomadores" | "servicos";
   let edicao: Linha | null = null;
   if (empresaId) {
     if (aba === "tomadores") {
-      let q = db.from("tomador").select("*").eq("empresa_id", empresaId).order("nome").limit(200);
+      let q = db.from("tomador").select("*").eq("empresa_id", empresaId).order("nome").limit(LIMITE.tomadores);
       if (termo) q = q.or(`nome.ilike.%${termo}%,documento.like.${termo.replace(/\D/g, "") || "x"}%`);
       linhas = ((await q).data ?? []) as Linha[];
       if (p.editar) edicao = ((await db.from("tomador").select("*").eq("empresa_id", empresaId).eq("id", p.editar).maybeSingle()).data ?? null) as Linha | null;
     } else {
-      let q = db.from("servico").select("*").eq("empresa_id", empresaId).eq("ativo", p.arquivados !== "1").order("nome", { nullsFirst: false }).order("descricao").limit(200);
+      let q = db.from("servico").select("*").eq("empresa_id", empresaId).eq("ativo", p.arquivados !== "1").order("nome", { nullsFirst: false }).order("descricao").limit(LIMITE.servicos);
       if (termo) q = q.or(`nome.ilike.%${termo}%,descricao.ilike.%${termo}%,codigo_tributacao_nacional.like.${termo}%`);
       linhas = ((await q).data ?? []) as Linha[];
       if (p.editar) edicao = ((await db.from("servico").select("*").eq("empresa_id", empresaId).eq("id", p.editar).maybeSingle()).data ?? null) as Linha | null;
@@ -66,7 +70,7 @@ export async function TelaCadastros({ aba, p }: { aba: "tomadores" | "servicos";
   const e = edicao ?? {};
   const fechar = url({ editar: undefined, novo: undefined });
   const janela = Boolean(edicao) || p.novo === "1";
-  const qtd = `${linhas.length}${linhas.length === 200 ? "+" : ""} ${aba === "tomadores" ? (linhas.length === 1 ? "tomador" : "tomadores") : (linhas.length === 1 ? "serviço" : "serviços")}`;
+  const qtd = `${linhas.length}${linhas.length === LIMITE[aba] ? "+" : ""} ${aba === "tomadores" ? (linhas.length === 1 ? "tomador" : "tomadores") : (linhas.length === 1 ? "serviço" : "serviços")}`;
 
   return (
     <>
@@ -114,31 +118,23 @@ export async function TelaCadastros({ aba, p }: { aba: "tomadores" | "servicos";
             </table>
           </div>
         ) : (
-          <div className="tabela sem-borda">
-            <table>
-              <thead><tr><th>Serviço</th><th>Código</th><th className="num">Valor sugerido</th><th>Origem</th><th><span className="so-leitor">Ações</span></th></tr></thead>
-              <tbody>
-                {linhas.length === 0 && <tr><td colSpan={5} className="suave">Nenhum serviço{termo ? " encontrado" : " ainda"}. Use “+ Novo serviço”.</td></tr>}
-                {linhas.map((x) => (
-                  <tr key={s(x.id)}>
-                    <td>
-                      <Link href={url({ editar: s(x.id) })} scroll={false} className="nome-link">{s(x.nome) || s(x.descricao).slice(0, 60)}</Link>
-                      {s(x.nome) && <span className="suave">{s(x.descricao).slice(0, 90)}{s(x.descricao).length > 90 ? "…" : ""}</span>}
-                    </td>
-                    <td className="nowrap"><span className="codigo">{codigoServico(s(x.codigo_tributacao_nacional))}</span></td>
-                    <td className="num">{x.valor_padrao == null ? <span className="suave">—</span> : reais(x.valor_padrao as number)}</td>
-                    <td><span className={`etiqueta ${s(x.origem)}`}>{ORIGEM[s(x.origem)] ?? s(x.origem)}</span></td>
-                    <td className="num">
-                      <span className="acoes" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-                        <Link className="botao mini secundario" href={url({ editar: s(x.id) })} scroll={false}>Editar</Link>
-                        {x.ativo && <Link className="botao mini" href={`/notas/nova?servico=${s(x.id)}`}>Emitir</Link>}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ListaServicos
+            key={p.arquivados === "1" ? "arquivados" : "ativos"}
+            empresaId={empresa.id}
+            arquivados={p.arquivados === "1"}
+            pode={podeEmitir(perfil, empresa.id)}
+            vazio={termo ? "Nenhum serviço encontrado." : p.arquivados === "1" ? "Nenhum serviço arquivado." : "Nenhum serviço ativo. Use “+ Novo serviço” ou veja os arquivados em “Ver arquivados”."}
+            linhas={linhas.map((x) => ({
+              id: s(x.id),
+              titulo: s(x.nome) || s(x.descricao).slice(0, 60),
+              descricao: s(x.nome) ? `${s(x.descricao).slice(0, 90)}${s(x.descricao).length > 90 ? "…" : ""}` : "",
+              codigo: codigoServico(s(x.codigo_tributacao_nacional)),
+              valor: x.valor_padrao == null ? null : reais(x.valor_padrao as number),
+              origem: s(x.origem),
+              origemTexto: ORIGEM[s(x.origem)] ?? s(x.origem),
+              editar: url({ editar: s(x.id) }),
+            }))}
+          />
         )}
         <p className="suave rodape-lista">
           {aba === "tomadores" ? "Os tomadores" : "Os serviços"} também entram sozinhos: das notas emitidas, da planilha e dos XMLs importados (envio de XML ou busca no ADN) em que a empresa é a prestadora.
