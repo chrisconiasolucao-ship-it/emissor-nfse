@@ -13,7 +13,7 @@ import type { Estado } from "../notas/actions";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { carregarApuracao } from "./dados";
 
-/** As duas abas do TEU DAS mostram os mesmos dados. */
+/** As duas telas do TEU DAS mostram os mesmos dados. */
 function atualizarTelas() {
   revalidatePath("/das");
   revalidatePath("/das/configuracoes");
@@ -40,7 +40,7 @@ function valorOuNulo(v: FormDataEntryValue | null): string | null {
   return d.toDecimalPlaces(2).toFixed(2);
 }
 
-/** Receitas e folha dos 12 meses antes da competência, digitadas (aba Configurações). Mês em branco fica como estava. */
+/** Receitas e folha dos 12 meses antes da competência, digitadas (tela Configurações). Mês em branco fica como estava. */
 export async function salvarHistorico(_: Estado, form: FormData): Promise<Estado> {
   const empresaId = z.uuid().parse(form.get("empresa_id"));
   const competencia = competenciaSchema.parse(form.get("competencia"));
@@ -65,7 +65,7 @@ export async function salvarHistorico(_: Estado, form: FormData): Promise<Estado
 }
 
 /**
- * Folha do próprio mês apurado (aba Apuração). A receita do mês é a que já estava guardada (extrato ou digitada) ou,
+ * Folha do próprio mês apurado (tela Apuração). A receita do mês é a que já estava guardada (extrato ou digitada) ou,
  * sem ela, a soma das notas: nunca fica zero por falta de digitação, porque o mês entra no RBT12 dos próximos.
  */
 export async function salvarFolhaDoMes(_: Estado, form: FormData): Promise<Estado> {

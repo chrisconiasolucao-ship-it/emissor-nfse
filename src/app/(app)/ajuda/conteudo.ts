@@ -177,8 +177,8 @@ const NOVAS: Secao[] = [
 <ol>
 <li>Abra a empresa. Se o DAS não aparece, ligue em <strong>Cadastro da empresa › Módulos desta empresa</strong>.</li>
 <li>Clique em <strong>Apuração do mês</strong> no menu do TEU DAS.</li>
-<li>Primeiro, abra a aba <strong>Configurações</strong> e dê ao sistema as receitas e a folha dos 12 meses anteriores (para o RBT12 e o fator R). O jeito mais rápido: em <strong>Extrato do PGDAS-D</strong>, escolha os PDFs dos extratos e clique em <strong>Importar extrato</strong>. Também dá para digitar a <strong>Receita bruta</strong> e a <strong>Folha do mês</strong> de cada mês anterior e clicar em <strong>Salvar os 12 meses</strong>, ou usar <strong>Preencher meses vazios com as notas</strong>.</li>
-<li>Volte para a aba <strong>Apuração do mês</strong>, escolha a <strong>Competência</strong> e clique em <strong>Ver mês</strong>. A tela mostra o <strong>DAS do mês</strong>, a atividade, o anexo e a faixa, a alíquota efetiva e a parte de cada tributo. Confira com o PGDAS-D.</li>
+<li>Primeiro, clique em <strong>Configurações</strong>, logo abaixo no menu, e dê ao sistema as receitas e a folha dos 12 meses anteriores (para o RBT12 e o fator R). O jeito mais rápido: em <strong>Extrato do PGDAS-D</strong>, escolha os PDFs dos extratos e clique em <strong>Importar extrato</strong>. Também dá para digitar a <strong>Receita bruta</strong> e a <strong>Folha do mês</strong> de cada mês anterior e clicar em <strong>Salvar os 12 meses</strong>, ou usar <strong>Preencher meses vazios com as notas</strong>.</li>
+<li>Volte para <strong>Apuração do mês</strong>, escolha a <strong>Competência</strong> e clique em <strong>Ver mês</strong>. A tela mostra o <strong>DAS do mês</strong>, a atividade, o anexo e a faixa, a alíquota efetiva e a parte de cada tributo. Confira com o PGDAS-D.</li>
 <li>Em <strong>Folha de</strong> (o mês apurado), digite salários, pró-labore e encargos do mês e clique em <strong>Salvar folha do mês</strong>.</li>
 <li>Para as notas usarem essa alíquota, clique em <strong>Usar nas notas de</strong> (o mês que aparece no botão). Sem alíquota guardada para o mês, a nota usa a do cadastro da empresa.</li>
 </ol>
@@ -252,7 +252,7 @@ const NOVAS: Secao[] = [
 <li>Entre em <strong>consumo.tributos.gov.br</strong> com o gov.br do <strong>CNPJ do escritório</strong>.</li>
 <li>Abra <strong>Gerar Credencial de Acesso para API</strong> › <strong>Nova Credencial</strong> › <strong>Gerar Token</strong>. Dê um nome, escolha a validade (até 5 anos) e aceite os termos.</li>
 <li>Copie o <strong>Client ID</strong> e o <strong>Client Secret</strong>.</li>
-<li>No Teu Emissor, abra uma empresa, clique em <strong>Apuração do mês</strong> (menu do TEU DAS) e abra a aba <strong>Configurações</strong>. No quadro <strong>Credencial da Receita</strong>, preencha o CNPJ do escritório, o Client ID, o Client Secret e a validade, e clique em <strong>Guardar credencial</strong>. O sistema já testa com a Receita e mostra se ela aceitou. Só o administrador do escritório faz isso, e vale para todas as empresas.</li>
+<li>No Teu Emissor, abra uma empresa, clique em <strong>Configurações</strong> (menu do TEU DAS, abaixo de Apuração do mês). No quadro <strong>Credencial da Receita</strong>, preencha o CNPJ do escritório, o Client ID, o Client Secret e a validade, e clique em <strong>Guardar credencial</strong>. O sistema já testa com a Receita e mostra se ela aceitou. Só o administrador do escritório faz isso, e vale para todas as empresas.</li>
 </ol>
 <h4>Uma vez por empresa: a procuração</h4>
 <p>Cada empresa precisa dar <strong>procuração eletrônica</strong> ao escritório no e-CAC (Portal de Serviços da Receita › Procurações), incluindo os serviços do Simples Nacional. Sem ela, a Receita recusa o pedido e o TEU DAS mostra o motivo.</p>
@@ -268,7 +268,7 @@ const NOVAS: Secao[] = [
 </ol>
 <p><strong>Retificar</strong>: depois de transmitida, uma nova conferência já sai como <strong>Retificadora</strong>. Corrija as notas, confira de novo e transmita.</p>
 <p><strong>Declaração feita no portal</strong>: em <strong>Consultar uma declaração já feita</strong>, digite o número da declaração (17 dígitos) e clique em <strong>Consultar</strong> para guardar o recibo e a declaração em PDF.</p>
-<p>A aba <strong>Apuração do mês</strong> tem só o movimento do mês. As receitas e as folhas dos 12 meses anteriores, o início de atividade e a credencial ficam na aba <strong>Configurações</strong>. A credencial é uma só para o escritório; o resto é de cada empresa. Quando falta algum mês, a apuração mostra o botão <strong>Completar receitas e folhas anteriores</strong>, que leva direto para lá.</p>
+<p>A tela <strong>Apuração do mês</strong> tem só o movimento do mês. As receitas e as folhas dos 12 meses anteriores, o início de atividade e a credencial ficam em <strong>Configurações</strong>, no menu. A credencial é uma só para o escritório; o resto é de cada empresa. Quando falta algum mês, a apuração mostra o botão <strong>Completar receitas e folhas anteriores</strong>, que leva direto para lá.</p>
 <p>Tudo o que foi feito com a Receita no mês fica em <strong>Histórico com a Receita neste mês</strong>, com a hora, o resultado e os PDFs.</p>`,
   },
   {

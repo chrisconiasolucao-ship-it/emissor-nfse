@@ -19,7 +19,7 @@ export const maxDuration = 60;
 const pct = (v: string) => `${v.replace(".", ",")}%`;
 const ROTULO_ANEXO = (a: string) => (a === "V_fator_r" ? "III ou V (fator R)" : a);
 
-/** TEU DAS, aba Apuração: só o movimento do mês. Credencial e histórico dos 12 meses ficam em ./configuracoes. */
+/** TEU DAS, tela Apuração: só o movimento do mês. Credencial e histórico dos 12 meses ficam em ./configuracoes. */
 export default async function Das({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { perfil, empresa, bloqueio } = await contextoDas();
   if (!empresa || bloqueio) {
@@ -38,7 +38,7 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
     `${p.tributos.map((t) => `${t.tributo} ${reais(t.valor)}`).join(" · ")}${p.foraDoDas.length > 0 ? ` · fora do DAS: ${p.foraDoDas.map((t) => `${t.tributo} ${reais(t.valor)}`).join(", ")}` : ""}`;
   return (
     <>
-      <CabecalhoDas aba="apuracao" razaoSocial={empresa.razao_social} competencia={competencia} />
+      <CabecalhoDas tela="apuracao" razaoSocial={empresa.razao_social} competencia={competencia} />
       {erroHist && <div className="msg alerta">Rode o SQL 0031_das_historico.sql no banco para guardar o histórico.</div>}
 
       <div className="das-resumo">

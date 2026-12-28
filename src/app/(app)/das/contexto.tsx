@@ -17,11 +17,11 @@ export const campo = (v: number | string | null | undefined) => (v === null || v
 export const competenciaDaTela = (c: string | undefined) => (c && /^\d{4}-(0[1-9]|1[0-2])$/.test(c) ? `${c}-01` : mesAntes(competenciaAtual(), 1));
 export const mesFechado = (competencia: string) => competencia < competenciaAtual();
 
-export type AbaDas = "apuracao" | "configuracoes";
-/** Endereço de cada aba, mantendo o mês escolhido. */
-export const hrefDas = (aba: AbaDas, competencia: string) => `${aba === "apuracao" ? "/das" : "/das/configuracoes"}?c=${competencia.slice(0, 7)}`;
+export type TelaDas = "apuracao" | "configuracoes";
+/** Endereço de cada tela, mantendo o mês escolhido. */
+export const hrefDas = (tela: TelaDas, competencia: string) => `${tela === "apuracao" ? "/das" : "/das/configuracoes"}?c=${competencia.slice(0, 7)}`;
 
-/** Perfil, empresa aberta e, se o DAS não vale para ela, o motivo (as duas abas usam). */
+/** Perfil, empresa aberta e, se o DAS não vale para ela, o motivo (as duas telas usam). */
 export async function contextoDas() {
   const perfil = await perfilAtual();
   const empresa = await empresaAtual(perfil);

@@ -14,7 +14,7 @@ export const maxDuration = 60;
 
 const ORIGEM: Record<string, string> = { manual: "digitado", pgdas: "extrato PGDAS-D", notas: "notas do sistema" };
 
-/** TEU DAS, aba Configurações: credencial da Receita (do escritório) e receitas e folhas anteriores (da empresa). */
+/** TEU DAS, tela Configurações: credencial da Receita (do escritório) e receitas e folhas anteriores (da empresa). */
 export default async function ConfiguracoesDas({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { perfil, empresa, bloqueio } = await contextoDas();
   const credencial = eEscritorio(perfil) ? <CredencialReceita perfil={perfil} /> : null;
@@ -29,7 +29,7 @@ export default async function ConfiguracoesDas({ searchParams }: { searchParams:
   const falta = a.incompleto || a.mesesSemDado.length > 0;
   return (
     <>
-      <CabecalhoDas aba="configuracoes" razaoSocial={empresa.razao_social} competencia={competencia} />
+      <CabecalhoDas tela="configuracoes" razaoSocial={empresa.razao_social} competencia={competencia} />
       {erroHist && <div className="msg alerta">Rode o SQL 0031_das_historico.sql no banco para guardar o histórico.</div>}
       {credencial}
       <section className="cartao">
@@ -39,7 +39,7 @@ export default async function ConfiguracoesDas({ searchParams }: { searchParams:
         </div>
         <p><strong>Só desta empresa:</strong> os 12 meses antes de {nomeMes(competencia)}.</p>
         {deOutro > 0 && <div className="msg alerta">{deOutro} {deOutro === 1 ? "mês veio" : "meses vieram"} de outro estabelecimento do mesmo CNPJ básico.</div>}
-        <p className="suave">Base do RBT12 e do fator R na apuração de {nomeMes(competencia)}. A receita e a folha do próprio mês ficam na aba Apuração do mês. O jeito mais rápido é importar o extrato do PGDAS-D: cada extrato traz 20 meses anteriores e o próprio mês.</p>
+        <p className="suave">Base do RBT12 e do fator R na apuração de {nomeMes(competencia)}. A receita e a folha do próprio mês ficam em Apuração do mês. O jeito mais rápido é importar o extrato do PGDAS-D: cada extrato traz 20 meses anteriores e o próprio mês.</p>
         {edita ? (
           <>
             <Formulario acao={importarExtratos} className="grade" botao={<button type="submit">Importar extrato</button>}>

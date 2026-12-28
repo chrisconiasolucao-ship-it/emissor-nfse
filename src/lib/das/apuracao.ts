@@ -152,7 +152,7 @@ export function montarApuracao(p: {
   const b = baseDoRbt12({ competencia: p.competencia, historico: p.historico, receitaDoMes, inicioAtividade: p.inicioAtividade });
   const r = apurar({ rbt12: b.rbt12, folha12: b.folha12, receitas, tabelas: tabelasDe(p.competencia) });
   const extras: string[] = [];
-  if (b.incompleto) extras.push(`Faltam ${b.mesesSemDado.length} ${b.mesesSemDado.length === 1 ? "mês" : "meses"} no histórico dos 12 meses: importe o extrato do PGDAS-D ou preencha na aba Configurações antes de usar o valor.`);
+  if (b.incompleto) extras.push(`Faltam ${b.mesesSemDado.length} ${b.mesesSemDado.length === 1 ? "mês" : "meses"} no histórico dos 12 meses: importe o extrato do PGDAS-D ou preencha em Configurações antes de usar o valor.`);
   return {
     ...r,
     avisos: [...avisos, ...extras, ...r.avisos],

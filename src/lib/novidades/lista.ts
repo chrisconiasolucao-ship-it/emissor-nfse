@@ -128,9 +128,9 @@ export const NOVIDADES: Novidade[] = [
     id: "2026-12-das-configuracoes",
     ajuda: "das-receita",
     data: "2026-12-27",
-    titulo: "TEU DAS com aba Configurações",
+    titulo: "Configurações no TEU DAS",
     icone: "⚙️",
-    texto: "A **Apuração do mês** agora mostra só o movimento do mês. A **credencial da Receita** e as **receitas e folhas anteriores** foram para a aba **Configurações**.",
+    texto: "A **Apuração do mês** agora mostra só o movimento do mês. A **credencial da Receita** e as **receitas e folhas anteriores** foram para **Configurações**, logo abaixo no menu.",
     link: (p) => (eEscritorio(p) && temModulo(p, "das") ? "/das/configuracoes" : null),
   },
 ];
