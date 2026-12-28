@@ -307,7 +307,9 @@ const NOVAS: Secao[] = [
 </ol>
 <h4>Se atrasar</h4>
 <div class="tabela"><table><tbody><tr><th>Atraso</th><th>O que acontece</th></tr><tr><td>A partir do 1º dia</td><td>Multa de 2% e juros de 1% ao mês, contados por dia. O valor atualizado aparece na página de pagamento</td></tr><tr><td>Até 10 dias</td><td>Tudo funciona. O aviso mostra até que dia dá para emitir</td></tr><tr><td>Mais de 10 dias</td><td>Não emite nota nova. Continua vendo, baixando e cancelando notas</td></tr><tr><td>Pagou</td><td>Volta a emitir sozinho, sem pedir liberação</td></tr></tbody></table></div>
-<p>O atraso de uma empresa que paga a própria mensalidade <strong>não afeta as outras empresas</strong> do escritório. Quando é o escritório que paga, a parada vale para as empresas incluídas na mensalidade dele.</p>
+<p>O atraso de uma empresa que paga a própria mensalidade <strong>não afeta as outras empresas</strong> do escritório. Quando é o escritório que paga, a parada vale para todas as empresas dele, menos as que pagam a própria mensalidade.</p>
+<h4>Quando o escritório paga: quais empresas contam</h4>
+<p>O valor vai pela <strong>faixa</strong> de quantidade de empresas. Contam as empresas ativas que já emitiram alguma nota pelo Teu Emissor. Não contam as que só buscam notas no ADN, as que ainda não emitiram, as desativadas e as que pagam a própria mensalidade. Passar do limite da faixa <strong>não para a emissão</strong>: o suporte combina a mudança antes.</p>
 <p><strong>Notas agendadas</strong> que deveriam sair com a emissão parada não saem. Depois de pagar, abra <strong>Agendar notas</strong> e use <strong>Detalhes › Emitir agora</strong>.</p>
 <p>Precisa de mais prazo ou quer mudar quem paga? Fale com o suporte (passo 16).</p>`,
   },
