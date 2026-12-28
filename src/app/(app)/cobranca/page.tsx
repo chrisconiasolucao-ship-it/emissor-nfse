@@ -3,12 +3,13 @@ import { Formulario } from "@/components/formulario";
 import { eDono } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { asaas } from "@/lib/cobranca/asaas";
-import { emiteAte, faixaPara, faturaAtrasada, JUROS_MES, maisAtrasada, MULTA_ATRASO, rotuloFatura, TOLERANCIA_DIAS, travada, VALOR_EMPRESA, vencimentoSugerido, type Faixa, type Fatura } from "@/lib/cobranca/regras";
+import { empresasQueEmitem } from "@/lib/cobranca/contagem";
+import { emiteAte, faixaPara, faturaAtrasada, JUROS_MES, maisAtrasada, MULTA_ATRASO, numeroDaFaixa, passouDaFaixa, rotuloFatura, textoDaFaixa, TOLERANCIA_DIAS, travada, VALOR_EMPRESA, valorNaFaixa, vencimentoSugerido, type Faixa, type Fatura, type FaixaContratada } from "@/lib/cobranca/regras";
 import { config } from "@/lib/config";
 import { documento } from "@/lib/formato";
-import { reais, somar } from "@/lib/money";
+import { dinheiro, reais, somar } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { cobrarEmpresa, cobrarEscritorio, conferirCobranca, mudarEmpresas, mudarRegras, mudarValor, pararCobranca, salvarFaixas } from "./actions";
+import { cobrarEmpresa, cobrarEscritorio, conferirCobranca, mudarFaixa, mudarRegras, mudarValor, pararCobranca, salvarFaixas } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,6 +23,7 @@ type Empresa = { id: string; conta_id: string; razao_social: string; cnpj: strin
 type Usuario = { empresa_id: string | null; nome: string | null; email: string | null; papel: string };
 type Cobranca = {
   id: string; conta_id: string; tipo: "empresa" | "escritorio"; situacao: string; pagador_nome: string; pagador_email: string; valor: string | number; primeiro_vencimento: string;
+  limite_empresas: number | null; valor_base: string | number | null; valor_extra: string | number | null;
   trava_atraso: boolean; tolerancia_dias: number; prazo_ate: string | null; cobranca_empresa: { empresa_id: string }[]; cobranca_fatura: Fatura[];
 };
 
@@ -44,12 +46,60 @@ function CamposPagador({ nome, email, telefone, vencimento }: { nome: string; em
     </>
   );
 }
-const Trava = ({ marcada = true }: { marcada?: boolean }) => (
-  <label className="largo"><input type="checkbox" name="trava" defaultChecked={marcada} /> Parar de emitir depois de {TOLERANCIA_DIAS} dias de atraso (só as empresas desta cobrança)</label>
+const Trava = ({ marcada = true, escritorio = false }: { marcada?: boolean; escritorio?: boolean }) => (
+  <label className="largo"><input type="checkbox" name="trava" defaultChecked={marcada} /> Parar de emitir depois de {TOLERANCIA_DIAS} dias de atraso ({escritorio ? "todas as empresas do escritório, menos as que pagam a própria mensalidade" : "só esta empresa"})</label>
 );
 
+const contratada = (c: Cobranca): FaixaContratada | null => (c.limite_empresas === null || c.valor_base === null ? null : { limite_empresas: c.limite_empresas, valor_base: c.valor_base, valor_extra: c.valor_extra });
+const quantas = (n: number) => `${n} ${n === 1 ? "empresa" : "empresas"}`;
+
+function EscolherFaixa({ faixas, atual }: { faixas: Faixa[]; atual: number | undefined }) {
+  return (
+    <label className="escolher-faixa">Faixa
+      <select name="faixa" required defaultValue={atual ?? ""}>
+        {atual === undefined && <option value="">Escolha</option>}
+        {faixas.map((f, i) => <option key={f.ate_empresas} value={f.ate_empresas}>{textoDaFaixa(f, i + 1)}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Mensalidade do escritório: faixa, quantas empresas contam hoje e o que fazer se passou do limite. */
+function CobrancaEscritorio({ c, contam, faixas, hoje }: { c: Cobranca; contam: Empresa[]; faixas: Faixa[]; hoje: string }) {
+  const s = situacaoDe(c, hoje);
+  const f = contratada(c);
+  const numero = f ? numeroDaFaixa(faixas, f.limite_empresas) : null;
+  const sugerida = faixaPara(faixas, contam.length);
+  const certo = f ? valorNaFaixa(f, contam.length) : null;
+  const passou = f !== null && passouDaFaixa(f, contam.length);
+  return (
+    <div className="bloco-cobranca">
+      <div className="cab"><strong>O escritório paga {reais(c.valor)} por mês{f ? ` · ${numero ? `Faixa ${numero}, ` : ""}até ${quantas(f.limite_empresas)}` : ""}</strong><span className={`selo ${s.selo}`}>{s.rotulo}</span></div>
+      <p className="suave">{contam.length === 0 ? "Nenhuma empresa contando ainda: contam as que já emitiram alguma nota pelo sistema." : `${contam.length === 1 ? "1 empresa contando" : `${contam.length} empresas contando`}: ${contam.map((e) => e.razao_social).join(", ")}.`}</p>
+      {passou && (
+        <div className="msg alerta">
+          Passou do limite da faixa: {contam.length} de {f.limite_empresas}. A emissão não para.{" "}
+          {sugerida ? `Para essa quantidade é a Faixa ${numeroDaFaixa(faixas, sugerida.ate_empresas)}: combine com o escritório e mude em Ver faturas e mudar.` : "Nenhuma faixa cobre essa quantidade: cadastre uma maior ou o valor por empresa extra."}
+        </div>
+      )}
+      {c.situacao === "ativa" && f && !passou && certo !== dinheiro(c.valor) && (
+        <div className="msg alerta">
+          Pelas empresas de hoje o valor é {reais(certo)}{contam.length > f.limite_empresas ? ` (${quantas(contam.length - f.limite_empresas)} acima do limite, ${reais(f.valor_extra)} cada)` : ""}, e a cobrança está em {reais(c.valor)}. Atualizar cancela o Pix Automático de quem autorizou.
+          <Formulario acao={mudarFaixa} className="em-linha" botao={<button type="submit" className="mini secundario">Atualizar para {reais(certo)}</button>}>
+            <input type="hidden" name="cobranca_id" value={c.id} /><input type="hidden" name="manter" value="on" />
+          </Formulario>
+        </div>
+      )}
+      <DetalhesCobranca c={c} faixas={faixas} sugerida={sugerida} />
+    </div>
+  );
+}
+
 /** Cobrança que já existe: faturas, conferir, valor, prazo e encerrar. */
-function DetalhesCobranca({ c, empresas, sugerido }: { c: Cobranca; empresas: Empresa[]; sugerido: Faixa | null }) {
+function DetalhesCobranca({ c, faixas = [], sugerida = null }: { c: Cobranca; faixas?: Faixa[]; sugerida?: Faixa | null }) {
+  const f = contratada(c);
+  const naTabela = faixas.some((x) => x.ate_empresas === c.limite_empresas) ? c.limite_empresas! : undefined;
+  const marcada = f && naTabela && (!sugerida || sugerida.ate_empresas <= naTabela) ? naTabela : sugerida?.ate_empresas ?? naTabela;
   const id = <input type="hidden" name="cobranca_id" value={c.id} />;
   const faturas = [...c.cobranca_fatura].sort((a, b) => b.vencimento.localeCompare(a.vencimento)).slice(0, 12);
   return (
@@ -75,26 +125,26 @@ function DetalhesCobranca({ c, empresas, sugerido }: { c: Cobranca; empresas: Em
               </tbody>
             </table>
           </div>
-          {c.tipo === "escritorio" && (
-            <>
-              <h3>Empresas que o escritório paga</h3>
-              <Formulario acao={mudarEmpresas} className="grade" botao={<button type="submit" className="secundario">Salvar empresas</button>}>
-                {id}
-                <ListaEmpresas empresas={empresas} marcadas={c.cobranca_empresa.map((x) => x.empresa_id)} />
-              </Formulario>
-            </>
+          <h3>{c.tipo === "escritorio" ? "Faixa" : "Valor"}</h3>
+          <p className="suave">Mudar o valor cancela o Pix Automático de quem autorizou: o cliente precisa autorizar de novo.</p>
+          {c.tipo === "escritorio" ? (
+            <Formulario acao={mudarFaixa} className="grade" botao={<button type="submit" className="secundario">Mudar faixa</button>}>
+              {id}
+              <EscolherFaixa faixas={faixas} atual={marcada} />
+              <label>Valor combinado (vazio = o da faixa)<input name="valor" inputMode="decimal" /></label>
+              <label className="largo"><input type="checkbox" name="geradas" /> Mudar também as cobranças já geradas e ainda não pagas</label>
+            </Formulario>
+          ) : (
+            <Formulario acao={mudarValor} className="grade" botao={<button type="submit" className="secundario">Mudar valor</button>}>
+              {id}
+              <label>Valor por mês (R$)<input name="valor" inputMode="decimal" required defaultValue={campoValor(c.valor)} /></label>
+              <label className="largo"><input type="checkbox" name="geradas" /> Mudar também as cobranças já geradas e ainda não pagas</label>
+            </Formulario>
           )}
-          <h3>Valor</h3>
-          <p className="suave">Mudar o valor cancela o Pix Automático de quem autorizou: o cliente precisa autorizar de novo.{sugerido ? ` Pela faixa, o valor seria ${reais(sugerido.valor)}.` : ""}</p>
-          <Formulario acao={mudarValor} className="grade" botao={<button type="submit" className="secundario">Mudar valor</button>}>
-            {id}
-            <label>Valor por mês (R$)<input name="valor" inputMode="decimal" required defaultValue={campoValor(c.valor)} /></label>
-            <label className="largo"><input type="checkbox" name="geradas" /> Mudar também as cobranças já geradas e ainda não pagas</label>
-          </Formulario>
           <h3>Atraso</h3>
           <Formulario acao={mudarRegras} className="grade" botao={<button type="submit" className="secundario">Salvar regra de atraso</button>}>
             {id}
-            <Trava marcada={c.trava_atraso} />
+            <Trava marcada={c.trava_atraso} escritorio={c.tipo === "escritorio"} />
             <label>Prazo combinado: emite até (opcional)<input name="prazo_ate" type="date" defaultValue={c.prazo_ate ?? ""} /></label>
           </Formulario>
         </>
@@ -108,29 +158,22 @@ function DetalhesCobranca({ c, empresas, sugerido }: { c: Cobranca; empresas: Em
   );
 }
 
-function ListaEmpresas({ empresas, marcadas }: { empresas: Empresa[]; marcadas: string[] }) {
-  return (
-    <fieldset className="largo lista-cobranca">
-      {empresas.map((e) => <label key={e.id}><input type="checkbox" name="empresa" value={e.id} defaultChecked={marcadas.includes(e.id)} /> {e.razao_social} · {documento(e.cnpj)}</label>)}
-    </fieldset>
-  );
-}
-
 /** Dono do produto: quem paga cada empresa, faixas do escritório e situação dos pagamentos. */
 export default async function Cobranca() {
   const perfil = await perfilAtual();
   if (!eDono(perfil)) redirect("/painel");
   const db = supabaseAdmin();
   const hoje = hojeSP();
-  const [r1, r2, r3, r4, r5] = await Promise.all([
+  const [r1, r2, r3, r4, r5, emitem] = await Promise.all([
     db.from("conta").select("id, nome, tipo, documento, email, telefone, situacao, cortesia_ate").neq("situacao", "encerrada").order("nome"),
     db.from("empresa").select("id, conta_id, razao_social, cnpj, ativa").order("razao_social"),
     db.from("perfil_usuario").select("empresa_id, nome, email, papel").eq("ativo", true).eq("papel", "cliente_admin"),
-    db.from("cobranca_faixa").select("ate_empresas, valor").order("ate_empresas"),
+    db.from("cobranca_faixa").select("ate_empresas, valor, valor_extra").order("ate_empresas"),
     db.from("cobranca").select("*, cobranca_empresa(empresa_id), cobranca_fatura(asaas_id, situacao, valor, vencimento, pago_em, link)").neq("situacao", "cancelada"),
+    empresasQueEmitem(db).catch(() => null),
   ]);
-  if (r4.error || r5.error) {
-    return <><div className="cab"><h1>Cobrança</h1></div><div className="msg alerta">Falta preparar o banco: rode o SQL 0045_cobranca.sql no Supabase e abra esta tela de novo.</div></>;
+  if (r4.error || r5.error || !emitem) {
+    return <><div className="cab"><h1>Cobrança</h1></div><div className="msg alerta">Falta preparar o banco: rode os SQL 0045_cobranca.sql e 0046_faixas_cobranca.sql no Supabase e abra esta tela de novo.</div></>;
   }
   if (r1.error || r2.error || r3.error) throw new Error((r1.error ?? r2.error ?? r3.error)!.message);
   const contas = r1.data as Conta[];
@@ -138,12 +181,13 @@ export default async function Cobranca() {
   const admins = r3.data as Usuario[];
   const faixas = r4.data as Faixa[];
   const cobrancas = r5.data as unknown as Cobranca[];
-  const daEmpresa = new Map(cobrancas.flatMap((c) => c.cobranca_empresa.map((x) => [x.empresa_id, c] as const)));
+  // quem paga a própria mensalidade; as demais empresas da conta seguem a do escritório, se houver
+  const daEmpresa = new Map(cobrancas.filter((c) => c.tipo === "empresa").flatMap((c) => c.cobranca_empresa.map((x) => [x.empresa_id, c] as const)));
   let ligacao: string | null = null;
   try { asaas(); } catch (e) { ligacao = e instanceof Error ? e.message : String(e); }
   const semAviso = !config().ASAAS_WEBHOOK_TOKEN;
   const ativas = cobrancas.filter((c) => c.situacao === "ativa");
-  const sem = empresas.filter((e) => e.ativa && !daEmpresa.has(e.id) && contas.some((c) => c.id === e.conta_id)).length;
+  const sem = empresas.filter((e) => e.ativa && !daEmpresa.has(e.id) && contas.some((c) => c.id === e.conta_id) && !cobrancas.some((c) => c.tipo === "escritorio" && c.conta_id === e.conta_id)).length;
   const linhasFaixa = [...faixas, ...Array.from({ length: Math.max(1, 4 - faixas.length) }, () => null)];
   return (
     <>
@@ -165,21 +209,23 @@ export default async function Cobranca() {
 
       <section className="cartao">
         <h2>Faixas do escritório</h2>
-        <p className="suave">Valor por mês quando o escritório paga pelos clientes dele. Mudar aqui não muda quem já paga. Para tirar uma faixa, apague os dois campos.</p>
+        <p className="suave">Valor por mês quando o escritório paga pelos clientes dele. Contam sozinhas as empresas ativas que já emitiram alguma nota pelo sistema, menos as que pagam a própria mensalidade. Mudar aqui não muda quem já paga. Para tirar uma faixa, apague os dois campos.</p>
         <Formulario acao={salvarFaixas} className="grade" botao={<button type="submit" className="secundario">Salvar faixas</button>}>
           {linhasFaixa.map((f, i) => (
             <fieldset key={f ? `f${f.ate_empresas}` : `n${i}`} className="modulo-conta">
+              <strong>Faixa {i + 1}</strong>
               <label>Até quantas empresas<input name="ate" type="number" min={1} defaultValue={f?.ate_empresas ?? ""} /></label>
               <label>Valor por mês (R$)<input name="faixa_valor" inputMode="decimal" defaultValue={f ? campoValor(f.valor) : ""} /></label>
             </fieldset>
           ))}
+          <label className="largo extra-faixa">Acima da última faixa: valor por empresa extra (R$, opcional)<input name="valor_extra" inputMode="decimal" defaultValue={faixas.at(-1)?.valor_extra ? campoValor(faixas.at(-1)!.valor_extra!) : ""} /></label>
         </Formulario>
       </section>
 
       {contas.map((c) => {
         const minhas = empresas.filter((e) => e.conta_id === c.id && (e.ativa || daEmpresa.has(e.id)));
         const doEscritorio = cobrancas.find((x) => x.conta_id === c.id && x.tipo === "escritorio") ?? null;
-        const livres = minhas.filter((e) => !daEmpresa.has(e.id));
+        const contam = minhas.filter((e) => emitem.has(e.id) && !daEmpresa.has(e.id));
         const venc = vencimentoSugerido(c.cortesia_ate, hoje);
         return (
           <section className="cartao" key={c.id}>
@@ -191,24 +237,23 @@ export default async function Cobranca() {
             </div>
             {c.situacao === "teste" && <p className="suave">Ao ligar a 1ª cobrança, a conta passa de Cortesia para Ativa: as outras empresas dela continuam emitindo sem cobrança até você decidir.</p>}
             {c.situacao === "suspensa" && <div className="msg alerta">Conta suspensa: ninguém dela emite, nem quem paga. Mude a situação em Contas e acessos antes de cobrar.</div>}
-            {doEscritorio && (
-              <div className="bloco-cobranca">
-                <div className="cab"><strong>O escritório paga {reais(doEscritorio.valor)} por mês por {doEscritorio.cobranca_empresa.length} {doEscritorio.cobranca_empresa.length === 1 ? "empresa" : "empresas"}</strong><span className={`selo ${situacaoDe(doEscritorio, hoje).selo}`}>{situacaoDe(doEscritorio, hoje).rotulo}</span></div>
-                <DetalhesCobranca c={doEscritorio} empresas={minhas.filter((e) => !daEmpresa.has(e.id) || daEmpresa.get(e.id) === doEscritorio)} sugerido={faixaPara(faixas, doEscritorio.cobranca_empresa.length)} />
-              </div>
-            )}
-            {!doEscritorio && c.tipo !== "empresario" && livres.length > 0 && (
+            {doEscritorio && <CobrancaEscritorio c={doEscritorio} contam={contam} faixas={faixas} hoje={hoje} />}
+            {!doEscritorio && c.tipo !== "empresario" && minhas.length > 0 && (
               <details className="mais-usuario">
                 <summary>Cobrar o escritório</summary>
-                <p className="suave">Uma mensalidade só, paga pelo escritório. Marque as empresas que entram nela; as outras ficam como estão.</p>
-                <Formulario acao={cobrarEscritorio} className="grade" botao={<button type="submit">Criar cobrança do escritório</button>}>
-                  <input type="hidden" name="conta_id" value={c.id} />
-                  <ListaEmpresas empresas={livres} marcadas={[]} />
-                  <CamposPagador nome={c.nome} email={c.email ?? ""} telefone={c.telefone ?? ""} vencimento={venc} />
-                  <label>CNPJ ou CPF do escritório<input name="documento" inputMode="numeric" required defaultValue={documento(c.documento)} /></label>
-                  <label>Valor por mês (vazio = o da faixa)<input name="valor" inputMode="decimal" /></label>
-                  <Trava />
-                </Formulario>
+                {faixas.length === 0 ? <p className="suave">Cadastre antes as Faixas do escritório, no alto desta tela.</p> : (
+                  <>
+                    <p className="suave">Uma mensalidade só, paga pelo escritório. Hoje {contam.length === 1 ? "conta 1 empresa" : `contam ${contam.length} empresas`} que já {contam.length === 1 ? "emitiu" : "emitiram"} nota pelo sistema. As próximas entram sozinhas.</p>
+                    <Formulario acao={cobrarEscritorio} className="grade" botao={<button type="submit">Criar cobrança do escritório</button>}>
+                      <input type="hidden" name="conta_id" value={c.id} />
+                      <EscolherFaixa faixas={faixas} atual={faixaPara(faixas, contam.length)?.ate_empresas} />
+                      <label>Valor combinado (vazio = o da faixa)<input name="valor" inputMode="decimal" /></label>
+                      <CamposPagador nome={c.nome} email={c.email ?? ""} telefone={c.telefone ?? ""} vencimento={venc} />
+                      <label>CNPJ ou CPF do escritório<input name="documento" inputMode="numeric" required defaultValue={documento(c.documento)} /></label>
+                      <Trava escritorio />
+                    </Formulario>
+                  </>
+                )}
               </details>
             )}
             {minhas.length === 0 ? <p className="suave">Nenhuma empresa cadastrada nesta conta.</p> : (
@@ -220,13 +265,15 @@ export default async function Cobranca() {
                       const k = daEmpresa.get(e.id);
                       const adm = admins.find((u) => u.empresa_id === e.id);
                       const s = k ? situacaoDe(k, hoje) : null;
+                      const conta = emitem.has(e.id);
                       return (
                         <tr key={e.id}>
                           <td>{e.razao_social}<span className="suave">{documento(e.cnpj)}{e.ativa ? "" : " · desativada"}</span></td>
                           <td>
                             {!k ? (
                               <details className="mais-usuario">
-                                <summary>Sem cobrança · Cobrar esta empresa</summary>
+                                <summary>{doEscritorio ? `O escritório · ${conta ? "conta na faixa" : "ainda não conta"}` : "Sem cobrança"} · Cobrar esta empresa</summary>
+                                {doEscritorio && <p className="suave">Se ela passar a pagar a própria mensalidade, deixa de contar na faixa do escritório.</p>}
                                 <Formulario acao={cobrarEmpresa} className="grade" botao={<button type="submit">Criar cobrança da empresa</button>}>
                                   <input type="hidden" name="empresa_id" value={e.id} />
                                   <CamposPagador nome={e.razao_social} email={adm?.email ?? (c.tipo === "empresario" ? c.email ?? "" : "")} telefone={c.tipo === "empresario" ? c.telefone ?? "" : ""} vencimento={venc} />
@@ -234,8 +281,8 @@ export default async function Cobranca() {
                                   <Trava />
                                 </Formulario>
                               </details>
-                            ) : k.tipo === "escritorio" ? "O escritório" : (
-                              <><strong>A empresa, {reais(k.valor)} por mês</strong><DetalhesCobranca c={k} empresas={[]} sugerido={null} /></>
+                            ) : (
+                              <><strong>A empresa, {reais(k.valor)} por mês</strong><DetalhesCobranca c={k} /></>
                             )}
                           </td>
                           <td>{s ? <span className={`selo ${s.selo}`}>{s.rotulo}</span> : "—"}</td>

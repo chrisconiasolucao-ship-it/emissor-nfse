@@ -7,7 +7,8 @@ import { auditar } from "@/lib/auditoria/audit";
 import { eDono, exigir, type Perfil } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { asaas, buscarAssinatura, encerrarAssinatura, garantirAssinatura, garantirCliente, mudarValorAssinatura } from "@/lib/cobranca/asaas";
-import { faixaPara, type Faixa } from "@/lib/cobranca/regras";
+import { valorNaFaixa, type Faixa, type FaixaContratada } from "@/lib/cobranca/regras";
+import { empresasQueContam } from "@/lib/cobranca/contagem";
 import { sincronizarCobranca } from "@/lib/cobranca/sincronizar";
 import { dinheiro, positivo, reais } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -40,10 +41,10 @@ async function dono(): Promise<Perfil> {
 }
 const falha = (e: unknown): Estado => ({ erro: e instanceof Error ? e.message : String(e) });
 const erros = (e: z.ZodError): Estado => ({ erro: e.issues.map((i) => i.message).join("; ") });
-const semSql = (m: string) => (/cobranca/.test(m) && /schema cache|does not exist/.test(m) ? "Rode antes o SQL 0045_cobranca.sql no banco." : m);
+const semSql = (m: string) => (/cobranca/.test(m) && /schema cache|does not exist/.test(m) ? "Rode antes os SQL 0045_cobranca.sql e 0046_faixas_cobranca.sql no banco." : m);
 const atualizar = () => revalidatePath("/", "layout");
 
-type Cobranca = { id: string; conta_id: string; tipo: "empresa" | "escritorio"; situacao: string; pagador_nome: string; pagador_documento: string; pagador_email: string; pagador_telefone: string | null; valor: string | number; primeiro_vencimento: string; asaas_cliente_id: string | null; asaas_assinatura_id: string | null };
+type Cobranca = { id: string; conta_id: string; tipo: "empresa" | "escritorio"; situacao: string; pagador_nome: string; pagador_documento: string; pagador_email: string; pagador_telefone: string | null; valor: string | number; limite_empresas: number | null; valor_base: string | number | null; valor_extra: string | number | null; primeiro_vencimento: string; asaas_cliente_id: string | null; asaas_assinatura_id: string | null };
 
 async function ler(db: SupabaseClient, id: unknown, situacoes: string[]): Promise<Cobranca> {
   const { data, error } = await db.from("cobranca").select("*").eq("id", z.uuid().parse(id)).in("situacao", situacoes).maybeSingle();
@@ -66,20 +67,21 @@ async function ligarNoAsaas(db: SupabaseClient, c: Cobranca): Promise<void> {
   await sincronizarCobranca(db, { id: c.id, asaas_assinatura_id: assinatura }, a).catch((e) => console.error(JSON.stringify({ acao: "conferir_cobranca", cobranca: c.id, erro: String(e) })));
 }
 
-async function abrir(perfil: Perfil, d: { contaId: string; tipo: "empresa" | "escritorio"; empresas: string[]; valor: string; trava: boolean; pagador: Pagador }): Promise<Estado> {
+async function abrir(perfil: Perfil, d: { contaId: string; tipo: "empresa" | "escritorio"; empresas: string[]; faixa: FaixaContratada | null; valor: string; trava: boolean; pagador: Pagador }): Promise<Estado> {
   const db = supabaseAdmin();
   asaas(); // sem a chave, para antes de gravar
   const { data: c, error } = await db.from("cobranca").insert({
     conta_id: d.contaId, tipo: d.tipo, pagador_nome: d.pagador.nome, pagador_documento: d.pagador.documento, pagador_email: d.pagador.email, pagador_telefone: d.pagador.telefone,
-    valor: d.valor, primeiro_vencimento: d.pagador.vencimento, trava_atraso: d.trava, criado_por: perfil.usuarioId,
+    valor: d.valor, ...(d.faixa ?? {}), primeiro_vencimento: d.pagador.vencimento, trava_atraso: d.trava, criado_por: perfil.usuarioId,
   }).select("*").single();
   if (error || !c) return { erro: error?.code === "23505" ? "Este escritório já tem uma mensalidade." : semSql(error?.message ?? "não gravou a cobrança") };
-  const l = await db.from("cobranca_empresa").insert(d.empresas.map((empresa_id) => ({ empresa_id, cobranca_id: c.id })));
+  // só a empresa que paga a própria mensalidade fica ligada à cobrança; as do escritório contam sozinhas (0046)
+  const l = d.empresas.length === 0 ? { error: null } : await db.from("cobranca_empresa").insert(d.empresas.map((empresa_id) => ({ empresa_id, cobranca_id: c.id })));
   if (l.error) {
     await db.from("cobranca").delete().eq("id", c.id);
     return { erro: l.error.code === "23505" ? "Uma das empresas já tem quem pague. Atualize a página." : l.error.message };
   }
-  await auditar(db, { empresaId: null, acao: "abrir_cobranca", entidade: "cobranca", entidadeId: c.id, depois: { tipo: d.tipo, conta_id: d.contaId, empresas: d.empresas, valor: d.valor, vencimento: d.pagador.vencimento, trava: d.trava }, quem: perfil.usuarioId });
+  await auditar(db, { empresaId: null, acao: "abrir_cobranca", entidade: "cobranca", entidadeId: c.id, depois: { tipo: d.tipo, conta_id: d.contaId, empresas: d.empresas, faixa: d.faixa, valor: d.valor, vencimento: d.pagador.vencimento, trava: d.trava }, quem: perfil.usuarioId });
   try {
     await ligarNoAsaas(db, c as Cobranca);
   } catch (e) {
@@ -100,21 +102,30 @@ export async function cobrarEmpresa(_: Estado, form: FormData): Promise<Estado> 
     if (!v.success) return erros(v.error);
     const { data: e } = await supabaseAdmin().from("empresa").select("id, conta_id, cnpj").eq("id", z.uuid().parse(form.get("empresa_id"))).maybeSingle();
     if (!e) return { erro: "Empresa não encontrada." };
-    return await abrir(perfil, { contaId: e.conta_id, tipo: "empresa", empresas: [e.id], valor: v.data, trava: form.get("trava") === "on", pagador: { ...p.data, documento: e.cnpj } });
+    return await abrir(perfil, { contaId: e.conta_id, tipo: "empresa", empresas: [e.id], faixa: null, valor: v.data, trava: form.get("trava") === "on", pagador: { ...p.data, documento: e.cnpj } });
   } catch (e) {
     return falha(e);
   }
 }
 
-async function empresasMarcadas(db: SupabaseClient, contaId: string, form: FormData): Promise<string[]> {
-  const ids = [...new Set(form.getAll("empresa").map((x) => z.uuid().parse(x)))];
-  if (ids.length === 0) throw new Error("Marque pelo menos uma empresa.");
-  const { data } = await db.from("empresa").select("id").eq("conta_id", contaId).in("id", ids);
-  if ((data ?? []).length !== ids.length) throw new Error("Uma das empresas não é desta conta.");
-  return ids;
+/** Faixa escolhida na tela. Valor combinado, se digitado, entra no lugar do valor da faixa. */
+async function faixaEscolhida(db: SupabaseClient, form: FormData): Promise<FaixaContratada> {
+  const ate = z.coerce.number().int().min(1).safeParse(form.get("faixa") || undefined);
+  if (!ate.success) throw new Error("Escolha a faixa.");
+  const { data, error } = await db.from("cobranca_faixa").select("ate_empresas, valor, valor_extra").eq("ate_empresas", ate.data).maybeSingle();
+  if (error) throw new Error(semSql(error.message));
+  if (!data) throw new Error("Essa faixa não existe mais. Atualize a página.");
+  const f = data as Faixa;
+  let base = dinheiro(f.valor);
+  if (String(form.get("valor") ?? "").trim()) {
+    const v = valorSchema.safeParse(form.get("valor"));
+    if (!v.success) throw new Error("Valor combinado inválido.");
+    base = v.data;
+  }
+  return { limite_empresas: f.ate_empresas, valor_base: base, valor_extra: f.valor_extra ? dinheiro(f.valor_extra) : null };
 }
 
-/** O escritório paga uma mensalidade só pelas empresas marcadas. Valor vazio = o da faixa. */
+/** O escritório paga uma mensalidade só, pela faixa. As empresas dele que emitem contam sozinhas. */
 export async function cobrarEscritorio(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await dono();
   try {
@@ -124,50 +135,36 @@ export async function cobrarEscritorio(_: Estado, form: FormData): Promise<Estad
     if (documento.length !== 11 && documento.length !== 14) return { erro: "Informe o CNPJ ou CPF do escritório." };
     const contaId = z.uuid().parse(form.get("conta_id"));
     const db = supabaseAdmin();
-    const empresas = await empresasMarcadas(db, contaId, form);
-    let valor: string;
-    if (String(form.get("valor") ?? "").trim()) {
-      const v = valorSchema.safeParse(form.get("valor"));
-      if (!v.success) return erros(v.error);
-      valor = v.data;
-    } else {
-      const { data } = await db.from("cobranca_faixa").select("ate_empresas, valor");
-      const f = faixaPara((data ?? []) as Faixa[], empresas.length);
-      if (!f) return { erro: `Não há faixa cadastrada para ${empresas.length} empresa(s). Cadastre em Faixas do escritório ou digite o valor.` };
-      valor = dinheiro(f.valor);
-    }
-    return await abrir(perfil, { contaId, tipo: "escritorio", empresas, valor, trava: form.get("trava") === "on", pagador: { ...p.data, documento } });
+    const faixa = await faixaEscolhida(db, form);
+    const contam = await empresasQueContam(db, contaId);
+    return await abrir(perfil, { contaId, tipo: "escritorio", empresas: [], faixa, valor: valorNaFaixa(faixa, contam.length), trava: form.get("trava") === "on", pagador: { ...p.data, documento } });
   } catch (e) {
     return falha(e);
   }
 }
 
-/** Troca as empresas que o escritório paga. O valor não muda sozinho: a tela avisa se a faixa mudou. */
-export async function mudarEmpresas(_: Estado, form: FormData): Promise<Estado> {
+/** Troca a faixa do escritório ou, com "manter", só acerta o valor pelas empresas extras de hoje. */
+export async function mudarFaixa(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await dono();
   try {
     const db = supabaseAdmin();
     const c = await ler(db, form.get("cobranca_id"), ["ativa"]);
     if (c.tipo !== "escritorio") return { erro: "Esta cobrança é de uma empresa só." };
-    const novas = await empresasMarcadas(db, c.conta_id, form);
-    const { data: atuais } = await db.from("cobranca_empresa").select("empresa_id").eq("cobranca_id", c.id);
-    const antes = (atuais ?? []).map((x) => String(x.empresa_id));
-    const entrar = novas.filter((x) => !antes.includes(x));
-    const sair = antes.filter((x) => !novas.includes(x));
-    if (entrar.length) {
-      const { error } = await db.from("cobranca_empresa").insert(entrar.map((empresa_id) => ({ empresa_id, cobranca_id: c.id })));
-      if (error) return { erro: error.code === "23505" ? "Uma das empresas já tem quem pague. Pare aquela cobrança antes." : error.message };
-    }
-    if (sair.length) {
-      const { error } = await db.from("cobranca_empresa").delete().eq("cobranca_id", c.id).in("empresa_id", sair);
-      if (error) return { erro: error.message };
-    }
-    await auditar(db, { empresaId: null, acao: "empresas_cobranca", entidade: "cobranca", entidadeId: c.id, antes, depois: novas, quem: perfil.usuarioId });
-    const { data: fx } = await db.from("cobranca_faixa").select("ate_empresas, valor");
-    const f = faixaPara((fx ?? []) as Faixa[], novas.length);
+    const manter = form.get("manter") === "on" && c.limite_empresas !== null && c.valor_base !== null;
+    const faixa: FaixaContratada = manter ? { limite_empresas: c.limite_empresas!, valor_base: c.valor_base!, valor_extra: c.valor_extra } : await faixaEscolhida(db, form);
+    const contam = await empresasQueContam(db, c.conta_id);
+    const valor = valorNaFaixa(faixa, contam.length);
+    const geradas = form.get("geradas") === "on";
+    const mudou = valor !== dinheiro(c.valor);
+    // mexer na assinatura cancela o Pix Automático: só quando o valor muda mesmo
+    if (mudou) await mudarValorAssinatura(asaas(), c.asaas_assinatura_id!, valor, geradas);
+    const { error } = await db.from("cobranca").update({ ...faixa, valor }).eq("id", c.id);
+    if (error) return { erro: `${mudou ? "O valor mudou no Asaas, mas não aqui" : "A faixa não foi salva"}: ${error.message}. Salve de novo.` };
+    await auditar(db, { empresaId: null, acao: "faixa_cobranca", entidade: "cobranca", entidadeId: c.id, antes: { valor: c.valor, limite_empresas: c.limite_empresas, valor_base: c.valor_base, valor_extra: c.valor_extra }, depois: { ...faixa, valor, empresas: contam.length, geradas }, quem: perfil.usuarioId });
+    if (mudou) await sincronizarCobranca(db, { id: c.id, asaas_assinatura_id: c.asaas_assinatura_id! }).catch(() => undefined);
     atualizar();
-    const mudou = f && dinheiro(f.valor) !== dinheiro(c.valor);
-    return { ok: true, mensagem: `O escritório paga por ${novas.length} empresa(s).${mudou ? ` A faixa para essa quantidade é ${reais(f.valor)} e hoje ele paga ${reais(c.valor)}: se quiser, mude o valor.` : ""}` };
+    if (!mudou) return { ok: true, mensagem: `Faixa salva. O valor continua ${reais(valor)} por mês.` };
+    return { ok: true, mensagem: `Agora ${reais(valor)} por mês${geradas ? "" : ", a partir das próximas cobranças; as já geradas ficam no valor antigo"}.` };
   } catch (e) {
     return falha(e);
   }
@@ -180,6 +177,7 @@ export async function mudarValor(_: Estado, form: FormData): Promise<Estado> {
     if (!v.success) return erros(v.error);
     const db = supabaseAdmin();
     const c = await ler(db, form.get("cobranca_id"), ["ativa"]);
+    if (c.tipo !== "empresa") return { erro: "O valor do escritório muda pela faixa." };
     if (dinheiro(c.valor) === v.data) return { ok: true, mensagem: "O valor já era esse." };
     const geradas = form.get("geradas") === "on";
     await mudarValorAssinatura(asaas(), c.asaas_assinatura_id!, v.data, geradas);
@@ -248,19 +246,19 @@ export async function pararCobranca(_: Estado, form: FormData): Promise<Estado> 
     if (l.error) return { erro: l.error.message };
     await auditar(db, { empresaId: null, acao: "parar_cobranca", entidade: "cobranca", entidadeId: c.id, antes: { situacao: c.situacao, valor: c.valor }, quem: perfil.usuarioId });
     atualizar();
-    return { ok: true, mensagem: "Cobrança encerrada. As empresas dela voltaram para sem cobrança." };
+    return { ok: true, mensagem: c.tipo === "escritorio" ? "Cobrança encerrada. As empresas do escritório voltaram para sem cobrança." : "Cobrança encerrada. A empresa voltou para sem cobrança." };
   } catch (e) {
     return falha(e);
   }
 }
 
-/** Faixas do escritório: até quantas empresas, e o valor por mês. Não muda quem já paga. */
+/** Faixas do escritório: até quantas empresas, o valor por mês e, na última, o valor por empresa extra. Não muda quem já paga. */
 export async function salvarFaixas(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await dono();
   try {
     const ates = form.getAll("ate").map((x) => String(x).trim());
     const valores = form.getAll("faixa_valor").map((x) => String(x).trim());
-    const linhas: { ate_empresas: number; valor: string }[] = [];
+    const linhas: { ate_empresas: number; valor: string; valor_extra: string | null }[] = [];
     for (const [i, ate] of ates.entries()) {
       const valor = valores[i] ?? "";
       if (!ate && !valor) continue;
@@ -268,10 +266,18 @@ export async function salvarFaixas(_: Estado, form: FormData): Promise<Estado> {
       const v = valorSchema.safeParse(valor);
       if (!n.success || !v.success) return { erro: `Faixa ${i + 1}: preencha a quantidade de empresas e o valor.` };
       if (linhas.some((l) => l.ate_empresas === n.data)) return { erro: `Há duas faixas para até ${n.data} empresas.` };
-      linhas.push({ ate_empresas: n.data, valor: v.data });
+      linhas.push({ ate_empresas: n.data, valor: v.data, valor_extra: null });
+    }
+    linhas.sort((x, y) => x.ate_empresas - y.ate_empresas);
+    if (String(form.get("valor_extra") ?? "").trim()) {
+      const x = valorSchema.safeParse(form.get("valor_extra"));
+      if (!x.success) return { erro: "Valor por empresa extra inválido." };
+      const ultima = linhas.at(-1);
+      if (!ultima) return { erro: "Cadastre pelo menos uma faixa antes do valor por empresa extra." };
+      ultima.valor_extra = x.data;
     }
     const db = supabaseAdmin();
-    const { data: antes, error: e0 } = await db.from("cobranca_faixa").select("ate_empresas, valor");
+    const { data: antes, error: e0 } = await db.from("cobranca_faixa").select("ate_empresas, valor, valor_extra");
     if (e0) return { erro: semSql(e0.message) };
     if (linhas.length) {
       const { error } = await db.from("cobranca_faixa").upsert(linhas, { onConflict: "ate_empresas" });

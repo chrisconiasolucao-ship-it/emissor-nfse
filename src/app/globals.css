@@ -596,10 +596,13 @@ form:has(select[name="regime"] option[value="ME"]:checked) .so-regime-normal,
 form:has(select[name="regime"] option[value="EPP"]:checked) .so-regime-normal,
 form:has(select[name="regime"] option[value="MEI"]:checked) .so-regime-normal { display: none; }
 
-/* Cobrança (23/12/2026): mensalidade do escritório e lista de empresas que ela paga */
+/* Cobrança (23/12/2026): mensalidade do escritório e faixas */
 .bloco-cobranca { border: 1px solid var(--borda); border-radius: var(--raio-p); padding: 12px 14px; margin: 8px 0 14px; }
-.lista-cobranca { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 16px; max-height: 320px; overflow-y: auto; }
-.lista-cobranca label:has(> input[type="checkbox"]) { padding-top: 0; color: inherit; }
+.extra-faixa input { max-width: 200px; }
+.escolher-faixa { grid-column: 1 / -1; }
+.escolher-faixa select { max-width: 560px; }
+.bloco-cobranca .msg form { margin-left: 8px; }
+.modulo-conta > strong { display: block; margin-bottom: 6px; }
 details.mais-usuario h3 { margin-top: 18px; }
 
 /* Simples 2027 (26/12/2026): o que falta no cadastro para o IBS/CBS */

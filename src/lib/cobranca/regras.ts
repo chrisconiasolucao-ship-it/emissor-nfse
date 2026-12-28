@@ -2,6 +2,8 @@
  * Regras da mensalidade (0045), sem banco nem rede. O banco repete a trava (app.empresa_travada_por_atraso);
  * aqui ela serve para os avisos e para a tela de Cobrança. Datas são AAAA-MM-DD em Brasília.
  */
+import { lerValor, reais, type Valor } from "@/lib/money";
+
 export const VALOR_EMPRESA = "49.90";
 export const TOLERANCIA_DIAS = 10;
 /** Pagamento depois do vencimento (José, 24/12/2026): multa única e juros ao mês, em %. Quem calcula é o Asaas. */
@@ -10,7 +12,10 @@ export const JUROS_MES = 1;
 
 export type Fatura = { asaas_id: string; situacao: string; valor: string | number; vencimento: string; pago_em: string | null; link: string | null };
 export type RegraCobranca = { situacao: string; trava_atraso: boolean; tolerancia_dias: number; prazo_ate: string | null };
-export type Faixa = { ate_empresas: number; valor: string | number };
+/** valor_extra: por empresa acima do limite; só a última faixa tem. */
+export type Faixa = { ate_empresas: number; valor: string | number; valor_extra?: string | number | null };
+/** O que ficou combinado com o escritório (0046). Mudar a tabela de faixas não mexe aqui. */
+export type FaixaContratada = { limite_empresas: number; valor_base: string | number; valor_extra: string | number | null };
 
 const PAGAS = new Set(["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH", "DUNNING_RECEIVED"]);
 const ATRASADAS = new Set(["OVERDUE", "DUNNING_REQUESTED"]);
@@ -64,10 +69,32 @@ export function avisoMensalidade(c: RegraCobranca, fs: readonly Fatura[], hoje: 
   return { tipo: "vence", vencimento: proxima.vencimento, emiteAte: null, valor: proxima.valor, link: proxima.link };
 }
 
-/** Faixa do escritório: a menor que comporta a quantidade. null = passou da maior faixa (ou não há faixas). */
+const emOrdem = (faixas: readonly Faixa[]) => [...faixas].sort((a, b) => a.ate_empresas - b.ate_empresas);
+
+/** Faixa do escritório: a menor que comporta a quantidade; acima da última, ela mesma se cobrar por empresa extra. null = não há. */
 export function faixaPara(faixas: readonly Faixa[], empresas: number): Faixa | null {
-  return [...faixas].sort((a, b) => a.ate_empresas - b.ate_empresas).find((f) => empresas <= f.ate_empresas) ?? null;
+  const fs = emOrdem(faixas);
+  const ultima = fs.at(-1);
+  return fs.find((f) => empresas <= f.ate_empresas) ?? (ultima?.valor_extra ? ultima : null);
 }
+
+/** "Faixa 2", pela ordem da tabela; null se a tabela mudou e esse limite não existe mais. */
+export function numeroDaFaixa(faixas: readonly Faixa[], limite: number): number | null {
+  const i = emOrdem(faixas).findIndex((f) => f.ate_empresas === limite);
+  return i < 0 ? null : i + 1;
+}
+
+export const textoDaFaixa = (f: Faixa, numero: number) =>
+  `Faixa ${numero}: até ${f.ate_empresas} ${f.ate_empresas === 1 ? "empresa" : "empresas"}, ${reais(f.valor)}${f.valor_extra ? ` + ${reais(f.valor_extra)} por empresa extra` : ""}`;
+
+/** Valor do mês para essa quantidade: o da faixa mais as empresas extras, se a faixa cobrar por elas. */
+export function valorNaFaixa(f: FaixaContratada, empresas: number): Valor {
+  const extras = f.valor_extra ? Math.max(0, empresas - f.limite_empresas) : 0;
+  return lerValor(f.valor_base).plus(lerValor(f.valor_extra ?? 0).times(extras)).toFixed(2);
+}
+
+/** Passou do limite de uma faixa que não cobra por empresa extra: é hora de mudar de faixa. */
+export const passouDaFaixa = (f: FaixaContratada, empresas: number) => empresas > f.limite_empresas && !f.valor_extra;
 
 /** 1º vencimento sugerido: o fim da cortesia da conta, se ainda vai chegar; senão, daqui a 7 dias. */
 export function vencimentoSugerido(cortesiaAte: string | null, hoje: string): string {

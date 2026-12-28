@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { ambienteAsaas, corpoCliente, encerrarAssinatura, garantirAssinatura, pagamentosDaAssinatura } from "@/lib/cobranca/asaas";
-import { avisoMensalidade, faixaPara, travada, vencimentoSugerido, type Fatura } from "@/lib/cobranca/regras";
+import { avisoMensalidade, faixaPara, numeroDaFaixa, passouDaFaixa, textoDaFaixa, travada, valorNaFaixa, vencimentoSugerido, type Fatura } from "@/lib/cobranca/regras";
 
 const regra = { situacao: "ativa", trava_atraso: true, tolerancia_dias: 10, prazo_ate: null };
 const fatura = (situacao: string, vencimento: string): Fatura => ({ asaas_id: vencimento, situacao, valor: 49.9, vencimento, pago_em: null, link: "https://www.asaas.com/i/x" });
@@ -32,8 +32,25 @@ describe("mensalidade: trava e avisos", () => {
     expect(faixaPara(fx, 10)?.valor).toBe("150");
     expect(faixaPara(fx, 11)?.valor).toBe("300");
     expect(faixaPara(fx, 31)).toBeNull();
+    // acima da última, só quando ela cobra por empresa extra
+    expect(faixaPara([{ ...fx[0]!, valor_extra: "3.50" }, fx[1]!], 31)?.ate_empresas).toBe(30);
+    expect([numeroDaFaixa(fx, 10), numeroDaFaixa(fx, 30), numeroDaFaixa(fx, 20)]).toEqual([1, 2, null]);
+    expect(textoDaFaixa({ ate_empresas: 50, valor: 229.9, valor_extra: 3.5 }, 3)).toBe("Faixa 3: até 50 empresas, R$ 229,90 + R$ 3,50 por empresa extra");
     expect(vencimentoSugerido("2027-02-01", "2026-12-23")).toBe("2027-02-01");
     expect(vencimentoSugerido("2026-12-01", "2026-12-23")).toBe("2026-12-30");
+  });
+});
+
+describe("valor na faixa do escritório", () => {
+  const ultima = { limite_empresas: 50, valor_base: 229.9, valor_extra: 3.5 };
+  it("até o limite é o valor da faixa; acima, soma por empresa extra", () => {
+    expect([0, 50, 51, 60].map((n) => valorNaFaixa(ultima, n))).toEqual(["229.90", "229.90", "233.40", "264.90"]);
+    expect(passouDaFaixa(ultima, 60)).toBe(false);
+  });
+  it("faixa sem empresa extra não muda de valor sozinha: avisa que passou", () => {
+    const f = { limite_empresas: 10, valor_base: "99.90", valor_extra: null };
+    expect(valorNaFaixa(f, 12)).toBe("99.90");
+    expect([passouDaFaixa(f, 10), passouDaFaixa(f, 11)]).toEqual([false, true]);
   });
 });
 
