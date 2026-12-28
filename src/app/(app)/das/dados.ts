@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { aliquotaParaNotas, anexoDoCAtv, dozeMeses, montarApuracao, receitasDasNotas, type MesHistorico } from "@/lib/das/apuracao";
+import { aliquotaParaNotas, anexoDoCAtv, dozeMeses, montarApuracao, receitaParaGuardar, receitasDasNotas, type MesHistorico } from "@/lib/das/apuracao";
 import type { AnexoAtividade } from "@/lib/das/calculo";
 import { semDuplicadas } from "@/lib/notas/importadas";
 
@@ -70,7 +70,9 @@ export async function carregarApuracao(db: SupabaseClient, empresa: { id: string
   const anexos = new Set<AnexoAtividade>(receitasDasNotas([...doSistema, ...doAdn], (emp?.cativ_sn as string | null) ?? null, false).receitas.map((r) => r.anexo));
   if (doCadastro && doCadastro !== "fora") anexos.add(doCadastro);
   if (anexos.size === 0) anexos.add("III");
-  const mesApurado = historico.find((h) => h.competencia === competencia) ?? todasLinhas.find((h) => h.competencia === competencia);
+  const guardado = historico.find((h) => h.competencia === competencia) ?? todasLinhas.find((h) => h.competencia === competencia);
+  // receita guardada pelas notas: vale a soma de agora, para nota nova ou cancelada entrar na conta
+  const mesApurado = guardado && { ...guardado, ...receitaParaGuardar(guardado, a.receitaDoMes) };
   const proxima = aliquotaParaNotas({
     competencia,
     historico: mesApurado ? [...doGrupo, mesApurado] : doGrupo,

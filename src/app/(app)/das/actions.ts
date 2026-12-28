@@ -5,12 +5,19 @@ import { z } from "zod";
 import { auditar } from "@/lib/auditoria/audit";
 import { exigir, podeGerirEmpresa, temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
-import { dozeMeses } from "@/lib/das/apuracao";
+import { dozeMeses, receitaParaGuardar } from "@/lib/das/apuracao";
 import { ExtratoInvalido, lerExtratoPgdas, type ExtratoPgdas } from "@/lib/das/extrato-pgdas";
 import { lerValor } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Estado } from "../notas/actions";
+import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { carregarApuracao } from "./dados";
+
+/** As duas abas do TEU DAS mostram os mesmos dados. */
+function atualizarTelas() {
+  revalidatePath("/das");
+  revalidatePath("/das/configuracoes");
+}
 
 const competenciaSchema = z.string().regex(/^\d{4}-\d{2}-01$/);
 
@@ -33,14 +40,14 @@ function valorOuNulo(v: FormDataEntryValue | null): string | null {
   return d.toDecimalPlaces(2).toFixed(2);
 }
 
-/** Receitas e folha dos 12 meses antes da competência e do próprio mês, digitadas. Mês em branco fica como estava. */
+/** Receitas e folha dos 12 meses antes da competência, digitadas (aba Configurações). Mês em branco fica como estava. */
 export async function salvarHistorico(_: Estado, form: FormData): Promise<Estado> {
   const empresaId = z.uuid().parse(form.get("empresa_id"));
   const competencia = competenciaSchema.parse(form.get("competencia"));
   const { perfil, admin } = await exigirDas(empresaId);
   const linhas = [];
   try {
-    for (const c of [...dozeMeses(competencia), competencia]) {
+    for (const c of dozeMeses(competencia)) {
       const receita = valorOuNulo(form.get(`receita_${c}`));
       const folha = valorOuNulo(form.get(`folha_${c}`));
       if (receita === null && folha === null) continue;
@@ -53,8 +60,36 @@ export async function salvarHistorico(_: Estado, form: FormData): Promise<Estado
   const { error } = await admin.from("das_historico").upsert(linhas, { onConflict: "empresa_id,competencia" });
   if (error) return { erro: /das_historico/.test(error.message) ? "Rode antes o SQL 0031_das_historico.sql no banco." : error.message };
   await auditar(admin, { empresaId, acao: "das_historico", entidade: "empresa", entidadeId: empresaId, depois: linhas.map(({ competencia: c, receita, folha }) => ({ c, receita, folha })), quem: perfil.usuarioId });
-  revalidatePath("/das");
+  atualizarTelas();
   return { ok: true, mensagem: `${linhas.length} ${linhas.length === 1 ? "mês salvo" : "meses salvos"}.` };
+}
+
+/**
+ * Folha do próprio mês apurado (aba Apuração). A receita do mês é a que já estava guardada (extrato ou digitada) ou,
+ * sem ela, a soma das notas: nunca fica zero por falta de digitação, porque o mês entra no RBT12 dos próximos.
+ */
+export async function salvarFolhaDoMes(_: Estado, form: FormData): Promise<Estado> {
+  const empresaId = z.uuid().parse(form.get("empresa_id"));
+  const competencia = competenciaSchema.parse(form.get("competencia"));
+  const { perfil, admin } = await exigirDas(empresaId);
+  if (competencia >= competenciaAtual()) return { erro: "A folha entra depois que o mês fechar." };
+  let folha: string | null;
+  try {
+    folha = valorOuNulo(form.get("folha"));
+  } catch {
+    return { erro: "Confira o valor: use um número como 12.345,67." };
+  }
+  if (folha === null) return { erro: "Informe a folha do mês (0 se não teve)." };
+  const { data: empresa } = await admin.from("empresa").select("id, cnpj, conta_id").eq("id", empresaId).single();
+  if (!empresa) return { erro: "Empresa não encontrada." };
+  const { mesApurado, a, erroHist } = await carregarApuracao(admin, { id: String(empresa.id), cnpj: String(empresa.cnpj), contaId: String(empresa.conta_id) }, competencia);
+  if (erroHist) return { erro: "Não consegui ler o histórico agora. Tente de novo." };
+  const linha = { empresa_id: empresaId, competencia, ...receitaParaGuardar(mesApurado, a.receitaDoMes), folha, atualizado_em: new Date().toISOString(), atualizado_por: perfil.usuarioId };
+  const { error } = await admin.from("das_historico").upsert(linha, { onConflict: "empresa_id,competencia" });
+  if (error) return { erro: error.message };
+  await auditar(admin, { empresaId, acao: "das_historico", entidade: "empresa", entidadeId: empresaId, depois: [{ c: competencia, receita: linha.receita, folha }], quem: perfil.usuarioId });
+  atualizarTelas();
+  return { ok: true, mensagem: "Folha do mês salva." };
 }
 
 /** Meses do histórico ainda vazios recebem a soma das notas autorizadas de cada mês. */
@@ -75,7 +110,7 @@ export async function preencherComNotas(_: Estado, form: FormData): Promise<Esta
   if (linhas.length === 0) return { ok: true, mensagem: "Nenhum mês vazio com notas emitidas no sistema." };
   const { error } = await admin.from("das_historico").upsert(linhas, { onConflict: "empresa_id,competencia" });
   if (error) return { erro: error.message };
-  revalidatePath("/das");
+  atualizarTelas();
   return { ok: true, mensagem: `${linhas.length} ${linhas.length === 1 ? "mês preenchido" : "meses preenchidos"} com as notas emitidas. Confira com o PGDAS-D.` };
 }
 
@@ -88,7 +123,7 @@ export async function salvarInicioAtividade(_: Estado, form: FormData): Promise<
   const { error } = await admin.from("empresa").update({ das_inicio_atividade: v || null }).eq("id", empresaId);
   if (error) return { erro: error.message };
   await auditar(admin, { empresaId, acao: "das_inicio_atividade", entidade: "empresa", entidadeId: empresaId, depois: { das_inicio_atividade: v || null }, quem: perfil.usuarioId });
-  revalidatePath("/das");
+  atualizarTelas();
   return { ok: true, mensagem: "Início de atividade salvo." };
 }
 
@@ -142,7 +177,7 @@ export async function importarExtratos(_: Estado, form: FormData): Promise<Estad
     if (error) return { erro: /das_historico/.test(error.message) ? "Rode antes o SQL 0031_das_historico.sql no banco." : error.message };
   }
   await auditar(admin, { empresaId, acao: "das_importar_pgdas", entidade: "empresa", entidadeId: empresaId, depois: lidos.map((e) => ({ periodo: e.periodo, rbt12: e.rbt12, total_das: e.totalDas })), quem: perfil.usuarioId });
-  revalidatePath("/das");
+  atualizarTelas();
   const meses = [...receitas.keys()].sort();
   return { ok: true, mensagem: `${lidos.length === 1 ? "Extrato importado" : `${lidos.length} extratos importados`}: ${meses.length} meses, de ${nomeMes(meses[0]!)} a ${nomeMes(meses.at(-1)!)}${folhas.size ? `, com folha em ${folhas.size}` : ""}.` };
 }
@@ -169,7 +204,7 @@ export async function usarAliquota(_: Estado, form: FormData): Promise<Estado> {
   const { error } = await admin.from("das_aliquota").upsert(linhas, { onConflict: "empresa_id,competencia,anexo" });
   if (error) return { erro: /das_aliquota/.test(error.message) ? "Rode antes o SQL 0032_das_aliquota.sql no banco." : error.message };
   await auditar(admin, { empresaId, acao: "das_aliquota", entidade: "empresa", entidadeId: empresaId, depois: { competencia: proxima.competenciaNotas, rbt12: proxima.rbt12, aliquotas: proxima.aliquotas.map((x) => ({ anexo: x.anexoInformado, aliquota: x.efetiva })), estabelecimentos: ids.length }, quem: perfil.usuarioId });
-  revalidatePath("/das");
+  atualizarTelas();
   const mes = `${proxima.competenciaNotas.slice(5, 7)}/${proxima.competenciaNotas.slice(0, 4)}`;
   return { ok: true, mensagem: `Alíquota guardada: as notas de ${mes} vão sair com ${proxima.aliquotas.map((x) => `${x.naNota.replace(".", ",")}%`).join(" / ")}${ids.length > 1 ? ` (${ids.length} estabelecimentos)` : ""}.` };
 }

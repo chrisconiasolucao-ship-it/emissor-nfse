@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { lerExtratoPgdas } from "@/lib/das/extrato-pgdas";
-import { anexoDoCAtv, dozeMeses, montarApuracao, receitasDasNotas } from "@/lib/das/apuracao";
+import { anexoDoCAtv, dozeMeses, montarApuracao, receitaParaGuardar, receitasDasNotas } from "@/lib/das/apuracao";
 
 describe("apuração do DAS pelas notas", () => {
   it("cAtvSN vira anexo", () => {
@@ -11,6 +11,14 @@ describe("apuração do DAS pelas notas", () => {
     expect(anexoDoCAtv("14")).toBe("IV");
     expect(anexoDoCAtv("90")).toBe("fora");
     expect(anexoDoCAtv(null)).toBeNull();
+  });
+
+  it("folha do mês não mexe na receita do extrato ou digitada; sem ela, vale a soma das notas", () => {
+    const m = (receita: string, origem: string) => ({ competencia: "2026-11-01", receita, folha: null, origem });
+    expect(receitaParaGuardar(m("5000", "pgdas"), "1000.00")).toEqual({ receita: "5000.00", origem: "pgdas" });
+    expect(receitaParaGuardar(m("0", "manual"), "1000.00")).toEqual({ receita: "0.00", origem: "manual" });
+    expect(receitaParaGuardar(m("900", "notas"), "1000.00")).toEqual({ receita: "1000.00", origem: "notas" });
+    expect(receitaParaGuardar(null, "1000.00")).toEqual({ receita: "1000.00", origem: "notas" });
   });
 
   it("12 meses anteriores, do mais antigo ao mais novo", () => {
