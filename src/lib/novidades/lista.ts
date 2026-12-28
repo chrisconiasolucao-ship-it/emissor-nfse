@@ -124,6 +124,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "A lista de serviços ficou comprida? Em **Serviços**, marque os que não usa mais e clique em **Arquivar**: eles saem da lista e da Nova nota, sem apagar nada. Para trazer de volta, use **Ver arquivados** e **Reativar**.",
     link: (p) => (temModulo(p, "emissor") ? "/servicos" : null),
   },
+  {
+    id: "2026-12-das-configuracoes",
+    ajuda: "das-receita",
+    data: "2026-12-27",
+    titulo: "Configurações no TEU DAS",
+    icone: "⚙️",
+    texto: "A **Apuração do mês** agora mostra só o movimento do mês. A **credencial da Receita** e as **receitas e folhas anteriores** foram para **Configurações**, logo abaixo no menu.",
+    link: (p) => (eEscritorio(p) && temModulo(p, "das") ? "/das/configuracoes" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

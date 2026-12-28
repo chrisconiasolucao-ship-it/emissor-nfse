@@ -68,6 +68,7 @@ export async function salvarCredencialReceita(_: Estado, form: FormData): Promis
   if (error) return { erro: /receita_credencial/.test(error.message) ? "Rode antes o SQL 0040_pgdas_api.sql no banco." : error.message };
   await auditar(admin, { empresaId: null, acao: "credencial_receita", entidade: "conta", entidadeId: perfil.contaId, depois: { documento, client_id: clientId, valido_ate: validoAte || null, teste_ok: ok }, quem: perfil.usuarioId });
   revalidatePath("/das");
+  revalidatePath("/das/configuracoes");
   return ok ? { ok: true, mensagem: `Credencial guardada: ${teste}` } : { ok: true, mensagem: `Credencial guardada, mas o teste falhou: ${teste}` };
 }
 
@@ -99,7 +100,7 @@ export async function conferirComReceita(_: Estado, form: FormData): Promise<Est
   const competencia = competenciaSchema.parse(form.get("competencia"));
   const { perfil, admin, empresa } = await exigirDas(empresaId);
   const cred = await credencialDaConta(admin, empresa.contaId).catch(() => null);
-  if (!cred) return { erro: "Cadastre antes a credencial da Receita (TEU DAS › Credencial da Receita)." };
+  if (!cred) return { erro: "Cadastre antes a credencial da Receita (TEU DAS › Configurações)." };
   const d = await declaracaoDoMes(admin, empresa, competencia, await opcoes(form, admin, empresa.cnpj, competencia));
   if (!d.dados || d.pendencias.length > 0) return { erro: d.pendencias.join(" ") };
   const dados: DadosEntregar = { ...d.dados, indicadorTransmissao: false, indicadorComparacao: false };

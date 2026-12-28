@@ -50,6 +50,16 @@ export type TipoIss = "retido" | "outro_municipio" | "proprio";
 const ROTULO_ISS: Record<TipoIss, string> = { retido: "ISS retido (15)", outro_municipio: "ISS para outro município (13)", proprio: "ISS do próprio município (14)" };
 export type MesHistorico = { competencia: string; receita: number | string; folha: number | string | null };
 
+/**
+ * Receita que acompanha a folha do mês ao guardar no histórico: a do extrato ou digitada fica como está; a que veio
+ * das notas (ou não existe ainda) é a soma atual das notas.
+ */
+export function receitaParaGuardar(guardado: (MesHistorico & { origem: string }) | null, receitaDasNotas: Valor): { receita: Valor; origem: string } {
+  return guardado && guardado.origem !== "notas"
+    ? { receita: lerValor(String(guardado.receita)).toFixed(2), origem: guardado.origem }
+    : { receita: lerValor(receitaDasNotas).toFixed(2), origem: "notas" };
+}
+
 export type Apuracao = ResultadoApuracao & {
   competencia: string;
   receitaDoMes: Valor;
@@ -142,7 +152,7 @@ export function montarApuracao(p: {
   const b = baseDoRbt12({ competencia: p.competencia, historico: p.historico, receitaDoMes, inicioAtividade: p.inicioAtividade });
   const r = apurar({ rbt12: b.rbt12, folha12: b.folha12, receitas, tabelas: tabelasDe(p.competencia) });
   const extras: string[] = [];
-  if (b.incompleto) extras.push(`Faltam ${b.mesesSemDado.length} ${b.mesesSemDado.length === 1 ? "mês" : "meses"} no histórico dos 12 meses: importe o extrato do PGDAS-D ou preencha antes de usar o valor.`);
+  if (b.incompleto) extras.push(`Faltam ${b.mesesSemDado.length} ${b.mesesSemDado.length === 1 ? "mês" : "meses"} no histórico dos 12 meses: importe o extrato do PGDAS-D ou preencha em Configurações antes de usar o valor.`);
   return {
     ...r,
     avisos: [...avisos, ...extras, ...r.avisos],

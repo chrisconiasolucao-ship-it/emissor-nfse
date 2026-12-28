@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Formulario } from "@/components/formulario";
 import type { Perfil } from "@/lib/auth/permissoes";
 import { ATIVIDADES_2027, comparar, type DadosEntregar, type ValorDevido } from "@/lib/das/pgdas2027";
@@ -5,7 +6,8 @@ import { documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { conferirComReceita, consultarDeclaracao, gerarGuiaDas, salvarCredencialReceita, transmitirDeclaracao } from "./api-actions";
+import { conferirComReceita, consultarDeclaracao, gerarGuiaDas, transmitirDeclaracao } from "./api-actions";
+import { hrefDas } from "./contexto";
 import { declaracaoDoMes, situacaoCredencial } from "./pgdas";
 
 type Linha = {
@@ -18,7 +20,6 @@ const OPERACAO: Record<string, string> = { conferencia: "Conferência (sem trans
 const ARQUIVO: Record<string, string> = { declaracao: "Declaração", recibo: "Recibo", maed: "Notificação da MAED", darf_maed: "DARF da MAED", das: "DAS" };
 const quando = (s: string | null) => (s ? new Date(s).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—");
 const data8 = (s: unknown) => (typeof s === "string" && /^\d{8}$/.test(s) ? `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}` : "—");
-const mascara = (s: string) => (s.length <= 8 ? "••••" : `${s.slice(0, 4)}••••${s.slice(-4)}`);
 
 function Arquivos({ l }: { l: Linha }) {
   const a = Object.keys(l.arquivos ?? {});
@@ -27,7 +28,7 @@ function Arquivos({ l }: { l: Linha }) {
 }
 
 /**
- * Quadro "Declarar na Receita" do TEU DAS: credencial do escritório, atividades do PGDAS-D 2027 montadas pelas notas,
+ * Quadro "Declarar na Receita" do TEU DAS: atividades do PGDAS-D 2027 montadas pelas notas,
  * Conferir com a Receita (sem transmitir), Transmitir, Gerar DAS e Consultar declaração.
  */
 export async function DeclararNaReceita({ perfil, empresa, competencia, edita }: { perfil: Perfil; empresa: { id: string; cnpj: string }; competencia: string; edita: boolean }) {
@@ -50,29 +51,6 @@ export async function DeclararNaReceita({ perfil, empresa, competencia, edita }:
   const enviado = conf?.enviado as DadosEntregar | undefined;
 
   const passo = !conf ? 1 : !trans || confValida ? 2 : !guia ? 3 : 4;
-  const cred = (
-    <details className="recolhido" open={!credencial && !semSql}>
-      <summary><h3 style={{ margin: 0 }}>Credencial da Receita do escritório</h3>
-        {credencial ? <span className={credencial.ultimo_teste_ok === false ? "selo na_fila" : "selo autorizada"}>{credencial.ultimo_teste_ok === false ? "teste não passou" : "cadastrada"}</span> : <span className="selo na_fila">falta cadastrar</span>}
-      </summary>
-      {credencial && (
-        <p className="suave">
-          {documento(credencial.documento_autor)} · Client ID {mascara(credencial.client_id)}
-          {credencial.valido_ate && <> · válida até {new Date(`${credencial.valido_ate}T12:00:00`).toLocaleDateString("pt-BR")}</>}
-          {credencial.ultimo_teste_em && <> · último teste em {quando(credencial.ultimo_teste_em)}: {credencial.ultimo_teste_ok ? "aceita pela Receita" : "não passou"}</>}
-        </p>
-      )}
-      <p className="suave">Gere uma vez em <strong>consumo.tributos.gov.br</strong> (gov.br do CNPJ do escritório) › Gerar Credencial de Acesso para API › Nova Credencial › Gerar Token. Vale para todas as empresas. Cada empresa precisa dar procuração eletrônica ao escritório no e-CAC.</p>
-      {perfil.papel === "escritorio_admin" ? (
-        <Formulario acao={salvarCredencialReceita} className="grade" botao={<button type="submit">Guardar credencial</button>}>
-          <label>CNPJ do escritório (quem gerou)<input name="documento" inputMode="numeric" defaultValue={credencial?.documento_autor ?? ""} required /></label>
-          <label>Client ID<input name="client_id" autoComplete="off" defaultValue={credencial?.client_id ?? ""} required /></label>
-          <label>Client Secret{credencial && <span className="suave"> (em branco mantém o atual)</span>}<input name="client_secret" type="password" autoComplete="new-password" required={!credencial} /></label>
-          <label>Válida até (opcional)<input name="valido_ate" type="date" defaultValue={credencial?.valido_ate ?? ""} /></label>
-        </Formulario>
-      ) : <p className="suave">Só o administrador do escritório cadastra a credencial.</p>}
-    </details>
-  );
 
   return (
     <section className="cartao">
@@ -81,6 +59,9 @@ export async function DeclararNaReceita({ perfil, empresa, competencia, edita }:
         {guia ? <span className="selo autorizada">DAS gerado</span> : trans ? <span className="selo autorizada">Transmitida{trans.numero_declaracao ? ` · nº ${trans.numero_declaracao}` : ""}</span> : <span className="selo na_fila">Ainda não transmitida</span>}
       </div>
       {semSql && <div className="msg alerta">Esta função ainda não está ligada neste banco (falta o SQL 0040_pgdas_api.sql).</div>}
+      {edita && !semSql && (!credencial || credencial.ultimo_teste_ok === false) && (
+        <div className="msg alerta">{credencial ? "A Receita não aceitou a credencial do escritório no último teste." : "Falta cadastrar a credencial da Receita do escritório."} <Link href={hrefDas("configuracoes", competencia)}>Abrir Configurações</Link></div>
+      )}
       {!valeApi ? (
         <p className="suave" style={{ marginTop: 0 }}>Até dezembro/2026 a declaração continua no portal do PGDAS-D. De janeiro/2027 em diante (a Receita liga a API em 01/02/2027), o TEU DAS confere, transmite e gera o DAS por aqui, em 3 passos.</p>
       ) : d && (
@@ -99,7 +80,7 @@ export async function DeclararNaReceita({ perfil, empresa, competencia, edita }:
                   <label><input type="checkbox" name="primeiro_periodo" /> 1º mês da empresa no Simples</label>
                 </Formulario>
               )}
-              {!credencial && <p>Cadastre a credencial abaixo.</p>}
+              {!credencial && <p>Falta a credencial da Receita.</p>}
             </div>
             <div className={trans && !confValida ? "feito" : passo === 2 ? "agora" : ""}>
               <h3>2. Transmitir</h3>
@@ -204,7 +185,6 @@ export async function DeclararNaReceita({ perfil, empresa, competencia, edita }:
           )}
         </>
       )}
-      {cred}
     </section>
   );
 }

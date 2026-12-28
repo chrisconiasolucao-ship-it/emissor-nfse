@@ -193,7 +193,7 @@ export function montarDeclaracao(p: MontarDeclaracao): Declaracao {
   // folha só quando alguma atividade pede (MSG_ISN_045: folha mandada sem atividade que precise)
   if (porAtividade.has(9)) {
     if (p.folhaDoMes === null || p.folhaDoMes === undefined || p.folhaDoMes === "") {
-      pendencias.push("Atividade sujeita ao fator R (9) sem a folha do próprio mês: preencha a folha do mês no histórico.");
+      pendencias.push("Atividade sujeita ao fator R (9) sem a folha do próprio mês: preencha a Folha do mês em Apuração do mês.");
     } else {
       const folhas = p.primeiroPeriodo
         ? meses.filter((c) => doMes(c)?.folha !== null && doMes(c)?.folha !== undefined).map((c) => ({ pa: paDe(c), valor: num(lerValor(String(doMes(c)!.folha))) }))
