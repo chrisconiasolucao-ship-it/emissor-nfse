@@ -23,6 +23,10 @@ export default async function Avisos({ searchParams }: { searchParams: Promise<{
   let q = db.from("aviso").select("id, empresa_id, tipo, nota_id, mensagem, quem_email, quando, lido_em, empresa:empresa_id(razao_social)").order("quando", { ascending: false }).limit(200);
   if (!todos) q = q.is("lido_em", null);
   const { data } = await q;
+  // a nota do aviso pode ter sido apagada (rascunho ou rejeitada): sem ela, sem o link
+  const ids = [...new Set((data ?? []).map((a) => a.nota_id).filter(Boolean))];
+  const { data: notas } = ids.length ? await db.from("nota").select("id").in("id", ids) : { data: [] };
+  const existe = new Set((notas ?? []).map((n) => n.id));
   return (
     <>
       <h1>Avisos</h1>
@@ -37,7 +41,7 @@ export default async function Avisos({ searchParams }: { searchParams: Promise<{
           </div>
           <p>{a.mensagem}</p>
           <div className="acoes">
-            {a.nota_id && <Link href={`/notas/${a.nota_id}`}>Abrir nota</Link>}
+            {existe.has(a.nota_id) && <Link href={`/notas/${a.nota_id}`}>Abrir nota</Link>}
             {!a.lido_em && (
               <form action={marcarLido}>
                 <input type="hidden" name="id" value={a.id} />

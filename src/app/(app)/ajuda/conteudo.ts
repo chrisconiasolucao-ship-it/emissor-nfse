@@ -229,7 +229,7 @@ const NOVAS: Secao[] = [
 <li>Clique em <strong>Cadastrar</strong> (ou <strong>Salvar</strong>, se a empresa já existia e você só trocou o regime).</li>
 </ol>
 <h4>Conferir o serviço</h4>
-<p>Cada serviço precisa da <strong>classificação do IBS/CBS</strong> (cClassTrib). O sistema sugere a classificação pela tabela oficial da Receita a partir do código do serviço e da NBS. Se o código tiver mais de uma classificação possível, escolha a certa na própria nota, no quadro <strong>IBS e CBS</strong> (passo 26), ou no cadastro do serviço. Sem ela, a nota não é emitida e o sistema avisa o que falta.</p>
+<p>Cada serviço precisa da <strong>classificação do IBS/CBS</strong> (cClassTrib). O sistema sugere a classificação pela tabela oficial da Receita a partir do código do serviço e da NBS. Se o código tiver mais de uma classificação possível, escolha a certa na própria nota, no quadro <strong>IBS e CBS</strong> (passo 27), ou no cadastro do serviço. Sem ela, a nota não é emitida e o sistema avisa o que falta.</p>
 <h4>Emitir</h4>
 <p>A Nova nota é igual à das outras empresas (passo 6). A diferença está no que vai para a Receita:</p>
 <div class="tabela"><table><tbody><tr><th>Na nota</th><th>Lucro Presumido</th><th>Lucro Real</th></tr><tr><td>Simples Nacional</td><td colspan="2">Não optante</td></tr><tr><td>IBS e CBS</td><td colspan="2">Sempre. A Receita calcula os valores: em 2026 é teste (CBS 0,9% e IBS 0,1%) e não se paga nada; a CBS passa a ser cobrada em 2027</td></tr><tr><td>PIS e COFINS da empresa (até a competência 12/2026)</td><td>0,65% e 3%</td><td>1,65% e 7,6%</td></tr><tr><td>A partir de 2027</td><td colspan="2">Sem PIS e COFINS na nota (a CBS entra no lugar)</td></tr><tr><td>ISS</td><td colspan="2">Pela alíquota do município, como hoje. ISS retido e retenções federais funcionam igual</td></tr></tbody></table></div>
@@ -360,8 +360,31 @@ const NOVAS: Secao[] = [
 <p>As notas já emitidas não mudam. As <strong>notas agendadas</strong> que usam um serviço arquivado <strong>continuam saindo</strong>: para parar, clique em <strong>Pausar</strong> no agendamento (passo 10). Se a busca no ADN encontrar de novo um serviço arquivado, com o mesmo código e a mesma descrição, ele continua arquivado.</p>`,
   },
   {
+    id: "apagar-notas",
+    titulo: "26. Apagar rascunhos e notas rejeitadas",
+    html: `<p>Nota que não chegou a ser emitida pode sair da lista: o <strong>rascunho</strong> e a <strong>rejeitada</strong>. Isso não muda nada na Receita.</p>
+<h4>Apagar uma</h4>
+<ol>
+<li>Abra a empresa e clique em <strong>Notas</strong> no menu.</li>
+<li>Na linha da nota, clique em <strong>Apagar</strong> e confirme em <strong>Sim</strong>.</li>
+</ol>
+<h4>Apagar várias de uma vez</h4>
+<ol>
+<li>Marque a caixa ao lado de cada nota. A caixa do cabeçalho marca todos os rascunhos e rejeitadas que aparecem na lista.</li>
+<li>Clique em <strong>Apagar N notas</strong>, acima da lista, e confirme em <strong>Sim, apagar</strong>.</li>
+</ol>
+<p><strong>Atenção:</strong> não dá para desfazer. Se a nota ainda precisa sair, use <strong>Corrigir</strong> em vez de apagar.</p>
+<h4>O que não pode ser apagado</h4>
+<ul>
+<li><strong>Nota autorizada</strong>: ela existe na Receita. Abra a nota e use <strong>Cancelar</strong> ou <strong>Substituir</strong>.</li>
+<li><strong>Rejeitada por “Receita indisponível”</strong> ou porque a Receita já tem uma nota com o mesmo número: a nota pode ter sido emitida. Na primeira, clique em <strong>Corrigir</strong> e emita de novo, que o sistema confere antes; na segunda, confira no portal da NFS-e.</li>
+<li><strong>Rascunho agendado</strong> que ainda vai sair neste mês: clique em <strong>Pausar</strong> no agendamento (passo 10) e depois apague.</li>
+</ul>
+<p>O boleto que estava anexado à nota apagada não se perde: ele volta para <strong>Vincular boletos</strong>, para conferir.</p>`,
+  },
+  {
     id: "ibscbs-nota",
-    titulo: "26. Indicador da operação (IndOp) direto na nota",
+    titulo: "27. Indicador da operação (IndOp) direto na nota",
     html: `<p>Nas empresas que mandam IBS e CBS na nota, a Receita pede dois códigos: a <strong>Classificação tributária (cClassTrib)</strong> e o <strong>Indicador da operação (cIndOp)</strong>. Eles aparecem na própria nota, no quadro <strong>IBS e CBS</strong>. Não precisa mais voltar ao cadastro do serviço para preencher.</p>
 <h4>Quando aparece</h4>
 <p>Em todas as notas das empresas do <strong>Lucro Presumido</strong> e do <strong>Lucro Real</strong>. Nas empresas do <strong>Simples</strong> e no <strong>MEI</strong>, o quadro aparece quando o envio do IBS e da CBS do Simples for ligado no sistema.</p>

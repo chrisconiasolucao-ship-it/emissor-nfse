@@ -5,11 +5,13 @@ import { ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { codigoServico, documento } from "@/lib/formato";
 import { notFound } from "next/navigation";
 import { AcompanharNota } from "@/components/acompanhar-nota";
+import { ApagarNotas, BotaoApagar } from "@/components/apagar-notas";
 import { Formulario } from "@/components/formulario";
 import { podeCancelarOuSubstituir, podeEmitir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
+import { apagavel } from "@/lib/notas/apagar";
 import { supabaseServidor } from "@/lib/supabase/server";
-import { cancelarNota, emitirRascunho, excluirRascunho } from "../actions";
+import { cancelarNota, emitirRascunho } from "../actions";
 import { BoletosDaNota } from "./boletos";
 import { EnvioDaNota } from "./envio";
 
@@ -121,12 +123,13 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
             <input type="hidden" name="empresa_id" value={n.empresa_id} />
             <input type="hidden" name="id" value={id} />
           </Formulario>
-          <form action={excluirRascunho}>
-            <input type="hidden" name="empresa_id" value={n.empresa_id} />
-            <input type="hidden" name="id" value={id} />
-            <button className="perigo" type="submit">Excluir rascunho</button>
-          </form>
         </div>
+      )}
+
+      {apagavel(n) && podeEmitir(perfil, n.empresa_id) && (
+        <ApagarNotas apagaveis={[{ id, empresaId: n.empresa_id }]} voltar="/notas">
+          <div className="acoes"><BotaoApagar id={id} nome={tomador?.nome ?? "sem tomador"} rotulo={n.situacao === "rascunho" ? "Apagar rascunho" : "Apagar nota rejeitada"} mini={false} /></div>
+        </ApagarNotas>
       )}
 
       <BoletosDaNota nota={{ id, empresa_id: n.empresa_id, recorrencia_id: n.recorrencia_id ?? null, competencia: n.competencia ?? null, situacao: n.situacao }} pode={podeEmitir(perfil, n.empresa_id)} />

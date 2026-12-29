@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AcompanharNota } from "@/components/acompanhar-nota";
+import { ApagarNotas, BotaoApagar, CaixaNota, CaixaTodas } from "@/components/apagar-notas";
 import { Janela } from "@/components/janela";
 import { eEscritorio, podeEmitir } from "@/lib/auth/permissoes";
 import { boletosParaConferir, PainelBoletos } from "../boletos/painel";
@@ -9,6 +10,7 @@ import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { reais, somar } from "@/lib/money";
 import { documento } from "@/lib/formato";
 import { COLUNAS_IMPORTADA, periodo, semDuplicadas, type Importada } from "@/lib/notas/importadas";
+import { apagavel } from "@/lib/notas/apagar";
 import { supabaseServidor } from "@/lib/supabase/server";
 
 const ROTULO: Record<string, string> = { rascunho: "Rascunho", na_fila: "Na fila", enviando: "Enviando", autorizada: "Autorizada", rejeitada: "Rejeitada", cancelada: "Cancelada", substituida: "Substituída", importada: "Importada" };
@@ -27,6 +29,7 @@ type Linha = {
   nome: string;
   doc: string | null;
   motivo: string | null;
+  apagavel: boolean;
   empresa: string | null;
   competencia: string | null;
   valor: string | number | null;
@@ -63,7 +66,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
   const db = await supabaseServidor();
   let q = db
     .from("nota")
-    .select("id, empresa_id, situacao, competencia, descricao, valor_servico, numero_nfse, motivo_rejeicao, criado_em, empresa:empresa_id(razao_social), tomador:tomador(nome, documento)")
+    .select("id, empresa_id, situacao, competencia, descricao, valor_servico, numero_nfse, codigo_rejeicao, motivo_rejeicao, criado_em, empresa:empresa_id(razao_social), tomador:tomador(nome, documento)")
     .order("criado_em", { ascending: false })
     .limit(LIMITE);
   if (f.empresa) q = q.eq("empresa_id", f.empresa);
@@ -105,13 +108,13 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
       const t = n.tomador as unknown as { nome: string; documento: string } | null;
       return {
         id: n.id, empresaId: n.empresa_id, importada: false, papel: "prestada", situacao: n.situacao, nome: t?.nome ?? "—", doc: t?.documento ?? null,
-        motivo: n.motivo_rejeicao, empresa: (n.empresa as unknown as { razao_social: string } | null)?.razao_social ?? null,
+        motivo: n.motivo_rejeicao, apagavel: apagavel(n) && podeEmitir(perfil, n.empresa_id), empresa: (n.empresa as unknown as { razao_social: string } | null)?.razao_social ?? null,
         competencia: n.competencia, valor: n.valor_servico, numero: n.numero_nfse, criado: n.criado_em,
       };
     }),
     ...importadas.map((d): Linha => ({
       id: d.id, empresaId: d.empresa_id, importada: true, papel: d.papel === "tomada" ? "tomada" : "prestada", situacao: d.situacao === "cancelada" || d.situacao === "substituida" ? d.situacao : "importada",
-      nome: d.outra_parte ?? d.nome_original ?? "NFS-e", doc: d.outra_parte_documento, motivo: null, empresa: nomeDe.get(d.empresa_id) ?? null,
+      nome: d.outra_parte ?? d.nome_original ?? "NFS-e", doc: d.outra_parte_documento, motivo: null, apagavel: false, empresa: nomeDe.get(d.empresa_id) ?? null,
       competencia: d.competencia, valor: d.valor, numero: d.numero_nfse, criado: d.criado_em,
     })),
   ].sort((a, b) => (b.competencia ?? "").localeCompare(a.competencia ?? "") || b.criado.localeCompare(a.criado));
@@ -124,6 +127,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
   // Vincular boletos (0038): só com a empresa aberta e para quem emite
   const vincula = daAberta && podeEmitir(perfil, aberta!.id);
   const aConferir = vincula ? await boletosParaConferir(aberta!.id) : 0;
+  const apagaveis = linhas.filter((l) => l.apagavel).map((l) => ({ id: l.id, empresaId: l.empresaId }));
   const textoPeriodo = de && ate ? (de === ate ? `competência ${mesAno(de)}` : `competências ${mesAno(de)} a ${mesAno(ate)}`) : de ? `desde ${mesAno(de)}` : ate ? `até ${mesAno(ate)}` : "todos os meses";
 
   return (
@@ -172,12 +176,14 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
       )}
 
       {linhas.length > 0 ? (
+        <ApagarNotas apagaveis={apagaveis}>
         <div className="tabela">
           <table>
-            <thead><tr><th>Situação</th><th>{tipo === "tomada" ? "Prestador" : "Tomador / outra parte"}</th>{!daAberta && <th>Empresa</th>}<th>Competência</th><th className="num">Valor</th><th>Nº NFS-e</th><th><span className="so-leitor">Ações</span></th></tr></thead>
+            <thead><tr>{apagaveis.length > 0 && <th style={{ width: 36 }}><CaixaTodas /></th>}<th>Situação</th><th>{tipo === "tomada" ? "Prestador" : "Tomador / outra parte"}</th>{!daAberta && <th>Empresa</th>}<th>Competência</th><th className="num">Valor</th><th>Nº NFS-e</th><th><span className="so-leitor">Ações</span></th></tr></thead>
             <tbody>
               {linhas.map((n) => (
                 <tr key={n.id} className={n.situacao === "rejeitada" ? "com-erro" : undefined}>
+                  {apagaveis.length > 0 && <td><CaixaNota id={n.id} nome={n.nome} /></td>}
                   <td>
                     <span className={`selo ${n.importada && n.situacao === "importada" ? "autorizada" : n.situacao}`}>{ROTULO[n.situacao]}</span>
                     {n.importada && <> <span className={`etiqueta ${n.papel}`}>{n.papel}</span></>}
@@ -197,7 +203,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
                         {n.papel === "prestada" && daAberta && <> <Link className="botao mini secundario" href={`/notas/nova?documento=${n.id}`}>Usar como modelo</Link></>}
                       </>
                       : n.situacao === "rejeitada" || n.situacao === "rascunho"
-                        ? <Link className="botao mini" href={daAberta ? `/notas/nova?editar=${n.id}` : `/api/empresa-atual?id=${n.empresaId}&para=${encodeURIComponent(`/notas/nova?editar=${n.id}`)}`}>{n.situacao === "rejeitada" ? "Corrigir" : "Continuar"}</Link>
+                        ? <><BotaoApagar id={n.id} nome={n.nome} /> <Link className="botao mini" href={daAberta ? `/notas/nova?editar=${n.id}` : `/api/empresa-atual?id=${n.empresaId}&para=${encodeURIComponent(`/notas/nova?editar=${n.id}`)}`}>{n.situacao === "rejeitada" ? "Corrigir" : "Continuar"}</Link></>
                         : <Link className="botao mini secundario" href={`/notas/${n.id}`}>Abrir</Link>}
                   </td>
                 </tr>
@@ -205,6 +211,7 @@ export default async function Notas({ searchParams }: { searchParams: Promise<Fi
             </tbody>
           </table>
         </div>
+        </ApagarNotas>
       ) : (
         <div className="cartao suave">Nenhuma nota com estes filtros. <Link href={`/notas?de=&ate=${f.todas ? "&todas=1" : ""}`}>Ver todos os meses</Link>{daAberta && <> ou <Link href="/notas/nova">emitir uma nota</Link></>}.</div>
       )}

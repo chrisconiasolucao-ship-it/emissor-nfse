@@ -134,6 +134,15 @@ export const NOVIDADES: Novidade[] = [
     link: (p) => (eEscritorio(p) && temModulo(p, "das") ? "/das/configuracoes" : null),
   },
   {
+    id: "2026-12-apagar-notas",
+    ajuda: "apagar-notas",
+    data: "2026-12-29",
+    titulo: "Apagar notas que não foram emitidas",
+    icone: "🗑️",
+    texto: "Em **Notas**, os **rascunhos** e as notas **rejeitadas** agora têm o botão **Apagar**. Dá para marcar várias e apagar de uma vez. Nota autorizada continua protegida.",
+    link: (p) => (temModulo(p, "emissor") ? "/notas?de=&ate=" : null),
+  },
+  {
     id: "2026-12-indop-na-nota",
     ajuda: "ibscbs-nota",
     data: "2026-12-29",

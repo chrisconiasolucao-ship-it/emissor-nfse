@@ -16,6 +16,25 @@ describe("imutabilidade (AT-016, AT-027, AT-028, AT-029)", () => {
     });
   });
 
+  it("rejeitada só some pela tela voltando antes a rascunho; de outra empresa, não; a trilha guarda a nota", async () => {
+    await emTransacao(async (tx) => {
+      const c = await cenario(tx);
+      const id = tx.uuid();
+      await tx.query("insert into nota (empresa_id, id, situacao, tomador_id, descricao, valor_servico, competencia, codigo_rejeicao, motivo_rejeicao) values ($1,$2,'rejeitada',$3,'x',10,'2026-12-01','CADASTRO','falta código')", [c.A, id, c.tomA]);
+      await como(tx, "authenticated", c.u.userB);
+      expect((await tx.query("update nota set situacao = 'rascunho' where id = $1", [id])).rowCount).toBe(0);
+      await como(tx, "authenticated", c.u.userA);
+      expect((await tx.query("delete from nota where id = $1", [id])).rowCount).toBe(0);
+      expect((await tx.query("update nota set situacao = 'rascunho' where id = $1 and situacao = 'rejeitada'", [id])).rowCount).toBe(1);
+      expect((await tx.query("delete from nota where id = $1 and situacao = 'rascunho' returning id", [id])).rowCount).toBe(1);
+      expect((await tx.query("update nota set situacao = 'rascunho' where id = $1 and situacao = 'rejeitada'", [c.notaA])).rowCount).toBe(0);
+      await como(tx, "postgres");
+      const { rows } = await tx.query("select antes ->> 'motivo_rejeicao' m, quem from auditoria where entidade_id = $1 and depois is null or (entidade_id = $1 and antes ->> 'situacao' = 'rejeitada') order by id", [id]);
+      expect(rows[0]).toEqual({ m: "falta código", quem: c.u.userA });
+      expect(rows).toHaveLength(2);
+    });
+  });
+
   it("AT-016: cancelamento sem motivo (ou com menos de 15 letras) é recusado", async () => {
     await emTransacao(async (tx) => {
       const c = await cenario(tx);

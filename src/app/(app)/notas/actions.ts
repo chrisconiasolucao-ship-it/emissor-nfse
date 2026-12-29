@@ -20,6 +20,7 @@ import { dispararFila } from "@/lib/fila/disparar";
 import { colunasIbsCbs, faltaIbsCbs, guardarIbsCbsNoServico, ibsCbsDoFormulario, levaIbsCbs } from "@/lib/nfse/ibscbs-nota";
 import { camposFiscaisNota, lerPercentual, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { colunaObra, exigeObra, FALTA_OBRA, obraDaLinha, obraDoFormulario } from "@/lib/nfse/obra";
+import { impedimentoApagar } from "@/lib/notas/apagar";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 
@@ -274,14 +275,54 @@ export async function emitirRascunho(_: Estado, form: FormData): Promise<Estado>
   redirect(`/notas/${id}`);
 }
 
-export async function excluirRascunho(form: FormData): Promise<void> {
+const notasApagar = z.array(z.object({ id: z.uuid(), empresaId: z.uuid() })).min(1).max(500);
+
+/**
+ * Apaga rascunhos e notas rejeitadas (pedido do José, 29/12/2026). Nota emitida nunca sai: o banco recusa (0005). A
+ * rejeitada volta a rascunho e então é apagada, pelas mesmas travas da tela. A trilha de auditoria guarda a nota apagada.
+ */
+export async function apagarNotas(itens: { id: string; empresaId: string }[]): Promise<Estado> {
   const perfil = await perfilAtual();
-  const empresaId = String(form.get("empresa_id"));
-  exigir(podeEmitir(perfil, empresaId));
+  const lista = notasApagar.safeParse(itens);
+  if (!lista.success) return { erro: "Marque pelo menos uma nota (até 500 por vez)." };
+  for (const e of new Set(lista.data.map((i) => i.empresaId))) exigir(podeEmitir(perfil, e));
   const db = await supabaseServidor();
-  await db.from("nota").delete().eq("empresa_id", empresaId).eq("id", String(form.get("id"))).eq("situacao", "rascunho");
-  revalidatePath("/notas");
-  redirect("/notas");
+  const admin = supabaseAdmin();
+
+  /** null = apagada; texto = por que ficou */
+  const apagar = async ({ id, empresaId }: { id: string; empresaId: string }): Promise<string | null> => {
+    const { data: n, error: e0 } = await db.from("nota").select("situacao, codigo_rejeicao, competencia, recorrencia_id, tomador:tomador(nome)").eq("empresa_id", empresaId).eq("id", id).maybeSingle();
+    if (e0) return `uma nota: ${e0.message}`;
+    if (!n) return null; // já tinha sido apagada
+    const nome = (n.tomador as unknown as { nome: string } | null)?.nome ?? "nota sem tomador";
+    const { data: recorrencia, error: e1 } = n.recorrencia_id
+      ? await db.from("nota_recorrente").select("ativa, proxima_em").eq("empresa_id", empresaId).eq("id", n.recorrencia_id).maybeSingle()
+      : { data: null, error: null };
+    if (e1) return `${nome}: ${e1.message}`;
+    const motivo = impedimentoApagar({ ...n, recorrencia });
+    if (motivo) return `${nome}: ${motivo}`;
+    if (n.situacao === "rejeitada") {
+      const { error } = await db.from("nota").update({ situacao: "rascunho" }).eq("empresa_id", empresaId).eq("id", id).eq("situacao", "rejeitada");
+      if (error) return `${nome}: ${error.message}`;
+    }
+    // boleto anexado à nota não se perde: volta para "conferir", em Vincular boletos
+    const { error: e2 } = await admin.from("boleto").update({ situacao: "conferir", nota_id: null, motivo: "a nota deste boleto foi apagada" }).eq("empresa_id", empresaId).eq("nota_id", id).neq("situacao", "descartado");
+    const { error: e3 } = await admin.from("boleto").update({ nota_id: null }).eq("empresa_id", empresaId).eq("nota_id", id).eq("situacao", "descartado");
+    if (e2 || e3) return `${nome}: ${(e2 ?? e3)!.message}`;
+    const { data: saiu, error } = await db.from("nota").delete().eq("empresa_id", empresaId).eq("id", id).eq("situacao", "rascunho").select("id");
+    if (error) return `${nome}: ${error.message}`;
+    return saiu.length ? null : `${nome}: a nota mudou de situação enquanto era apagada. Atualize a página`;
+  };
+
+  const ficaram: string[] = [];
+  for (let i = 0; i < lista.data.length; i += 8) {
+    for (const r of await Promise.all(lista.data.slice(i, i + 8).map(apagar))) if (r) ficaram.push(r);
+  }
+  for (const t of ["/notas", "/painel", "/empresas", "/agendadas"]) revalidatePath(t, "layout");
+  const n = lista.data.length - ficaram.length;
+  const feito = n === 0 ? "" : n === 1 ? "1 nota apagada. " : `${n} notas apagadas. `;
+  if (ficaram.length) return { erro: `${feito}Não ${ficaram.length === 1 ? "foi apagada" : "foram apagadas"}: ${ficaram.slice(0, 10).join("; ")}${ficaram.length > 10 ? `; e mais ${ficaram.length - 10}` : ""}.` };
+  return { ok: true, mensagem: feito.trim() };
 }
 
 /** Cancelamento (AT-014, AT-015, AT-016): só escritório ou admin do cliente; o banco confere de novo. */
