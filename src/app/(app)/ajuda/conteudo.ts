@@ -229,7 +229,7 @@ const NOVAS: Secao[] = [
 <li>Clique em <strong>Cadastrar</strong> (ou <strong>Salvar</strong>, se a empresa já existia e você só trocou o regime).</li>
 </ol>
 <h4>Conferir o serviço</h4>
-<p>Cada serviço precisa da <strong>classificação do IBS/CBS</strong> (cClassTrib). O sistema sugere a classificação pela tabela oficial da Receita a partir do código do serviço e da NBS. Se o código tiver mais de uma classificação possível, abra o serviço em <strong>Serviços</strong> e escolha a certa. Sem ela, a nota fica rejeitada com o aviso para escolher a classificação no cadastro do serviço.</p>
+<p>Cada serviço precisa da <strong>classificação do IBS/CBS</strong> (cClassTrib). O sistema sugere a classificação pela tabela oficial da Receita a partir do código do serviço e da NBS. Se o código tiver mais de uma classificação possível, escolha a certa na própria nota, no quadro <strong>IBS e CBS</strong> (passo 27), ou no cadastro do serviço. Sem ela, a nota não é emitida e o sistema avisa o que falta.</p>
 <h4>Emitir</h4>
 <p>A Nova nota é igual à das outras empresas (passo 6). A diferença está no que vai para a Receita:</p>
 <div class="tabela"><table><tbody><tr><th>Na nota</th><th>Lucro Presumido</th><th>Lucro Real</th></tr><tr><td>Simples Nacional</td><td colspan="2">Não optante</td></tr><tr><td>IBS e CBS</td><td colspan="2">Sempre. A Receita calcula os valores: em 2026 é teste (CBS 0,9% e IBS 0,1%) e não se paga nada; a CBS passa a ser cobrada em 2027</td></tr><tr><td>PIS e COFINS da empresa (até a competência 12/2026)</td><td>0,65% e 3%</td><td>1,65% e 7,6%</td></tr><tr><td>A partir de 2027</td><td colspan="2">Sem PIS e COFINS na nota (a CBS entra no lugar)</td></tr><tr><td>ISS</td><td colspan="2">Pela alíquota do município, como hoje. ISS retido e retenções federais funcionam igual</td></tr></tbody></table></div>
@@ -381,6 +381,27 @@ const NOVAS: Secao[] = [
 <li><strong>Rascunho agendado</strong> que ainda vai sair neste mês: clique em <strong>Pausar</strong> no agendamento (passo 10) e depois apague.</li>
 </ul>
 <p>O boleto que estava anexado à nota apagada não se perde: ele volta para <strong>Vincular boletos</strong>, para conferir.</p>`,
+  },
+  {
+    id: "ibscbs-nota",
+    titulo: "27. Indicador da operação (IndOp) direto na nota",
+    html: `<p>Nas empresas que mandam IBS e CBS na nota, a Receita pede dois códigos: a <strong>Classificação tributária (cClassTrib)</strong> e o <strong>Indicador da operação (cIndOp)</strong>. Eles aparecem na própria nota, no quadro <strong>IBS e CBS</strong>. Não precisa mais voltar ao cadastro do serviço para preencher.</p>
+<h4>Quando aparece</h4>
+<p>Em todas as notas das empresas do <strong>Lucro Presumido</strong> e do <strong>Lucro Real</strong>. Nas empresas do <strong>Simples</strong> e no <strong>MEI</strong>, o quadro aparece quando o envio do IBS e da CBS do Simples for ligado no sistema.</p>
+<h4>Preencher na Nova nota</h4>
+<ol>
+<li>Em <strong>Nova nota</strong>, escolha o tomador e o serviço. Em <strong>Dados da nota</strong>, logo abaixo da NBS, aparece <strong>IBS e CBS</strong>.</li>
+<li>Se o serviço já tem os códigos no cadastro, ou se a tabela da Receita só tem uma opção para ele, os dois campos já vêm preenchidos. É só conferir.</li>
+<li>Se aparecer <strong>Escolha…</strong>, escolha o código na lista. Ela mostra só o que a tabela da Receita aceita para aquele serviço e NBS; quando a NBS não está na tabela, mostra todos.</li>
+<li>Deixe marcado <strong>Guardar esta escolha no cadastro do serviço</strong> para o campo já vir preenchido na próxima nota.</li>
+<li>Clique em <strong>Emitir</strong>. Se ainda faltar algum código, o sistema avisa na tela e a nota não vai para a Receita.</li>
+</ol>
+<p>Precisa de um código diferente só desta vez? Troque na nota: o cadastro do serviço não muda.</p>
+<h4>Repetir mês anterior e Agendar notas</h4>
+<p>O mesmo quadro aparece em <strong>Editar</strong>, no Repetir mês anterior, e na janela de <strong>Agendar notas</strong>, depois de escolher o serviço. Um agendamento sem o código não é salvo, para a nota não parar no dia da emissão.</p>
+<h4>A nota já foi rejeitada por falta do código</h4>
+<p>Abra a nota em <strong>Notas</strong>, clique em <strong>Corrigir e reenviar</strong>, preencha o quadro <strong>IBS e CBS</strong> e clique em <strong>Emitir</strong>.</p>
+<p>Não sabe qual indicador usar? Confira com o contador da empresa: o sistema mostra as opções, mas não escolhe por você quando há mais de uma.</p>`,
   },
 ];
 

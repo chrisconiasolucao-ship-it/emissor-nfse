@@ -8,6 +8,8 @@ import { empresaAtual } from "@/lib/empresa-atual";
 import { codigoServico, documento } from "@/lib/formato";
 import { reais } from "@/lib/money";
 import { exigeObra, obraDaLinha } from "@/lib/nfse/obra";
+import { IbsCbsDoServicoEscolhido } from "@/components/campos-ibscbs-nota";
+import { ibsCbsParaTela, levaIbsCbs, servicoIbsCbs, type ServicoLista } from "@/lib/nfse/ibscbs-nota";
 import { CamposObra } from "@/components/campos-obra";
 import { descontoTela, EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { competenciaDe, somarMeses, textoAgenda } from "@/lib/recorrentes/agenda";
@@ -64,7 +66,7 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
       .select("id, situacao, competencia, valor_servico, numero_nfse, motivo_rejeicao, criado_em, recorrencia_id, tomador:tomador(nome), envios:envio_nota(canal, situacao, erro)")
       .eq("empresa_id", empresa.id).not("recorrencia_id", "is", null).gte("competencia", desde)
       .order("competencia", { ascending: false }).order("criado_em", { ascending: false }).limit(200),
-    db.from("empresa").select("regime_iss").eq("id", empresa.id).single(),
+    db.from("empresa").select("regime_iss, regime").eq("id", empresa.id).single(),
     // boletos ligados aos agendamentos (0038); sem o SQL, a consulta falha e a tela segue sem boletos
     db.from("boleto").select(COLUNAS_BOLETO).eq("empresa_id", empresa.id).eq("situacao", "ligado").not("recorrencia_id", "is", null).gte("competencia", desde).order("competencia", { ascending: false }).limit(1000),
   ]);
@@ -95,14 +97,15 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
   const issFixo = emp?.regime_iss === "sociedade_profissionais";
   const aConferir = pode ? await boletosParaConferir(empresa.id) : 0;
 
-  let form: null | { rec: Rec | null; tomadores: { id: string; nome: string; documento: string }[]; servicos: { id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string }[] } = null;
+  let form: null | { rec: Rec | null; ibscbs: Awaited<ReturnType<typeof ibsCbsParaTela>> | null; tomadores: { id: string; nome: string; documento: string }[]; servicos: ServicoLista[] } = null;
   if (pode && (busca.nova || busca.editar)) {
     const [{ data: tomadores }, { data: servicos }] = await Promise.all([
       db.from("tomador").select("id, nome, documento").eq("empresa_id", empresa.id).order("nome").limit(2000),
-      db.from("servico").select("id, nome, descricao, codigo_tributacao_nacional").eq("empresa_id", empresa.id).eq("ativo", true).order("nome", { nullsFirst: false }).order("descricao").limit(500),
+      db.from("servico").select("id, nome, descricao, codigo_tributacao_nacional, codigo_nbs, cclasstrib, cind_op").eq("empresa_id", empresa.id).eq("ativo", true).order("nome", { nullsFirst: false }).order("descricao").limit(500),
     ]);
     const rec = busca.editar ? lista.find((r) => r.id === busca.editar) ?? null : null;
-    if (busca.nova || rec) form = { rec, tomadores: tomadores ?? [], servicos: servicos ?? [] };
+    const valoresIbs = rec && levaIbsCbs(emp?.regime) ? await ibsCbsParaTela(db, { ...rec, competencia: rec.inicio }, emp?.regime) : null;
+    if (busca.nova || rec) form = { rec, ibscbs: valoresIbs, tomadores: tomadores ?? [], servicos: servicos ?? [] };
   }
   const excluindo = pode && busca.excluir ? lista.find((r) => r.id === busca.excluir) ?? null : null;
   const detalhando = busca.detalhes ? lista.find((r) => r.id === busca.detalhes) ?? null : null;
@@ -325,6 +328,8 @@ export default async function Agendadas({ searchParams }: { searchParams: Promis
                 </select>
               </label>
               {form.servicos.length === 0 && !r && <p className="msg alerta largo" style={{ margin: 0 }}>Nenhum serviço cadastrado. <Link href="/servicos?novo=1">Cadastre o serviço</Link> e volte aqui.</p>}
+              {levaIbsCbs(emp?.regime) && <IbsCbsDoServicoEscolhido servicos={form.servicos.map(servicoIbsCbs)}
+                atual={r && form.ibscbs ? { codigo: r.codigo_tributacao_nacional, nbs: String(r.codigo_nbs ?? ""), dados: { valores: form.ibscbs, servico: form.servicos.filter((s) => s.id === r.servico_id).map(servicoIbsCbs)[0] ?? null } } : null} />}
               <label className="largo">Descrição da nota<textarea name="descricao" defaultValue={r?.descricao ?? ""} required maxLength={2000} placeholder="Ex.: Honorários contábeis referentes a {mes}" /></label>
               <label>Valor fixo (R$)<input name="valor" defaultValue={r ? String(r.valor_servico).replace(".", ",") : ""} required inputMode="decimal" /></label>
               <label>Desconto incondicional (R$)<input name="desconto_incondicionado" defaultValue={descontoTela(r?.desconto_incondicionado)} inputMode="decimal" placeholder="0,00" /></label>

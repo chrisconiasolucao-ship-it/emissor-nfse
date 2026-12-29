@@ -14,6 +14,9 @@ import { empresaAtual } from "@/lib/empresa-atual";
 import { competenciaAtual } from "@/lib/importacao/repetir-mes";
 import { lerNfse, type ModeloNota } from "@/lib/nfse/nfse-parser";
 import { obraDaLinha, type Obra } from "@/lib/nfse/obra";
+import { codigo6 } from "@/lib/nfse/ibscbs-sugestao";
+import { ibsCbsParaTela, levaIbsCbs } from "@/lib/nfse/ibscbs-nota";
+import type { IbsCbsDaNota } from "@/components/campos-ibscbs-nota";
 import { avisoCompetenciaAnterior } from "@/lib/nfse/regra-municipio";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { dinheiro, reais } from "@/lib/money";
@@ -56,6 +59,9 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
   let v: Valores = { competencia: competenciaAtual().slice(0, 7) };
   let retido = false;
   let obra: Obra | null = null;
+  // IBS/CBS escolhido na nota de origem e o serviço dela (para completar o cadastro)
+  let escolhaIbs: { cclasstrib?: string | null; cind_op?: string | null } = {};
+  let servicoOrigem: string | null = null;
   let origem: "avulsa" | "modelo" = "avulsa";
   let titulo = "Nova nota";
 
@@ -89,6 +95,8 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
       };
       retido = Boolean(n.iss_retido);
       obra = obraDaLinha(n.obra);
+      escolhaIbs = { cclasstrib: n.cclasstrib, cind_op: n.cind_op };
+      servicoOrigem = n.servico_id ?? null;
       if (p.editar) {
         v.id = n.id;
         v.competencia = n.competencia?.slice(0, 7) ?? v.competencia;
@@ -188,6 +196,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
       };
       retido = Boolean(sv.iss_retido);
       servicoId = String(sv.id);
+      escolhaIbs = {};
       const cod = String(sv.codigo_tributacao_nacional ?? "");
       servicoEsc = { titulo: sv.nome || String(sv.descricao).slice(0, 80), codigo: codigoServico(cod), detalhe: sv.valor_padrao != null ? `valor padrão ${reais(sv.valor_padrao)}` : "sem valor padrão, informe o valor", origem: sv.origem ?? undefined };
     }
@@ -211,6 +220,18 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
   // o formulário aparece quando os três passos estão resolvidos (ou quando a nota vem de outra)
   const pronto = Boolean(emp && (travado || (tomadorEsc && servicoEsc)));
   const falta = !emp ? "a empresa" : !tomadorEsc && !servicoEsc ? "o tomador e o serviço" : !tomadorEsc ? "o tomador" : "o serviço";
+
+  let ibscbs: IbsCbsDaNota | null = null;
+  if (pronto && emp && levaIbsCbs(emp.regime)) {
+    const idServico = servicoId ?? servicoOrigem;
+    const [valores, { data: sv }] = await Promise.all([
+      ibsCbsParaTela(db, { empresa_id: emp.id, servico_id: idServico, codigo_tributacao_nacional: v.codigo_tributacao_nacional ?? "", codigo_nbs: v.codigo_nbs || null, competencia: `${v.competencia}-01`, ...escolhaIbs }, emp.regime),
+      idServico
+        ? db.from("servico").select("id, codigo_tributacao_nacional, codigo_nbs, cclasstrib, cind_op").eq("empresa_id", emp.id).eq("id", idServico).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    ibscbs = { valores, servico: sv ? { id: String(sv.id), codigo: String(sv.codigo_tributacao_nacional), nbs: sv.codigo_nbs, cclasstrib: codigo6(sv.cclasstrib), cindOp: codigo6(sv.cind_op) } : null };
+  }
 
   return (
     <>
@@ -272,7 +293,7 @@ export default async function NovaNota({ searchParams }: { searchParams: Promise
           <label>Número<input name="tomador_numero" defaultValue={v.tomador_numero} /></label>
           <label>Complemento<input name="tomador_complemento" defaultValue={v.tomador_complemento} /></label>
           <label>Bairro<input name="tomador_bairro" defaultValue={v.tomador_bairro} /></label>
-          <CamposServico codigo={v.codigo_tributacao_nacional} nbs={v.codigo_nbs} obra={obra} />
+          <CamposServico codigo={v.codigo_tributacao_nacional} nbs={v.codigo_nbs} obra={obra} ibscbsNota={ibscbs} />
           <label>Município da prestação<CampoMunicipio name="cod_municipio_prestacao" codigo={v.cod_municipio_prestacao || munPadrao} required /></label>
           <label className="largo">Descrição do serviço<textarea name="descricao" defaultValue={v.descricao} required maxLength={2000} /></label>
           <label>Valor (R$)<input name="valor" defaultValue={v.valor?.replace(".", ",")} required inputMode="decimal" /></label>

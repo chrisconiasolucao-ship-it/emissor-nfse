@@ -8,7 +8,7 @@ import { chaveMestra, decifrarArquivo, decifrarTexto, type Cifrado, type MetaCif
 import { abrirPfx, exigirValido } from "@/lib/crypto/pfx";
 import { logoDaEmpresa } from "@/lib/empresa/logo";
 import { itensDoCodigo } from "@/lib/catalogo";
-import { correlacaoVigente, modoIbsCbsDaEmpresa, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+import { comEscolhaDaNota, correlacaoVigente, modoIbsCbsDaEmpresa, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
 import { opSimpNacDoRegime } from "@/lib/empresa/regime";
 import { guardarValoresNfse } from "@/lib/nfse/adn-eventos";
 import { SefinClient, agenteMtls, transporteHttps } from "@/lib/nfse/sefin-client";
@@ -61,7 +61,7 @@ export async function entradaIbsCbs(db: SupabaseClient, nota: Linha, opSimpNac: 
     .map((sv) => ({ cClassTrib: s(sv.cclasstrib)?.trim() || null, cIndOp: s(sv.cind_op)?.trim() || null, cAtvSN: s(sv.cativ_sn)?.trim() || null }))
     .filter((sv) => sv.cClassTrib || sv.cIndOp || sv.cAtvSN);
   const distintos = new Set(comIbs.map((sv) => JSON.stringify(sv)));
-  const servico: EntradaIbsCbs["servico"] = distintos.size === 1 ? comIbs[0]! : null;
+  const servico = comEscolhaDaNota(distintos.size === 1 ? comIbs[0]! : null, { cClassTrib: s(nota.cclasstrib)?.trim() || null, cIndOp: s(nota.cind_op)?.trim() || null });
   let correlacao: EntradaIbsCbs["correlacao"] = [];
   let consulta = "";
   if (nota.codigo_nbs) {

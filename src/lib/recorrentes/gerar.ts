@@ -6,6 +6,7 @@ import type { NotaParaEnvio } from "@/lib/envio/arquivos";
 import { lerEmails } from "@/lib/envio/mensagens";
 import { dinheiro, lerValor, reais } from "@/lib/money";
 import { colunaObra, exigeObra, FALTA_OBRA, obraDaLinha } from "@/lib/nfse/obra";
+import { copiarIbsCbs } from "@/lib/nfse/ibscbs-sugestao";
 import { camposFiscaisNota, percentuaisDaLinha } from "@/lib/nfse/retencoes";
 import { competenciaDe, descricaoDoMes, proximaEmissao } from "./agenda";
 
@@ -27,6 +28,9 @@ export type Recorrencia = {
   desconto_condicionado?: string | number | null;
   /** 0044: dados da obra, nos serviços que exigem */
   obra?: unknown;
+  /** 0047: IBS/CBS escolhido no agendamento; vazio = o do serviço */
+  cclasstrib?: string | null;
+  cind_op?: string | null;
   dia: number;
   hora: string;
   inicio: string;
@@ -95,6 +99,7 @@ export async function criarNotaDaRecorrencia(db: SupabaseClient, r: Recorrencia,
       aliquota_iss: aliquota,
       ...fiscais,
       ...colunaObra(r.codigo_tributacao_nacional, r.obra),
+      ...copiarIbsCbs(r),
       criado_por: criadoPor,
     })
     .select("id")

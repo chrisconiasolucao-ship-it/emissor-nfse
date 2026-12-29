@@ -73,6 +73,20 @@ export function correlacaoVigente(
   return linhas.filter((l) => l.inicioVigencia.slice(0, 10) === versao).map(({ indOp, cClassTrib }) => ({ indOp, cClassTrib }));
 }
 
+/**
+ * O que foi escolhido na própria nota (0047) vale mais que o cadastro do serviço. Se a nota trocou a classificação e não
+ * tem indicador, o indicador do serviço é da classificação antiga e não serve.
+ */
+export function comEscolhaDaNota(servico: EntradaIbsCbs["servico"], nota: { cClassTrib: string | null; cIndOp: string | null }): EntradaIbsCbs["servico"] {
+  if (!nota.cClassTrib && !nota.cIndOp) return servico;
+  const trocou = Boolean(nota.cClassTrib && servico?.cClassTrib && nota.cClassTrib !== servico.cClassTrib);
+  return {
+    cClassTrib: nota.cClassTrib ?? servico?.cClassTrib ?? null,
+    cIndOp: nota.cIndOp ?? (trocou ? null : (servico?.cIndOp ?? null)),
+    cAtvSN: servico?.cAtvSN ?? null,
+  };
+}
+
 /** Decide os códigos de IBS/CBS da nota. null quando desligado. Lança ErroCadastroDps quando falta escolha no cadastro. */
 export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undefined): IbsCbsDps | null {
   if (modo === "desligado") return null;
@@ -83,15 +97,15 @@ export function resolverIbsCbs(modo: ModoIbsCbs, e: EntradaIbsCbs | null | undef
   if (!cClassTrib) {
     throw new ErroCadastroDps(
       validos.length
-        ? "O código NBS deste serviço tem mais de uma classificação do IBS/CBS (cClassTrib). Escolha a classificação no cadastro do serviço."
-        : `Informe a classificação do IBS/CBS (cClassTrib) no cadastro do serviço: a NBS da nota não tem correlação oficial.${e.consulta ? ` (${e.consulta}${e.correlacao.length ? `; cClassTrib sem CST: ${e.correlacao.map((c) => c.cClassTrib).join(", ")}` : ""})` : ""}`,
+        ? "O código NBS deste serviço tem mais de uma classificação do IBS/CBS (cClassTrib). Escolha a classificação no quadro IBS e CBS da nota ou no cadastro do serviço."
+        : `Informe a classificação do IBS/CBS (cClassTrib) no quadro IBS e CBS da nota ou no cadastro do serviço: a NBS da nota não tem correlação oficial.${e.consulta ? ` (${e.consulta}${e.correlacao.length ? `; cClassTrib sem CST: ${e.correlacao.map((c) => c.cClassTrib).join(", ")}` : ""})` : ""}`,
     );
   }
   const cst = e.cstDoCclasstrib[cClassTrib];
-  if (!cst) throw new ErroCadastroDps(`A classificação ${cClassTrib} não vale para NFS-e. Corrija o cClassTrib no cadastro do serviço.`);
+  if (!cst) throw new ErroCadastroDps(`A classificação ${cClassTrib} não vale para NFS-e. Corrija o cClassTrib no quadro IBS e CBS da nota ou no cadastro do serviço.`);
 
   const cIndOp = e.servico?.cIndOp || unico(validos.filter((c) => c.cClassTrib === cClassTrib).map((c) => c.indOp));
-  if (!cIndOp) throw new ErroCadastroDps("Escolha o indicador da operação do IBS/CBS (cIndOp) no cadastro do serviço.");
+  if (!cIndOp) throw new ErroCadastroDps("Escolha o indicador da operação do IBS/CBS (cIndOp) no quadro IBS e CBS da nota ou no cadastro do serviço.");
 
   if (modo === "grupo") return { cIndOp, cst, cClassTrib, regApIBSCBSSN: null, cAtvSN: null };
 

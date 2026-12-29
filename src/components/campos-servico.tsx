@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CamposIbsCbsServico, type ValoresIbsCbsServico } from "@/components/campos-ibscbs-servico";
+import { CamposIbsCbsNota, type IbsCbsDaNota } from "@/components/campos-ibscbs-nota";
 import { CamposObra } from "@/components/campos-obra";
 import { ComboBusca } from "@/components/combo-busca";
 import { exigeObra, type Obra } from "@/lib/nfse/obra";
@@ -13,7 +14,7 @@ const rotulo = (o: Opcao) => `${o.codigo} — ${o.descricao}`;
  * Código de tributação nacional (busca pela descrição ou pelo código) e NBS (lista só as NBS aceitas para o
  * código escolhido, pela correlação item × NBS; com uma só, já vem marcada).
  */
-export function CamposServico({ codigo, nbs, ibscbs, regimeGeral, obra }: { codigo?: string; nbs?: string; /** mostra os campos de IBS/CBS (cadastro do serviço) */ ibscbs?: ValoresIbsCbsServico; /** empresa do Lucro Presumido/Real: sem os campos do Simples */ regimeGeral?: boolean; /** na nota: mostra os Dados da obra quando o código exige (null = ainda sem obra) */ obra?: Obra | null }) {
+export function CamposServico({ codigo, nbs, ibscbs, regimeGeral, obra, ibscbsNota }: { codigo?: string; nbs?: string; /** mostra os campos de IBS/CBS (cadastro do serviço) */ ibscbs?: ValoresIbsCbsServico; /** empresa do Lucro Presumido/Real: sem os campos do Simples */ regimeGeral?: boolean; /** na nota: mostra os Dados da obra quando o código exige (null = ainda sem obra) */ obra?: Obra | null; /** na nota: quadro IBS e CBS, quando a empresa manda IBS/CBS */ ibscbsNota?: IbsCbsDaNota | null }) {
   const [texto, setTexto] = useState(codigo ?? "");
   const [cod, setCod] = useState(codigo ?? "");
   const [opcoes, setOpcoes] = useState<Opcao[]>([]);
@@ -68,6 +69,9 @@ export function CamposServico({ codigo, nbs, ibscbs, regimeGeral, obra }: { codi
         </select>
       </label>
       {obra !== undefined && exigeObra(cod) && <CamposObra obra={obra} tomador />}
+      {/* trocou o código ou a NBS: os valores que vieram do serviço não valem mais, começa pela tabela oficial */}
+      {ibscbsNota && cod && <CamposIbsCbsNota key={`${cod}-${nbsEscolhida}`} codigo={cod} nbs={nbsEscolhida}
+        dados={cod === codigo && (!nbs || nbsEscolhida === nbs) ? ibscbsNota : { valores: { cclasstrib: null, cindOp: null } }} />}
       {ibscbs && <CamposIbsCbsServico codigo={cod} nbs={nbsEscolhida} valores={ibscbs} regimeGeral={regimeGeral} />}
     </>
   );
