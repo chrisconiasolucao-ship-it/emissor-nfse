@@ -133,6 +133,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "A **Apuração do mês** agora mostra só o movimento do mês. A **credencial da Receita** e as **receitas e folhas anteriores** foram para **Configurações**, logo abaixo no menu.",
     link: (p) => (eEscritorio(p) && temModulo(p, "das") ? "/das/configuracoes" : null),
   },
+  {
+    id: "2026-12-apagar-notas",
+    ajuda: "apagar-notas",
+    data: "2026-12-29",
+    titulo: "Apagar notas que não foram emitidas",
+    icone: "🗑️",
+    texto: "Em **Notas**, os **rascunhos** e as notas **rejeitadas** agora têm o botão **Apagar**. Dá para marcar várias e apagar de uma vez. Nota autorizada continua protegida.",
+    link: (p) => (temModulo(p, "emissor") ? "/notas?de=&ate=" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

@@ -359,6 +359,29 @@ const NOVAS: Secao[] = [
 </ol>
 <p>As notas já emitidas não mudam. As <strong>notas agendadas</strong> que usam um serviço arquivado <strong>continuam saindo</strong>: para parar, clique em <strong>Pausar</strong> no agendamento (passo 10). Se a busca no ADN encontrar de novo um serviço arquivado, com o mesmo código e a mesma descrição, ele continua arquivado.</p>`,
   },
+  {
+    id: "apagar-notas",
+    titulo: "26. Apagar rascunhos e notas rejeitadas",
+    html: `<p>Nota que não chegou a ser emitida pode sair da lista: o <strong>rascunho</strong> e a <strong>rejeitada</strong>. Isso não muda nada na Receita.</p>
+<h4>Apagar uma</h4>
+<ol>
+<li>Abra a empresa e clique em <strong>Notas</strong> no menu.</li>
+<li>Na linha da nota, clique em <strong>Apagar</strong> e confirme em <strong>Sim</strong>.</li>
+</ol>
+<h4>Apagar várias de uma vez</h4>
+<ol>
+<li>Marque a caixa ao lado de cada nota. A caixa do cabeçalho marca todos os rascunhos e rejeitadas que aparecem na lista.</li>
+<li>Clique em <strong>Apagar N notas</strong>, acima da lista, e confirme em <strong>Sim, apagar</strong>.</li>
+</ol>
+<p><strong>Atenção:</strong> não dá para desfazer. Se a nota ainda precisa sair, use <strong>Corrigir</strong> em vez de apagar.</p>
+<h4>O que não pode ser apagado</h4>
+<ul>
+<li><strong>Nota autorizada</strong>: ela existe na Receita. Abra a nota e use <strong>Cancelar</strong> ou <strong>Substituir</strong>.</li>
+<li><strong>Rejeitada por “Receita indisponível”</strong> ou porque a Receita já tem uma nota com o mesmo número: a nota pode ter sido emitida. Na primeira, clique em <strong>Corrigir</strong> e emita de novo, que o sistema confere antes; na segunda, confira no portal da NFS-e.</li>
+<li><strong>Rascunho agendado</strong> que ainda vai sair neste mês: clique em <strong>Pausar</strong> no agendamento (passo 10) e depois apague.</li>
+</ul>
+<p>O boleto que estava anexado à nota apagada não se perde: ele volta para <strong>Vincular boletos</strong>, para conferir.</p>`,
+  },
 ];
 
 /** Ordem do manual: passos 1 a 9, passos 10 em diante e, no fim, as Dúvidas comuns. */
