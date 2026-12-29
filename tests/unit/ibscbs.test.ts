@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ErroCadastroDps } from "@/lib/nfse/dps-builder";
-import { resolverIbsCbs, sugerirIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+import { comEscolhaDaNota, resolverIbsCbs, sugerirIbsCbs, type EntradaIbsCbs } from "@/lib/nfse/ibscbs";
+import { copiarIbsCbs } from "@/lib/nfse/ibscbs-sugestao";
 
 const base: EntradaIbsCbs = {
   opSimpNac: 3,
@@ -45,5 +46,29 @@ describe("IBS/CBS do Simples (NT 009)", () => {
   it("sugestão da tela só preenche quando é única", () => {
     expect(sugerirIbsCbs(base.correlacao)).toEqual({ cClassTrib: "200052", cIndOp: "100301" });
     expect(sugerirIbsCbs([...base.correlacao, { indOp: "050101", cClassTrib: "000001" }])).toEqual({ cClassTrib: null, cIndOp: null });
+  });
+});
+
+describe("IBS/CBS escolhido na própria nota (0047)", () => {
+  const servico = { cClassTrib: "000001", cIndOp: "100301", cAtvSN: "09" };
+  it("sem escolha na nota, vale o serviço", () => {
+    expect(comEscolhaDaNota(servico, { cClassTrib: null, cIndOp: null })).toBe(servico);
+    expect(comEscolhaDaNota(null, { cClassTrib: null, cIndOp: null })).toBeNull();
+  });
+  it("serviço sem indicador: o da nota completa e a nota passa a resolver", () => {
+    const semIndicador = { ...base, correlacao: [{ indOp: "100301", cClassTrib: "200052" }, { indOp: "050101", cClassTrib: "200052" }] };
+    expect(() => resolverIbsCbs("grupo", semIndicador)).toThrow(/cIndOp/);
+    const r = resolverIbsCbs("grupo", { ...semIndicador, servico: comEscolhaDaNota(null, { cClassTrib: "200052", cIndOp: "050101" }) });
+    expect(r).toMatchObject({ cClassTrib: "200052", cIndOp: "050101" });
+  });
+  it("a nota vale mais que o serviço e a atividade do Simples continua a do serviço", () => {
+    expect(comEscolhaDaNota(servico, { cClassTrib: null, cIndOp: "050101" })).toEqual({ cClassTrib: "000001", cIndOp: "050101", cAtvSN: "09" });
+  });
+  it("classificação trocada na nota não herda o indicador da antiga", () => {
+    expect(comEscolhaDaNota(servico, { cClassTrib: "200052", cIndOp: null })).toMatchObject({ cClassTrib: "200052", cIndOp: null });
+  });
+  it("copiar para repetir ou agendar: só cita as colunas quando há escolha", () => {
+    expect(copiarIbsCbs({})).toEqual({});
+    expect(copiarIbsCbs({ cclasstrib: null, cind_op: "050101" })).toEqual({ cclasstrib: null, cind_op: "050101" });
   });
 });

@@ -17,6 +17,7 @@ import { type CodigoCancelamento } from "@/lib/nfse/evento-builder";
 import { aprenderDaNfse, guardarServico } from "@/lib/cadastros/aprender";
 import { cancelarNaReceita } from "@/lib/fila/cancelamento";
 import { dispararFila } from "@/lib/fila/disparar";
+import { colunasIbsCbs, faltaIbsCbs, guardarIbsCbsNoServico, ibsCbsDoFormulario, levaIbsCbs } from "@/lib/nfse/ibscbs-nota";
 import { camposFiscaisNota, lerPercentual, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { colunaObra, exigeObra, FALTA_OBRA, obraDaLinha, obraDoFormulario } from "@/lib/nfse/obra";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -157,7 +158,7 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
   });
   const valor = dinheiro(d.valor);
   const competencia = `${d.competencia}-01`;
-  const { data: emp } = await db.from("empresa").select("regime_iss").eq("id", d.empresa_id).single();
+  const { data: emp } = await db.from("empresa").select("regime_iss, regime").eq("id", d.empresa_id).single();
   if (emp?.regime_iss === "sociedade_profissionais" && d.iss_retido) {
     return { erro: "Esta empresa tem ISS fixo (sociedade de profissionais): o tomador não retém ISS. Desmarque o ISS retido." };
   }
@@ -169,6 +170,14 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }
+  const ibs = levaIbsCbs(emp?.regime) ? ibsCbsDoFormulario(form) : null;
+  const paraIbs = { empresa_id: d.empresa_id, servico_id: d.servico_id ?? null, codigo_tributacao_nacional: d.codigo_tributacao_nacional, codigo_nbs: d.codigo_nbs, competencia };
+  if (d.acao === "emitir") {
+    // antes de gravar: com erro a pessoa completa na mesma tela, sem deixar rascunho sobrando
+    const falta = await faltaIbsCbs(db, { ...paraIbs, cclasstrib: ibs?.cclasstrib, cind_op: ibs?.cind_op }, emp?.regime);
+    if (falta) return { erro: falta };
+  }
+  if (ibs?.guardarEm) await guardarIbsCbsNoServico(db, d.empresa_id, ibs.guardarEm, d.codigo_tributacao_nacional, ibs);
   // serviço novo digitado na nota entra no cadastro (sem duplicar código + descrição)
   if (d.guardar_servico && !d.servico_id) {
     await guardarServico(db, d.empresa_id, {
@@ -180,6 +189,7 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
       aliquota_iss: d.iss_retido ? lerValor(d.aliquota_iss!).toFixed(2) : null,
       ...Object.fromEntries(TRIBUTOS_RETIDOS.map((t) => [`pct_ret_${t}`, pct[t] ?? null])),
       valor_padrao: valor,
+      ...(ibs ? { cclasstrib: ibs.cclasstrib, cind_op: ibs.cind_op } : {}),
       origem: "nota",
     }).catch((e) => console.error(JSON.stringify({ acao: "guardar_servico", erro: e instanceof Error ? e.message : String(e) })));
   }
@@ -201,6 +211,7 @@ export async function salvarNota(_: Estado, form: FormData): Promise<Estado> {
     codigo_motivo_substituicao: d.codigo_motivo_substituicao ?? null,
     motivo_substituicao: d.motivo_substituicao,
     ...colunaObra(d.codigo_tributacao_nacional, ob.obra),
+    ...(ibs ? await colunasIbsCbs(db, paraIbs, emp?.regime, ibs) : {}),
   };
 
   let id = d.id;
@@ -229,6 +240,9 @@ async function enfileirar(db: Db, perfil: Awaited<ReturnType<typeof perfilAtual>
   if (e0 || !n) return { erro: "Nota não encontrada." };
   if (n.situacao !== "rascunho" && n.situacao !== "rejeitada") return { erro: "Esta nota já foi enviada." };
   if (exigeObra(n.codigo_tributacao_nacional) && !obraDaLinha(n.obra)) return { erro: `${FALTA_OBRA} Abra a nota em Editar e preencha.` };
+  const { data: emp } = await db.from("empresa").select("regime").eq("id", empresaId).single();
+  const falta = await faltaIbsCbs(db, n, emp?.regime);
+  if (falta) return { erro: falta };
   const { data: outras } = await db
     .from("nota")
     .select("id, empresa_id, tomador_id, valor_servico, descricao, competencia, situacao")
@@ -436,10 +450,10 @@ export async function salvarRascunhoRapido(_: Estado, form: FormData): Promise<E
   const d = r.data;
   exigir(podeEmitir(perfil, d.empresa_id));
   const db = await supabaseServidor();
-  const { data: atual } = await db.from("nota").select("situacao, codigo_tributacao_nacional").eq("empresa_id", d.empresa_id).eq("id", d.id).maybeSingle();
+  const { data: atual } = await db.from("nota").select("situacao, servico_id, codigo_tributacao_nacional, codigo_nbs").eq("empresa_id", d.empresa_id).eq("id", d.id).maybeSingle();
   if (!atual) return { erro: "Rascunho não encontrado." };
   if (atual.situacao !== "rascunho" && atual.situacao !== "rejeitada") return { erro: "Esta nota já foi enviada e não pode mais ser editada." };
-  const { data: emp } = await db.from("empresa").select("regime_iss").eq("id", d.empresa_id).single();
+  const { data: emp } = await db.from("empresa").select("regime_iss, regime").eq("id", d.empresa_id).single();
   if (emp?.regime_iss === "sociedade_profissionais" && d.iss_retido) return { erro: "Esta empresa tem ISS fixo (sociedade de profissionais): o tomador não retém ISS. Desmarque o ISS retido." };
   const { data: tom } = await db.from("tomador").select("id").eq("empresa_id", d.empresa_id).eq("id", d.tomador_id).maybeSingle();
   if (!tom) return { erro: "Tomador não encontrado nos cadastros desta empresa." };
@@ -479,6 +493,11 @@ export async function salvarRascunhoRapido(_: Estado, form: FormData): Promise<E
     if ("erro" in ob) return { erro: ob.erro };
     if (!ob.obra && d.acao === "emitir") return { erro: FALTA_OBRA };
     campos.obra = ob.obra;
+  }
+  const ibs = levaIbsCbs(emp?.regime) ? ibsCbsDoFormulario(form) : null;
+  if (ibs) {
+    if (ibs.guardarEm) await guardarIbsCbsNoServico(db, d.empresa_id, ibs.guardarEm, codigo, ibs);
+    Object.assign(campos, await colunasIbsCbs(db, { ...atual, ...campos, empresa_id: d.empresa_id }, emp?.regime, ibs));
   }
   const { error } = await db.from("nota").update(campos).eq("empresa_id", d.empresa_id).eq("id", d.id).in("situacao", ["rascunho", "rejeitada"]);
   if (error) return { erro: error.message };

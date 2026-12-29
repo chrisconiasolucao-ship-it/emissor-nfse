@@ -133,6 +133,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "A **Apuração do mês** agora mostra só o movimento do mês. A **credencial da Receita** e as **receitas e folhas anteriores** foram para **Configurações**, logo abaixo no menu.",
     link: (p) => (eEscritorio(p) && temModulo(p, "das") ? "/das/configuracoes" : null),
   },
+  {
+    id: "2026-12-indop-na-nota",
+    ajuda: "ibscbs-nota",
+    data: "2026-12-29",
+    titulo: "IndOp direto na nota",
+    icone: "🧩",
+    texto: "Nas empresas que mandam **IBS e CBS**, a **classificação** e o **indicador da operação (IndOp)** agora aparecem na própria nota. Se o serviço já tem, eles vêm preenchidos; se não tem, escolha ali mesmo e o sistema **guarda no cadastro do serviço** para a próxima.",
+    link: (p) => (temModulo(p, "emissor") ? "/notas/nova" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

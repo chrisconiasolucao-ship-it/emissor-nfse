@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { dinheiro, lerValor } from "@/lib/money";
 import { colunaObra, obraDaLinha, type Obra } from "@/lib/nfse/obra";
+import { copiarIbsCbs, type EscolhaIbsCbs } from "@/lib/nfse/ibscbs-sugestao";
 import { lerNfse } from "@/lib/nfse/nfse-parser";
 import { camposFiscaisNota, lerPercentual, percentuaisDaLinha, TRIBUTOS_RETIDOS, type DescontosNota, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { semDuplicadas } from "@/lib/notas/importadas";
@@ -92,6 +93,8 @@ export type Candidata = {
   /** desconto incondicional e condicional da nota de origem, em reais */
   descontos: DescontosNota;
   obra: Obra | null;
+  /** IBS/CBS escolhido na nota de origem, quando diferente do cadastro do serviço */
+  ibscbs?: Partial<EscolhaIbsCbs>;
 };
 
 type Db = { from: (t: string) => any; storage: { from: (b: string) => any } }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -158,6 +161,7 @@ export async function notasParaRepetir(db: Db, empresaId: string, competencia: s
       retencoes: percentuaisDaLinha(n),
       descontos: { incondicionado: dinheiro(String(n.desconto_incondicionado ?? "0")), condicionado: dinheiro(String(n.desconto_condicionado ?? "0")) },
       obra: obraDaLinha(n.obra),
+      ibscbs: copiarIbsCbs(n),
     };
   });
 
@@ -289,6 +293,7 @@ export async function repetirEscolhidas(db: Db, empresaId: string, competencia: 
         aliquota_iss: c.issRetido ? c.aliquotaIss : null,
         ...fiscais,
         ...colunaObra(c.codigoTributacaoNacional, c.obra),
+        ...c.ibscbs,
         documento_origem_id: c.documentoId,
         importacao_id: importacaoId,
         criado_por: usuarioId,

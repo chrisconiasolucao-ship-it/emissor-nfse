@@ -8,6 +8,8 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { dispararFila } from "@/lib/fila/disparar";
 import { dinheiro, lerValor } from "@/lib/money";
 import { colunaObra, exigeObra, FALTA_OBRA, obraDaLinha, obraDoFormulario } from "@/lib/nfse/obra";
+import { colunasIbsCbs, faltaIbsCbs, guardarIbsCbsNoServico, ibsCbsDoFormulario, levaIbsCbs } from "@/lib/nfse/ibscbs-nota";
+import { copiarIbsCbs } from "@/lib/nfse/ibscbs-sugestao";
 import { camposFiscaisNota, lerPercentual, TRIBUTOS_RETIDOS, type PercentuaisRetencao } from "@/lib/nfse/retencoes";
 import { competenciaDe, proximaEmissao } from "@/lib/recorrentes/agenda";
 import { criarNotaDaRecorrencia, type Recorrencia } from "@/lib/recorrentes/gerar";
@@ -89,7 +91,7 @@ export async function salvarRecorrencia(_: Estado, form: FormData): Promise<Esta
 
   const [{ data: tom }, { data: emp }] = await Promise.all([
     db.from("tomador").select("id").eq("empresa_id", d.empresa_id).eq("id", d.tomador_id).maybeSingle(),
-    db.from("empresa").select("regime_iss, cod_municipio").eq("id", d.empresa_id).single(),
+    db.from("empresa").select("regime_iss, regime, cod_municipio").eq("id", d.empresa_id).single(),
   ]);
   if (!tom) return { erro: "Cliente (tomador) não encontrado nos cadastros desta empresa." };
   if (emp?.regime_iss === "sociedade_profissionais" && d.iss_retido) return { erro: "Esta empresa tem ISS fixo (sociedade de profissionais): o tomador não retém ISS. Desmarque o ISS retido." };
@@ -130,6 +132,16 @@ export async function salvarRecorrencia(_: Estado, form: FormData): Promise<Esta
   }
 
   const inicio = `${d.inicio}-01`;
+  // IBS/CBS: falta aparece agora, e não no dia em que a nota sairia sozinha
+  const ibs = levaIbsCbs(emp?.regime) ? ibsCbsDoFormulario(form) : null;
+  const paraIbs = { ...(atual ?? {}), ...campos, empresa_id: d.empresa_id, competencia: inicio };
+  const falta = await faltaIbsCbs(db, ibs ? { ...paraIbs, cclasstrib: ibs.cclasstrib, cind_op: ibs.cind_op } : paraIbs, emp?.regime);
+  if (falta) return { erro: falta };
+  if (ibs) {
+    const codigo = String(campos.codigo_tributacao_nacional ?? atual?.codigo_tributacao_nacional ?? "");
+    if (ibs.guardarEm) await guardarIbsCbsNoServico(db, d.empresa_id, ibs.guardarEm, codigo, ibs);
+    Object.assign(campos, await colunasIbsCbs(db, paraIbs, emp?.regime, ibs));
+  }
   const fim = d.fim ? `${d.fim}-01` : null;
   const hora = `${d.hora}:00`;
   const ativa = atual ? atual.ativa : true;
@@ -250,6 +262,7 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
     .eq("empresa_id", d.empresa_id)
     .in("id", ids)
     .in("situacao", ["rascunho", "rejeitada"]);
+  const { data: emp } = await db.from("empresa").select("regime").eq("id", d.empresa_id).single();
   const admin = supabaseAdmin();
   const hora = `${d.hora}:00`;
   const agora = new Date();
@@ -265,6 +278,8 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
       continue;
     }
     if (exigeObra(String(n.codigo_tributacao_nacional)) && !obraDaLinha(n.obra)) { paradas.push(`${nome}: faltam os Dados da obra (abra em Editar)`); continue; }
+    const faltaIbs = await faltaIbsCbs(db, n, emp?.regime);
+    if (faltaIbs) { paradas.push(`${nome}: ${faltaIbs} (abra em Editar)`); continue; }
     const competenciaRascunho = String(n.competencia);
     const inicio = d.inicio ? `${d.inicio}-01` : competenciaRascunho;
     if (inicio < competenciaRascunho) { paradas.push(`${nome}: o primeiro mês é antes da competência do rascunho`); continue; }
@@ -289,6 +304,7 @@ export async function agendarRascunhos(_: Estado, form: FormData): Promise<Estad
         desconto_incondicionado: n.desconto_incondicionado ?? 0,
         desconto_condicionado: n.desconto_condicionado ?? 0,
         ...colunaObra(String(n.codigo_tributacao_nacional), n.obra),
+        ...copiarIbsCbs(n),
         dia: d.dia,
         hora,
         inicio,

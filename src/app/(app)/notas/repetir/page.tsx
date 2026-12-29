@@ -10,6 +10,8 @@ import { codigoServico, documento } from "@/lib/formato";
 import { competenciaAtual, mesAnterior, notasParaRepetir } from "@/lib/importacao/repetir-mes";
 import { reais } from "@/lib/money";
 import { exigeObra, obraDaLinha } from "@/lib/nfse/obra";
+import { IbsCbsDoServicoEscolhido } from "@/components/campos-ibscbs-nota";
+import { ibsCbsParaTela, levaIbsCbs, servicoIbsCbs, type ServicoLista } from "@/lib/nfse/ibscbs-nota";
 import { CamposObra } from "@/components/campos-obra";
 import { descontoTela, EXEMPLO_RETENCAO, percentuaisDaLinha, ROTULO_RETENCAO, TRIBUTOS_RETIDOS } from "@/lib/nfse/retencoes";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -47,7 +49,7 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
     db.from("nota")
       .select("id, situacao, descricao, valor_servico, codigo_tributacao_nacional, iss_retido, valor_liquido, motivo_rejeicao, numero_nfse, criado_em, recorrencia_id, tomador:tomador(nome, documento)")
       .eq("empresa_id", empresa.id).eq("competencia", para).eq("origem", "repeticao").order("criado_em"),
-    db.from("empresa").select("regime_iss").eq("id", empresa.id).single(),
+    db.from("empresa").select("regime_iss, regime").eq("id", empresa.id).single(),
   ]);
   const notas = (doMes ?? []).map((n) => ({ ...n, tomador: n.tomador as unknown as { nome: string; documento: string } | null }));
   const aConferir = notas.filter((n) => n.situacao === "rascunho" || n.situacao === "rejeitada");
@@ -65,14 +67,14 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
   const apagando = busca.apagar && pode ? aConferir.find((n) => n.id === busca.apagar && n.situacao === "rascunho") ?? null : null;
 
   // janela de edição rápida (?editar=<id>)
-  let edicao: null | { nota: Record<string, unknown>; tomadores: { id: string; nome: string; documento: string }[]; servicos: { id: string; nome: string | null; descricao: string; codigo_tributacao_nacional: string }[] } = null;
+  let edicao: null | { nota: Record<string, unknown>; ibscbs: Awaited<ReturnType<typeof ibsCbsParaTela>> | null; tomadores: { id: string; nome: string; documento: string }[]; servicos: ServicoLista[] } = null;
   if (busca.editar && pode) {
     const [{ data: nota }, { data: tomadores }, { data: servicos }] = await Promise.all([
       db.from("nota").select("*").eq("empresa_id", empresa.id).eq("id", busca.editar).in("situacao", ["rascunho", "rejeitada"]).maybeSingle(),
       db.from("tomador").select("id, nome, documento").eq("empresa_id", empresa.id).order("nome").limit(2000),
-      db.from("servico").select("id, nome, descricao, codigo_tributacao_nacional").eq("empresa_id", empresa.id).eq("ativo", true).order("nome", { nullsFirst: false }).order("descricao").limit(500),
+      db.from("servico").select("id, nome, descricao, codigo_tributacao_nacional, codigo_nbs, cclasstrib, cind_op").eq("empresa_id", empresa.id).eq("ativo", true).order("nome", { nullsFirst: false }).order("descricao").limit(500),
     ]);
-    if (nota) edicao = { nota, tomadores: tomadores ?? [], servicos: servicos ?? [] };
+    if (nota) edicao = { nota, ibscbs: levaIbsCbs(emp?.regime) ? await ibsCbsParaTela(db, nota, emp?.regime) : null, tomadores: tomadores ?? [], servicos: servicos ?? [] };
   }
 
   return (
@@ -254,6 +256,8 @@ export default async function RepetirMes({ searchParams }: { searchParams: Promi
                   {edicao.servicos.map((s) => <option key={s.id} value={s.id}>{codigoServico(s.codigo_tributacao_nacional)} · {s.nome || s.descricao.slice(0, 60)}</option>)}
                 </select>
               </label>
+              {edicao.ibscbs && <IbsCbsDoServicoEscolhido servicos={edicao.servicos.map(servicoIbsCbs)}
+                atual={{ codigo: String(n.codigo_tributacao_nacional ?? ""), nbs: String(n.codigo_nbs ?? ""), dados: { valores: edicao.ibscbs, servico: edicao.servicos.filter((s) => s.id === n.servico_id).map(servicoIbsCbs)[0] ?? null } }} />}
               <label>Competência<input type="month" name="competencia" defaultValue={String(n.competencia ?? para).slice(0, 7)} required /></label>
               <label>Valor (R$)<input name="valor" defaultValue={String(n.valor_servico ?? "").replace(".", ",")} required inputMode="decimal" /></label>
               <label>Desconto incondicional (R$)<input name="desconto_incondicionado" defaultValue={descontoTela(n.desconto_incondicionado)} inputMode="decimal" placeholder="0,00" /></label>
