@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { dinheiro, lerValor } from "@/lib/money";
+import { contribuicoesRetidas } from "./retencoes";
 
 /**
  * Leitura dos tributos de uma NFS-e (XML do ADN, XML enviado ou XML autorizado deste sistema) e dos eventos
@@ -45,10 +46,6 @@ export type ValoresNfse = {
   valor_ibs: string | null;
 };
 
-/** tpRetPisCofins: quais códigos dizem que o PIS / a COFINS foram retidos (v1.00 usa 1; v1.01 usa 3 a 9). */
-const PIS_RETIDO = new Set(["1", "3", "4", "5", "9"]);
-const COFINS_RETIDO = new Set(["1", "3", "4", "6", "7"]);
-
 export function lerValoresNfse(xml: string): ValoresNfse {
   const raiz = no(parser.parse(xml));
   const inf = no(no(raiz.NFSe).infNFSe);
@@ -60,7 +57,13 @@ export function lerValoresNfse(xml: string): ValoresNfse {
   const tribMun = no(trib.tribMun);
   const tribFed = no(trib.tribFed);
   const piscofins = no(tribFed.piscofins);
-  const tpRetPC = txt(piscofins.tpRetPisCofins) ?? "";
+  const contrib = contribuicoesRetidas({
+    tpRet: txt(piscofins.tpRetPisCofins),
+    vPis: valor(piscofins.vPis),
+    vCofins: valor(piscofins.vCofins),
+    vRetCSLL: valor(tribFed.vRetCSLL),
+    base: valor(piscofins.vBCPisCofins) ?? valor(no(valoresDps.vServPrest).vServ),
+  });
   const tpRetIss = txt(tribMun.tpRetISSQN);
   const id = txt(inf["@Id"]);
   const totCIBS = no(no(inf.IBSCBS).totCIBS);
@@ -77,9 +80,9 @@ export function lerValoresNfse(xml: string): ValoresNfse {
     iss_retido: tpRetIss === "2" || tpRetIss === "3",
     ret_inss: positivoOuNull(valor(tribFed.vRetCP)),
     ret_irrf: positivoOuNull(valor(tribFed.vRetIRRF)),
-    ret_csll: positivoOuNull(valor(tribFed.vRetCSLL)),
-    ret_pis: PIS_RETIDO.has(tpRetPC) ? positivoOuNull(valor(piscofins.vPis)) : null,
-    ret_cofins: COFINS_RETIDO.has(tpRetPC) ? positivoOuNull(valor(piscofins.vCofins)) : null,
+    ret_csll: contrib.csll,
+    ret_pis: contrib.pis,
+    ret_cofins: contrib.cofins,
     total_retido: valor(valoresNfse.vTotalRet),
     valor_liquido: valor(valoresNfse.vLiq),
     chave_substituida: txt(no(infDps.subst).chSubstda),

@@ -44,6 +44,17 @@ describe("lerValoresNfse", () => {
     expect(v.ret_csll).toBe("13.50");
   });
 
+  it("vRetCSLL com a soma (NT 007): reparte sem contar o PIS/COFINS duas vezes", () => {
+    const soma = comTributos.replace("<vRetCSLL>13.50</vRetCSLL>", "<vRetCSLL>62.78</vRetCSLL>");
+    const v = lerValoresNfse(soma);
+    expect([v.ret_pis, v.ret_cofins, v.ret_csll]).toEqual(["8.78", "40.50", "13.50"]);
+    // Lucro Real: vPis/vCofins próprios (1,65%/7,6%) não são o retido
+    const real = lerValoresNfse(soma.replace("<vPis>8.78</vPis><vCofins>40.50</vCofins>", "<vPis>22.28</vPis><vCofins>102.60</vCofins>"));
+    expect([real.ret_pis, real.ret_cofins, real.ret_csll]).toEqual(["8.78", "40.50", "13.50"]);
+    const soPis = lerValoresNfse(soma.replace("<tpRetPisCofins>3<", "<tpRetPisCofins>5<").replace("62.78", "8.78"));
+    expect([soPis.ret_pis, soPis.ret_cofins, soPis.ret_csll]).toEqual(["8.78", null, null]);
+  });
+
   it("recusa XML que não é NFS-e", () => {
     expect(() => lerValoresNfse("<evento/>")).toThrow();
   });

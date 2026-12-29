@@ -65,6 +65,9 @@ describe("leiaute da produção (1.00 até 07/12/2026)", () => {
     const { xml } = montarDps({ ...base, ambiente: "producao", valores: { valorServico: "1000.00", issRetido: true, aliquotaIss: "2", retencoes: { inss: "11", irrf: "1.5", csll: "1", pis: "0.65", cofins: "3" } } });
     const v = validarXsd(xml, XSD_100);
     expect(v.saida).not.toMatch(/fails to validate/);
+    // na v1.00 a Receita soma vPis + vCofins à parte: o vRetCSLL é só a CSLL
+    expect(xml).toContain("<vPis>6.50</vPis><vCofins>30.00</vCofins><tpRetPisCofins>1</tpRetPisCofins>");
+    expect(xml).toContain("<vRetCSLL>10.00</vRetCSLL>");
   });
   it("a partir de 07/12/2026 (Brasília) a produção sai no 1.01, válida no XSD v1.01", () => {
     expect(montarDps({ ...base, ambiente: "producao", emitidaEm: new Date("2026-12-07T02:59:59Z") }).xml).toContain('versao="1.00"');
@@ -149,9 +152,8 @@ describe("ISS fixo e retenções (27/11/2026)", () => {
       valores: { valorServico: "1.000,00", issRetido: false, retencoes: { inss: "11", irrf: "1.5", csll: "1", pis: "0.65", cofins: "3" } },
     });
     expect(xml).toContain(
-      "<tribFed><piscofins><CST>00</CST><vBCPisCofins>1000.00</vBCPisCofins><pAliqPis>0.65</pAliqPis><pAliqCofins>3.00</pAliqCofins>" +
-        "<vPis>6.50</vPis><vCofins>30.00</vCofins><tpRetPisCofins>3</tpRetPisCofins></piscofins>" +
-        "<vRetCP>110.00</vRetCP><vRetIRRF>15.00</vRetIRRF><vRetCSLL>10.00</vRetCSLL></tribFed><totTrib>",
+      "<tribFed><piscofins><CST>00</CST><tpRetPisCofins>3</tpRetPisCofins></piscofins>" +
+        "<vRetCP>110.00</vRetCP><vRetIRRF>15.00</vRetIRRF><vRetCSLL>46.50</vRetCSLL></tribFed><totTrib>",
     );
     const v = validarXsd(xml);
     expect(v.saida).not.toMatch(/fails to validate/);
