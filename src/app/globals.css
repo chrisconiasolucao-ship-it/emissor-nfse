@@ -326,6 +326,7 @@ main > h2 { margin-top: 10px; }
 .busca-linha .dir { margin-left: auto; }
 .barra-marcados { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--borda); background: var(--cartao); position: sticky; top: 0; z-index: 2; }
 .barra-marcados .dir { margin-left: auto; }
+.barra-marcados.solta { border: 1px solid var(--borda); border-radius: 10px; margin-bottom: 10px; }
 .aviso-lista { border-radius: 0; }
 .tabela.sem-borda { border: 0; border-radius: 0; }
 .nome-link { color: var(--texto); font-weight: 600; text-decoration: none; }
