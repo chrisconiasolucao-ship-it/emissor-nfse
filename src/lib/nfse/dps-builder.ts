@@ -1,4 +1,4 @@
-import { dinheiro, lerValor, subtrair } from "@/lib/money";
+import { dinheiro, lerValor, somar, subtrair } from "@/lib/money";
 import { montarIdDps } from "./dps-id";
 import type { IbsCbsDps } from "./ibscbs";
 import { lerPercentual, tipoRetPisCofins, valoresRetencao, type PercentuaisRetencao } from "./retencoes";
@@ -194,9 +194,10 @@ export const CST_PIS_COFINS_SIMPLES = "00";
 
 /**
  * Grupo tribFed (retenções federais e, no Regime Normal até 12/2026, PIS/COFINS próprios) ou "" quando não há nada.
- * `proprio`: PIS/COFINS de apuração própria (CST e alíquotas do regime). Quando o tomador retém, vai o percentual
- * retido (os relatórios leem vPis/vCofins como retenção quando tpRetPisCofins diz retido, e o líquido bate);
- * no Lucro Presumido é o mesmo 0,65%/3%. Validar na restrita.
+ * `proprio`: PIS/COFINS de apuração própria (CST e alíquotas do regime).
+ * Desde a v1.01 (NT 007) a Receita calcula vTotalRet = vRetCP + vRetIRRF + vRetCSLL + ISS retido: o vRetCSLL leva a
+ * SOMA de PIS, COFINS e CSLL retidos, e vPis/vCofins são só o débito próprio (nunca o retido). Na v1.00 o total
+ * somava vPis + vCofins à parte, e o vRetCSLL é só a CSLL. Nota nº 5 de 29/12/2026 saiu com o líquido sem o PIS/COFINS.
  */
 export function tributosFederais(
   valorServico: string,
@@ -210,9 +211,10 @@ export function tributosFederais(
   const v = valoresRetencao(valorServico, pct);
   const pis = Boolean(pct.pis), cofins = Boolean(pct.cofins), csll = Boolean(pct.csll);
   const tpRet = el("tpRetPisCofins", leiaute === "1.00" ? (pis || cofins ? "1" : "2") : tipoRetPisCofins(pis, cofins, csll));
-  // retido pelo tomador: vai o percentual retido (é o que sai do valor líquido); senão, a alíquota própria do regime
-  const aliqPis = proprio ? (pct.pis ?? lerPercentual(proprio.pis)!) : null;
-  const aliqCofins = proprio ? (pct.cofins ?? lerPercentual(proprio.cofins)!) : null;
+  const antigo = leiaute === "1.00";
+  // v1.00: retido pelo tomador, vai o percentual retido (o total de retenções soma vPis/vCofins)
+  const aliqPis = proprio ? ((antigo ? pct.pis : null) ?? lerPercentual(proprio.pis)!) : null;
+  const aliqCofins = proprio ? ((antigo ? pct.cofins : null) ?? lerPercentual(proprio.cofins)!) : null;
   const own = proprio ? valoresRetencao(valorServico, { pis: aliqPis, cofins: aliqCofins }) : null;
   const piscofins = proprio
     ? grupo(
@@ -229,20 +231,22 @@ export function tributosFederais(
       ? grupo(
           "piscofins",
           el("CST", CST_PIS_COFINS_SIMPLES) +
-            (pis || cofins ? el("vBCPisCofins", valorServico) : "") +
-            (pis ? el("pAliqPis", pct.pis!) : "") +
-            (cofins ? el("pAliqCofins", pct.cofins!) : "") +
-            (pis ? el("vPis", v.pis) : "") +
-            (cofins ? el("vCofins", v.cofins) : "") +
+            // sem débito próprio (Simples), a v1.01+ não leva vPis/vCofins: o retido está no vRetCSLL
+            (antigo && (pis || cofins) ? el("vBCPisCofins", valorServico) : "") +
+            (antigo && pis ? el("pAliqPis", pct.pis!) : "") +
+            (antigo && cofins ? el("pAliqCofins", pct.cofins!) : "") +
+            (antigo && pis ? el("vPis", v.pis) : "") +
+            (antigo && cofins ? el("vCofins", v.cofins) : "") +
             // v1.00 só tem 1 (retido) e 2 (não retido)
             tpRet,
         )
       : "";
+  const contribRetidas = antigo ? v.csll : somar(v.pis, v.cofins, v.csll);
   const corpo =
     piscofins +
     (pct.inss ? el("vRetCP", v.inss) : "") +
     (pct.irrf ? el("vRetIRRF", v.irrf) : "") +
-    (csll ? el("vRetCSLL", v.csll) : "");
+    ((antigo ? csll : pis || cofins || csll) ? el("vRetCSLL", contribRetidas) : "");
   return corpo ? grupo("tribFed", corpo) : "";
 }
 

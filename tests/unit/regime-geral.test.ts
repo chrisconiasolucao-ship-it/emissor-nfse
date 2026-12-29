@@ -1,3 +1,5 @@
+import { subtrair } from "@/lib/money";
+import { calcularNota } from "@/lib/nfse/retencoes";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -84,14 +86,21 @@ describe("DPS do Regime Normal", () => {
     expect(xml).toContain("<pAliqPis>1.65</pAliqPis><pAliqCofins>7.60</pAliqCofins><vPis>16.50</vPis><vCofins>76.00</vCofins><tpRetPisCofins>0</tpRetPisCofins>");
     expect(validarXsd(xml).ok).toBe(true);
   });
-  it("Lucro Real com PIS/COFINS/CSLL retidos: vai o percentual retido e tipo de retenção 3, válida no XSD", () => {
+  it("Lucro Real com PIS/COFINS/CSLL retidos: débito próprio em vPis/vCofins e a soma dos retidos no vRetCSLL, válida no XSD", () => {
     const { xml } = montarDps({
       ...presumido,
       prestador: { ...presumido.prestador, regime: "LUCRO_REAL" },
       valores: { valorServico: "1000.00", issRetido: false, retencoes: { pis: "0.65", cofins: "3", csll: "1", irrf: "1.5" } },
     });
-    expect(xml).toContain("<pAliqPis>0.65</pAliqPis><pAliqCofins>3.00</pAliqCofins><vPis>6.50</vPis><vCofins>30.00</vCofins><tpRetPisCofins>3</tpRetPisCofins>");
-    expect(xml).toContain("<vRetIRRF>15.00</vRetIRRF><vRetCSLL>10.00</vRetCSLL>");
+    expect(xml).toContain("<pAliqPis>1.65</pAliqPis><pAliqCofins>7.60</pAliqCofins><vPis>16.50</vPis><vCofins>76.00</vCofins><tpRetPisCofins>3</tpRetPisCofins>");
+    expect(xml).toContain("<vRetIRRF>15.00</vRetIRRF><vRetCSLL>46.50</vRetCSLL>");
+    expect(validarXsd(xml).ok).toBe(true);
+  });
+  it("caso real (nota 5, 29/12/2026): a soma dos campos da Receita dá o mesmo líquido da tela", () => {
+    const pct = { pis: "0.65", cofins: "3", csll: "1", irrf: "1.5" };
+    const { xml } = montarDps({ ...presumido, valores: { valorServico: "61576.03", issRetido: false, retencoes: pct } });
+    expect(xml).toContain("<vPis>400.24</vPis><vCofins>1847.28</vCofins><tpRetPisCofins>3</tpRetPisCofins></piscofins><vRetIRRF>923.64</vRetIRRF><vRetCSLL>2863.28</vRetCSLL>");
+    expect(calcularNota({ valorServico: "61576.03", issRetido: false, pct }).valorLiquido).toBe(subtrair("61576.03", "923.64", "2863.28"));
     expect(validarXsd(xml).ok).toBe(true);
   });
   it("competência de 2027: sem PIS/COFINS próprios (a CBS substitui); sem percentuais, indTotTrib 0", () => {

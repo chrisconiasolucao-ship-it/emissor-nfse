@@ -93,6 +93,43 @@ export function tipoRetPisCofins(pis: boolean, cofins: boolean, csll: boolean): 
   return "0";
 }
 
+/** Quais contribuições cada tpRetPisCofins diz que foram retidas (1 só existe com o sentido antigo, da v1.00). */
+const PIS_RETIDO = new Set(["1", "3", "4", "5", "9"]);
+const COFINS_RETIDO = new Set(["1", "3", "4", "6", "7"]);
+const CSLL_RETIDA = new Set(["3", "7", "8", "9"]);
+/** Percentuais legais de retenção (Lei 10.833/2003, art. 31), usados só para repartir a soma. */
+const PESO = { pis: "0.65", cofins: "3", csll: "1" } as const;
+
+/**
+ * PIS, COFINS e CSLL retidos numa NFS-e. Desde a v1.01 (NT 007) o vRetCSLL traz a SOMA das contribuições retidas e
+ * vPis/vCofins são só o débito próprio; aqui a soma é repartida pelos percentuais legais (o total é sempre exato).
+ * Notas na forma antiga (v1.00, ou vRetCSLL só com a CSLL, até ~1%) seguem lidas com PIS/COFINS em vPis/vCofins.
+ */
+export function contribuicoesRetidas(a: { tpRet: string | null; vPis: string | null; vCofins: string | null; vRetCSLL: string | null; base: string | null }): {
+  pis: string | null;
+  cofins: string | null;
+  csll: string | null;
+} {
+  const tp = a.tpRet ?? "";
+  const pos = (v: string | null) => (v && lerValor(v).greaterThan(0) ? dinheiro(v) : null);
+  const total = pos(a.vRetCSLL);
+  const pis = PIS_RETIDO.has(tp), cofins = COFINS_RETIDO.has(tp), csll = CSLL_RETIDA.has(tp);
+  const soCsll = csll && total !== null && a.base !== null && lerValor(total).lessThanOrEqualTo(lerValor(a.base).times("0.012"));
+  if (total === null || tp === "1" || !(pis || cofins) || soCsll) {
+    return { pis: pis ? pos(a.vPis) : null, cofins: cofins ? pos(a.vCofins) : null, csll: total };
+  }
+  const retidos = (["pis", "cofins", "csll"] as const).filter((t) => ({ pis, cofins, csll })[t]);
+  const pesos = retidos.reduce((s, t) => s.plus(PESO[t]), lerValor("0"));
+  const r: { pis: string | null; cofins: string | null; csll: string | null } = { pis: null, cofins: null, csll: null };
+  let resto: Valor = total;
+  retidos.forEach((t, i) => {
+    const parte = i === retidos.length - 1 ? resto : dinheiro(lerValor(total).times(PESO[t]).dividedBy(pesos).toFixed(2));
+    r[t] = parte;
+    resto = subtrair(resto, parte);
+  });
+  return r;
+}
+
 export function temRetencaoFederal(pct: PercentuaisRetencao): boolean {
   return TRIBUTOS_RETIDOS.some((t) => Boolean(pct[t]));
 }

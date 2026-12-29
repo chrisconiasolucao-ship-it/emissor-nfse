@@ -9,6 +9,7 @@ import { ApagarNotas, BotaoApagar } from "@/components/apagar-notas";
 import { Formulario } from "@/components/formulario";
 import { podeCancelarOuSubstituir, podeEmitir } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
+import { ehRegimeGeral } from "@/lib/empresa/regime";
 import { apagavel } from "@/lib/notas/apagar";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { cancelarNota, emitirRascunho } from "../actions";
@@ -26,13 +27,13 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const perfil = await perfilAtual();
   const db = await supabaseServidor();
-  const { data: n } = await db.from("nota").select("*, empresa:empresa_id(razao_social, cnpj), tomador:tomador(nome, documento)").eq("id", id).maybeSingle();
+  const { data: n } = await db.from("nota").select("*, empresa:empresa_id(razao_social, cnpj, regime), tomador:tomador(nome, documento)").eq("id", id).maybeSingle();
   if (!n) notFound();
   const [{ data: docs }, { data: eventos }] = await Promise.all([
     db.from("documento").select("id, tipo, criado_em").eq("empresa_id", n.empresa_id).or(`nota_id.eq.${id},id.eq.${n.documento_id ?? "00000000-0000-0000-0000-000000000000"}`),
     db.from("evento_nota").select("tipo, motivo, registrado_em, nota_substituta_id").eq("empresa_id", n.empresa_id).eq("nota_id", id),
   ]);
-  const empresa = n.empresa as unknown as { razao_social: string; cnpj: string };
+  const empresa = n.empresa as unknown as { razao_social: string; cnpj: string; regime: string | null };
   const tomador = n.tomador as unknown as { nome: string; documento: string } | null;
   const obra = exigeObra(n.codigo_tributacao_nacional) ? obraDaLinha(n.obra) : null;
   const pode = podeCancelarOuSubstituir(perfil, n.empresa_id);
@@ -92,7 +93,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
             <dt>Valor do serviço</dt><dd className="num" style={{ textAlign: "left" }}><b>{reais(n.valor_servico)}</b></dd>
             {Number(n.desconto_incondicionado ?? 0) > 0 && <><dt>Desconto incondicional</dt><dd className="num" style={{ textAlign: "left" }}>{reais(n.desconto_incondicionado)}</dd></>}
             {Number(n.desconto_condicionado ?? 0) > 0 && <><dt>Desconto condicional</dt><dd className="num" style={{ textAlign: "left" }}>{reais(n.desconto_condicionado)}</dd></>}
-            <dt>ISS</dt><dd>{n.iss_retido ? `retido pelo tomador (${n.aliquota_iss}%)` : "não retido (recolhido no DAS)"}</dd>
+            <dt>ISS</dt><dd>{n.iss_retido ? `retido pelo tomador (${n.aliquota_iss}%)` : ehRegimeGeral(empresa.regime) ? "não retido (recolhido pela empresa)" : "não retido (recolhido no DAS)"}</dd>
             {TRIBUTOS_RETIDOS.some((t) => Number(n[`valor_ret_${t}`] ?? 0) > 0) && (
               <>
                 <dt>Retenções federais</dt>
