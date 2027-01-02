@@ -638,8 +638,9 @@ button.botao-oferta:hover, .botao.botao-oferta:hover { background: #6be0a5; bord
 .aviso-teste { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; background: var(--primaria-clara); color: var(--primaria-escura); border-radius: var(--raio-p); padding: 10px 14px; font-size: 14px; }
 .plano-qtd { margin-top: 10px; }
 .plano-qtd input { max-width: 140px; }
-label.aceite-plano { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
-label.aceite-plano input { flex: none; width: auto; margin-top: 3px; }
+form.grade label.aceite-plano { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; }
+form.grade label.aceite-plano input { order: 0; grid-column: 1; grid-row: 1; width: auto; margin-top: 3px; }
+form.grade label.aceite-plano span { grid-column: 2; grid-row: 1; }
 .planos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 button.plano { display: grid; justify-content: start; justify-items: start; align-content: start; gap: 2px; padding: 14px 16px; background: var(--cartao); color: var(--texto); border-color: var(--borda-forte); font-weight: 400; text-align: left; white-space: normal; }
 button.plano:hover:not(:disabled) { background: var(--cartao); border-color: var(--primaria); color: var(--texto); }
