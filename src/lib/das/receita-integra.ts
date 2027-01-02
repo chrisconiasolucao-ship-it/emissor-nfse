@@ -1,9 +1,11 @@
 import "server-only";
+import { createHash } from "node:crypto";
 
 /**
  * Cliente da API do PGDAS-D 2027 (Receita Integra). Gratuita; acesso por OAuth 2.0 client credentials:
- * o escritório gera o Client ID e o Client Secret uma vez em consumo.tributos.gov.br (gov.br com o CNPJ do escritório)
- * e o token vale 1 hora. Quem pede (autor) é o escritório; a Receita confere a procuração eletrônica de cada empresa.
+ * o Client ID e o Client Secret são gerados em consumo.tributos.gov.br e o token vale 1 hora. Quem pede (autor) é o
+ * titular da credencial: o escritório (a Receita confere a procuração eletrônica de cada empresa) ou a própria empresa
+ * (autor igual ao contribuinte, sem procuração).
  * Endereços trocáveis na Vercel (RECEITA_TOKEN_URL, PGDAS_API_URL), caso a Receita mude.
  */
 const TOKEN_URL = () => process.env.RECEITA_TOKEN_URL?.trim() || "https://api.receitafederal.gov.br/token";
@@ -27,9 +29,11 @@ export class ErroReceita extends Error {
 }
 
 const tokens = new Map<string, { token: string; expira: number }>();
+/** O token guardado só serve para o mesmo par: Client ID certo com Client Secret errado não pode aproveitar o de outro. */
+const chaveToken = (c: CredencialReceita) => createHash("sha256").update(JSON.stringify([c.clientId, c.clientSecret])).digest("hex");
 
 export async function obterToken(c: CredencialReceita, f: typeof fetch = fetch): Promise<string> {
-  const guardado = tokens.get(c.clientId);
+  const guardado = tokens.get(chaveToken(c));
   if (guardado && guardado.expira > Date.now() + 60_000) return guardado.token;
   let r: Response;
   try {
@@ -45,17 +49,17 @@ export async function obterToken(c: CredencialReceita, f: typeof fetch = fetch):
   const corpo = (await r.json().catch(() => null)) as { access_token?: string; expires_in?: number; error_description?: string } | null;
   if (!r.ok || !corpo?.access_token) {
     throw new ErroReceita(r.status === 400 || r.status === 401
-      ? "A Receita recusou o Client ID ou o Client Secret. Confira a credencial em TEU DAS › Credencial da Receita."
+      ? "A Receita recusou o Client ID ou o Client Secret. Confira a credencial em TEU DAS › Configurações."
       : `A Receita recusou o pedido de acesso (${r.status}${corpo?.error_description ? `: ${corpo.error_description}` : ""}).`, [], r.status);
   }
-  tokens.set(c.clientId, { token: corpo.access_token, expira: Date.now() + (Number(corpo.expires_in) || 3600) * 1000 });
+  tokens.set(chaveToken(c), { token: corpo.access_token, expira: Date.now() + (Number(corpo.expires_in) || 3600) * 1000 });
   return corpo.access_token;
 }
 
 /** CPF tem 11 dígitos (tipo 1), CNPJ 14 (tipo 2). */
 const tipoDoc = (d: string) => (d.length === 11 ? 1 : 2);
 
-/** Corpo do pedido: autor (escritório), contribuinte (CNPJ da matriz) e o "dados" como texto JSON. */
+/** Corpo do pedido: autor (titular da credencial), contribuinte (CNPJ da matriz) e o "dados" como texto JSON. */
 export function corpoPedido(servico: Servico, documentoAutor: string, cnpjContribuinte: string, dados: unknown) {
   return {
     autorPedidoDados: { numero: documentoAutor, tipo: tipoDoc(documentoAutor) },
@@ -96,7 +100,7 @@ export async function chamarPgdas(servico: Servico, c: CredencialReceita, cnpjCo
   } catch {
     throw new ErroReceita("A Receita não respondeu a tempo. Antes de mandar de novo, confira no PGDAS-D se a declaração não entrou.");
   }
-  if (r.status === 401) tokens.delete(c.clientId);
+  if (r.status === 401) tokens.delete(chaveToken(c));
   const corpo = await r.json().catch(() => null);
   if (corpo === null) throw new ErroReceita(`A Receita devolveu uma resposta que não deu para ler (HTTP ${r.status}).`, [], r.status);
   return lerResposta(r.status, corpo);

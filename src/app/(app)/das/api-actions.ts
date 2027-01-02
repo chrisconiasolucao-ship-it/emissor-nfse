@@ -8,10 +8,10 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { config } from "@/lib/config";
 import { chaveMestra, cifrarTexto } from "@/lib/crypto/cert-vault";
 import { comparar, lerValoresDevidos, type DadosEntregar, type ValorDevido } from "@/lib/das/pgdas2027";
-import { chamarPgdas, ErroReceita, obterToken } from "@/lib/das/receita-integra";
+import { chamarPgdas, ErroReceita, obterToken, type CredencialReceita } from "@/lib/das/receita-integra";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Estado } from "../notas/actions";
-import { credencialDaConta, declaracaoDoMes, jaTransmitida } from "./pgdas";
+import { cnpjQueDeclara, credencialDaConta, credencialDaEmpresa, credencialPropria, declaracaoDoMes, jaTransmitida } from "./pgdas";
 
 const competenciaSchema = z.string().regex(/^\d{4}-\d{2}-01$/);
 const soDigitos = (v: FormDataEntryValue | null) => String(v ?? "").replace(/\D/g, "");
@@ -31,45 +31,98 @@ async function exigirDas(empresaId: string) {
 
 const erroTexto = (e: unknown) => (e instanceof ErroReceita ? e.message : e instanceof Error && /receita_credencial|das_declaracao/.test(e.message) ? "Rode antes o SQL 0040_pgdas_api.sql no banco." : "Não deu para falar com a Receita agora. Tente de novo em alguns minutos.");
 
+/** Campos da credencial, iguais para o escritório e para a empresa. */
+function lerCredencial(form: FormData) {
+  const clientId = String(form.get("client_id") ?? "").trim();
+  const clientSecret = String(form.get("client_secret") ?? "").trim();
+  const validoAte = String(form.get("valido_ate") ?? "").trim();
+  const erro = clientId.length < 4 ? "Cole o Client ID." : validoAte && !/^\d{4}-\d{2}-\d{2}$/.test(validoAte) ? "Data de validade inválida." : null;
+  return { clientId, clientSecret, validoAte, erro };
+}
+
+/** Testa o token e monta as colunas para guardar (guarda mesmo se a Receita não responder). Sem segredo novo, mantém o atual. */
+async function prepararCredencial(usuarioId: string, documento: string, lida: { clientId: string; clientSecret: string; validoAte: string }, atual: CredencialReceita | null) {
+  const clientSecret = lida.clientSecret || (atual?.clientId === lida.clientId ? atual.clientSecret : "");
+  if (!clientSecret) return null;
+  let teste = "a Receita aceitou a credencial.";
+  let ok = true;
+  try {
+    await obterToken({ clientId: lida.clientId, clientSecret, documentoAutor: documento });
+  } catch (e) {
+    ok = false;
+    teste = e instanceof ErroReceita ? e.message : "não deu para testar agora.";
+  }
+  const c = config();
+  const agora = new Date().toISOString();
+  return {
+    ok,
+    mensagem: ok ? `Credencial guardada: ${teste}` : `Credencial guardada, mas o teste falhou: ${teste}`,
+    colunas: {
+      documento_autor: documento, client_id: lida.clientId, client_secret_cripto: cifrarTexto(clientSecret, chaveMestra(c.CERT_MASTER_KEY), c.CERT_KEY_VERSION),
+      valido_ate: lida.validoAte || null, ultimo_teste_em: agora, ultimo_teste_ok: ok, atualizado_por: usuarioId, atualizado_em: agora,
+    },
+  };
+}
+
 /** Credencial do escritório (Client ID e Client Secret do Receita Integra). Só o administrador do escritório. */
 export async function salvarCredencialReceita(_: Estado, form: FormData): Promise<Estado> {
   const perfil = await perfilAtual();
   exigir(perfil.ativo && perfil.papel === "escritorio_admin", "Só o administrador do escritório cadastra a credencial da Receita.");
   exigir(temModulo(perfil, "das"), "O TEU DAS não está liberado para a sua conta.");
   const documento = soDigitos(form.get("documento"));
-  const clientId = String(form.get("client_id") ?? "").trim();
-  const clientSecret = String(form.get("client_secret") ?? "").trim();
-  const validoAte = String(form.get("valido_ate") ?? "").trim();
   if (documento.length !== 14 && documento.length !== 11) return { erro: "Informe o CNPJ do escritório (ou o CPF) que gerou a credencial." };
-  if (clientId.length < 4) return { erro: "Cole o Client ID." };
-  if (validoAte && !/^\d{4}-\d{2}-\d{2}$/.test(validoAte)) return { erro: "Data de validade inválida." };
+  const lida = lerCredencial(form);
+  if (lida.erro) return { erro: lida.erro };
   const admin = supabaseAdmin();
-  const { data: atual } = await admin.from("receita_credencial").select("client_secret_cripto, client_id").eq("conta_id", perfil.contaId).maybeSingle();
-  if (!clientSecret && !(atual && atual.client_id === clientId)) return { erro: "Cole o Client Secret." };
-  const c = config();
-  const segredo = clientSecret ? cifrarTexto(clientSecret, chaveMestra(c.CERT_MASTER_KEY), c.CERT_KEY_VERSION) : atual!.client_secret_cripto;
-  // testa o token antes de guardar o resultado do teste (guarda mesmo se a Receita não responder)
-  let teste: string;
-  let ok = false;
-  try {
-    const cred = clientSecret ? { clientId, clientSecret, documentoAutor: documento } : await credencialDaConta(admin, perfil.contaId);
-    if (cred) {
-      await obterToken({ ...cred, clientId, documentoAutor: documento });
-      ok = true;
-      teste = "a Receita aceitou a credencial.";
-    } else teste = "sem segredo para testar.";
-  } catch (e) {
-    teste = e instanceof ErroReceita ? e.message : "não deu para testar agora.";
-  }
-  const { error } = await admin.from("receita_credencial").upsert({
-    conta_id: perfil.contaId, documento_autor: documento, client_id: clientId, client_secret_cripto: segredo, valido_ate: validoAte || null,
-    ultimo_teste_em: new Date().toISOString(), ultimo_teste_ok: ok, atualizado_por: perfil.usuarioId, atualizado_em: new Date().toISOString(),
-  }, { onConflict: "conta_id" });
+  const atual = lida.clientSecret ? null : await credencialDaConta(admin, perfil.contaId).catch(() => null);
+  const nova = await prepararCredencial(perfil.usuarioId, documento, lida, atual);
+  if (!nova) return { erro: "Cole o Client Secret." };
+  const { error } = await admin.from("receita_credencial").upsert({ conta_id: perfil.contaId, ...nova.colunas }, { onConflict: "conta_id" });
   if (error) return { erro: /receita_credencial/.test(error.message) ? "Rode antes o SQL 0040_pgdas_api.sql no banco." : error.message };
-  await auditar(admin, { empresaId: null, acao: "credencial_receita", entidade: "conta", entidadeId: perfil.contaId, depois: { documento, client_id: clientId, valido_ate: validoAte || null, teste_ok: ok }, quem: perfil.usuarioId });
+  await auditar(admin, { empresaId: null, acao: "credencial_receita", entidade: "conta", entidadeId: perfil.contaId, depois: { documento, client_id: lida.clientId, valido_ate: lida.validoAte || null, teste_ok: nova.ok }, quem: perfil.usuarioId });
   revalidatePath("/das");
   revalidatePath("/das/configuracoes");
-  return ok ? { ok: true, mensagem: `Credencial guardada: ${teste}` } : { ok: true, mensagem: `Credencial guardada, mas o teste falhou: ${teste}` };
+  return { ok: true, mensagem: nova.mensagem };
+}
+
+/** Administrador do escritório, com o TEU DAS ligado na empresa. */
+async function exigirAdminDaEmpresa(form: FormData) {
+  const r = await exigirDas(z.uuid().parse(form.get("empresa_id")));
+  exigir(r.perfil.papel === "escritorio_admin", "Só o administrador do escritório cadastra a credencial da Receita.");
+  return r;
+}
+
+/**
+ * Credencial gerada pela própria empresa, para quem não deu procuração ao escritório. O autor do pedido é sempre o CNPJ
+ * que declara (a matriz): só assim autor e contribuinte são o mesmo e a Receita não pede procuração.
+ */
+export async function salvarCredencialEmpresa(_: Estado, form: FormData): Promise<Estado> {
+  const { perfil, admin, empresa } = await exigirAdminDaEmpresa(form);
+  const lida = lerCredencial(form);
+  if (lida.erro) return { erro: lida.erro };
+  const atual = lida.clientSecret ? null : await credencialPropria(admin, empresa).catch(() => null);
+  const declara = await cnpjQueDeclara(admin, empresa);
+  const nova = await prepararCredencial(perfil.usuarioId, declara.cnpj, lida, atual);
+  if (!nova) return { erro: "Cole o Client Secret." };
+  const { error } = await admin.from("receita_credencial_empresa").upsert(
+    { conta_id: empresa.contaId, cnpj_base: empresa.cnpj.slice(0, 8), empresa_id: declara.id, ...nova.colunas }, { onConflict: "conta_id,cnpj_base" });
+  if (error) return { erro: /receita_credencial_empresa/.test(error.message) ? "Rode antes o SQL 0048_credencial_empresa.sql no banco." : error.message };
+  await auditar(admin, { empresaId: empresa.id, acao: "credencial_receita_empresa", entidade: "empresa", entidadeId: declara.id, depois: { documento: declara.cnpj, client_id: lida.clientId, valido_ate: lida.validoAte || null, teste_ok: nova.ok }, quem: perfil.usuarioId });
+  revalidatePath("/das");
+  revalidatePath("/das/configuracoes");
+  return { ok: true, mensagem: nova.mensagem };
+}
+
+/** Tira a credencial da empresa: ela volta a usar a do escritório (com procuração). */
+export async function removerCredencialEmpresa(_: Estado, form: FormData): Promise<Estado> {
+  const { perfil, admin, empresa } = await exigirAdminDaEmpresa(form);
+  if (form.get("confirmo") !== "on") return { erro: "Marque a confirmação antes de remover." };
+  const { data, error } = await admin.from("receita_credencial_empresa").delete().eq("conta_id", empresa.contaId).eq("cnpj_base", empresa.cnpj.slice(0, 8)).select("documento_autor, client_id");
+  if (error) return { erro: error.message };
+  if (data.length > 0) await auditar(admin, { empresaId: empresa.id, acao: "credencial_receita_empresa_remover", entidade: "empresa", entidadeId: empresa.id, antes: { documento: data[0]!.documento_autor, client_id: data[0]!.client_id }, quem: perfil.usuarioId });
+  revalidatePath("/das");
+  revalidatePath("/das/configuracoes");
+  return { ok: true, mensagem: "Credencial removida. Esta empresa volta a usar a do escritório." };
 }
 
 async function opcoes(form: FormData, admin: ReturnType<typeof supabaseAdmin>, cnpj: string, competencia: string) {
@@ -99,7 +152,7 @@ export async function conferirComReceita(_: Estado, form: FormData): Promise<Est
   const empresaId = z.uuid().parse(form.get("empresa_id"));
   const competencia = competenciaSchema.parse(form.get("competencia"));
   const { perfil, admin, empresa } = await exigirDas(empresaId);
-  const cred = await credencialDaConta(admin, empresa.contaId).catch(() => null);
+  const cred = await credencialDaEmpresa(admin, empresa).catch(() => null);
   if (!cred) return { erro: "Cadastre antes a credencial da Receita (TEU DAS › Configurações)." };
   const d = await declaracaoDoMes(admin, empresa, competencia, await opcoes(form, admin, empresa.cnpj, competencia));
   if (!d.dados || d.pendencias.length > 0) return { erro: d.pendencias.join(" ") };
@@ -133,7 +186,7 @@ export async function transmitirDeclaracao(_: Estado, form: FormData): Promise<E
   const conferenciaId = z.uuid().parse(form.get("conferencia_id"));
   if (form.get("confirmo") !== "on") return { erro: "Marque a confirmação antes de transmitir." };
   const { perfil, admin, empresa } = await exigirDas(empresaId);
-  const cred = await credencialDaConta(admin, empresa.contaId).catch(() => null);
+  const cred = await credencialDaEmpresa(admin, empresa).catch(() => null);
   if (!cred) return { erro: "Cadastre antes a credencial da Receita." };
   const { data: conf } = await admin.from("das_declaracao").select("enviado, valores_receita, valores_nossos, criado_em")
     .eq("id", conferenciaId).eq("empresa_id", empresaId).eq("competencia", competencia).eq("operacao", "conferencia").eq("situacao", "ok").maybeSingle();
@@ -156,7 +209,7 @@ export async function transmitirDeclaracao(_: Estado, form: FormData): Promise<E
       ? `${t.dataHoraTransmissao!.slice(0, 4)}-${t.dataHoraTransmissao!.slice(4, 6)}-${t.dataHoraTransmissao!.slice(6, 8)}T${t.dataHoraTransmissao!.slice(8, 10)}:${t.dataHoraTransmissao!.slice(10, 12)}:${t.dataHoraTransmissao!.slice(12, 14)}-03:00`
       : new Date().toISOString();
     await admin.from("das_declaracao").insert({ ...base, situacao: "ok", numero_declaracao: t.idDeclaracao ?? null, transmitida_em: quando, valores_receita: lerValoresDevidos(t.valoresDevidos), mensagens: r.mensagens, arquivos, guia: t.detalhamentoDarfMaed ?? null });
-    await auditar(admin, { empresaId, acao: "das_transmitir", entidade: "empresa", entidadeId: empresaId, depois: { competencia, numero: t.idDeclaracao ?? null, tipo: dados.declaracao.tipoDeclaracao, valores }, quem: perfil.usuarioId });
+    await auditar(admin, { empresaId, acao: "das_transmitir", entidade: "empresa", entidadeId: empresaId, depois: { competencia, autor: cred.documentoAutor, numero: t.idDeclaracao ?? null, tipo: dados.declaracao.tipoDeclaracao, valores }, quem: perfil.usuarioId });
     revalidatePath("/das");
     const maed = t.notificacaoMaed ? " Saiu também a multa por atraso (MAED): baixe a notificação e o DARF." : "";
     return { ok: true, mensagem: `Declaração transmitida${t.idDeclaracao ? ` (nº ${t.idDeclaracao})` : ""}. Agora gere o DAS.${maed}` };
@@ -174,7 +227,7 @@ export async function gerarGuiaDas(_: Estado, form: FormData): Promise<Estado> {
   const consolidacao = String(form.get("consolidacao") ?? "").trim();
   if (consolidacao && !/^\d{4}-\d{2}-\d{2}$/.test(consolidacao)) return { erro: "Data de pagamento inválida." };
   const { perfil, admin, empresa } = await exigirDas(empresaId);
-  const cred = await credencialDaConta(admin, empresa.contaId).catch(() => null);
+  const cred = await credencialDaEmpresa(admin, empresa).catch(() => null);
   if (!cred) return { erro: "Cadastre antes a credencial da Receita." };
   const d = await declaracaoDoMes(admin, empresa, competencia, { tipo: 1, primeiroPeriodo: false });
   const cnpj = d.matriz ?? empresa.cnpj;
@@ -204,7 +257,7 @@ export async function consultarDeclaracao(_: Estado, form: FormData): Promise<Es
   const numero = soDigitos(form.get("numero"));
   if (numero.length !== 17) return { erro: "O número da declaração tem 17 dígitos." };
   const { perfil, admin, empresa } = await exigirDas(empresaId);
-  const cred = await credencialDaConta(admin, empresa.contaId).catch(() => null);
+  const cred = await credencialDaEmpresa(admin, empresa).catch(() => null);
   if (!cred) return { erro: "Cadastre antes a credencial da Receita." };
   const d = await declaracaoDoMes(admin, empresa, competencia, { tipo: 1, primeiroPeriodo: false });
   const cnpj = d.matriz ?? empresa.cnpj;

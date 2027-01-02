@@ -7,7 +7,7 @@ import { CabecalhoDas } from "../cabecalho";
 import { campo, competenciaDaTela, contextoDas, nomeMes } from "../contexto";
 import { carregarApuracao } from "../dados";
 import { INICIO_JANELA_NOVA } from "@/lib/das/apuracao";
-import { CredencialReceita } from "./credencial";
+import { CredencialEmpresa, CredencialReceita } from "./credencial";
 
 export const dynamic = "force-dynamic";
 // guardar a credencial testa o acesso na Receita
@@ -15,7 +15,7 @@ export const maxDuration = 60;
 
 const ORIGEM: Record<string, string> = { manual: "digitado", pgdas: "extrato PGDAS-D", notas: "notas do sistema" };
 
-/** TEU DAS, tela Configurações: credencial da Receita (do escritório) e receitas e folhas anteriores (da empresa). */
+/** TEU DAS, tela Configurações: credencial da Receita (do escritório e, sem procuração, da empresa) e receitas e folhas anteriores (da empresa). */
 export default async function ConfiguracoesDas({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const { perfil, empresa, bloqueio } = await contextoDas();
   const credencial = eEscritorio(perfil) ? <CredencialReceita perfil={perfil} /> : null;
@@ -33,6 +33,7 @@ export default async function ConfiguracoesDas({ searchParams }: { searchParams:
       <CabecalhoDas tela="configuracoes" razaoSocial={empresa.razao_social} competencia={competencia} />
       {erroHist && <div className="msg alerta">Rode o SQL 0031_das_historico.sql no banco para guardar o histórico.</div>}
       {credencial}
+      {edita && <CredencialEmpresa perfil={perfil} empresa={{ id: empresa.id, cnpj: empresa.cnpj }} />}
       <section className="cartao">
         <div className="cartao-cab">
           <h2 style={{ margin: 0 }}>Receitas e folhas anteriores</h2>

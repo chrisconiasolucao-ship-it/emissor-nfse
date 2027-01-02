@@ -247,15 +247,22 @@ const NOVAS: Secao[] = [
     id: "das-receita",
     titulo: "20. TEU DAS: declarar e gerar o DAS pela Receita",
     html: `<p>A partir do período de apuração de <strong>janeiro de 2027</strong>, o TEU DAS fala direto com o PGDAS-D pela API gratuita da Receita: confere o cálculo, transmite a declaração e gera o DAS em PDF, sem abrir o portal. A Receita liga essa API em <strong>1º de fevereiro de 2027</strong>. Até dezembro de 2026, a declaração continua no portal.</p>
-<h4>Uma vez só: a credencial do escritório</h4>
+<p>Para falar com a Receita, o sistema usa uma <strong>credencial</strong>. Há dois jeitos: a <strong>do escritório</strong>, uma só para todas as empresas que deram procuração, ou a <strong>da própria empresa</strong>, para quem não deu procuração. Se a empresa tem a dela, o sistema usa a dela; se não tem, usa a do escritório.</p>
+<h4>Jeito 1: a credencial do escritório, uma vez só</h4>
 <ol>
 <li>Entre em <strong>consumo.tributos.gov.br</strong> com o gov.br do <strong>CNPJ do escritório</strong>.</li>
 <li>Abra <strong>Gerar Credencial de Acesso para API</strong> › <strong>Nova Credencial</strong> › <strong>Gerar Token</strong>. Dê um nome, escolha a validade (até 5 anos) e aceite os termos.</li>
 <li>Copie o <strong>Client ID</strong> e o <strong>Client Secret</strong>.</li>
-<li>No Teu Emissor, abra uma empresa, clique em <strong>Configurações</strong> (menu do TEU DAS, abaixo de Apuração do mês). No quadro <strong>Credencial da Receita</strong>, preencha o CNPJ do escritório, o Client ID, o Client Secret e a validade, e clique em <strong>Guardar credencial</strong>. O sistema já testa com a Receita e mostra se ela aceitou. Só o administrador do escritório faz isso, e vale para todas as empresas.</li>
+<li>No Teu Emissor, abra uma empresa, clique em <strong>Configurações</strong> (menu do TEU DAS, abaixo de Apuração do mês). No quadro <strong>Credencial do escritório</strong>, preencha o CNPJ do escritório, o Client ID, o Client Secret e a validade, e clique em <strong>Guardar credencial</strong>. O sistema já testa com a Receita e mostra se ela aceitou. Só o administrador do escritório faz isso, e vale para todas as empresas com procuração.</li>
 </ol>
-<h4>Uma vez por empresa: a procuração</h4>
-<p>Cada empresa precisa dar <strong>procuração eletrônica</strong> ao escritório no e-CAC (Portal de Serviços da Receita › Procurações), incluindo os serviços do Simples Nacional. Sem ela, a Receita recusa o pedido e o TEU DAS mostra o motivo.</p>
+<p><strong>Procuração, uma vez por empresa:</strong> cada empresa precisa dar <strong>procuração eletrônica</strong> ao escritório no e-CAC (Portal de Serviços da Receita › Procurações), incluindo os serviços do Simples Nacional. Sem ela, a Receita recusa o pedido e o TEU DAS mostra o motivo.</p>
+<h4>Jeito 2: a credencial da própria empresa, sem procuração</h4>
+<ol>
+<li>A empresa entra em <strong>consumo.tributos.gov.br</strong> com o gov.br do <strong>CNPJ dela</strong>. Se tem filial, é o CNPJ da <strong>matriz</strong>, e a mesma credencial vale para as filiais.</li>
+<li>Ela gera a credencial do mesmo jeito: <strong>Gerar Credencial de Acesso para API</strong> › <strong>Nova Credencial</strong> › <strong>Gerar Token</strong>, e copia o <strong>Client ID</strong> e o <strong>Client Secret</strong>.</li>
+<li>No Teu Emissor, abra a empresa e clique em <strong>Configurações</strong>. No quadro <strong>Credencial desta empresa</strong>, abra <strong>Cadastrar a credencial da empresa</strong>, cole o Client ID e o Client Secret, informe a validade e clique em <strong>Guardar credencial da empresa</strong>. O sistema testa com a Receita na hora.</li>
+</ol>
+<p>O <strong>Client Secret</strong> funciona como uma senha: guarde com cuidado e não mande em grupos. No sistema ele fica cifrado e não aparece mais na tela. Se depois a empresa der procuração ao escritório, use <strong>Remover a credencial da empresa</strong> e ela volta a usar a do escritório.</p>
 <h4>Todo mês: conferir, transmitir e gerar o DAS</h4>
 <ol>
 <li>Abra a empresa, clique em <strong>Apuração do mês</strong>, escolha a <strong>Competência</strong> e clique em <strong>Ver mês</strong>.</li>
@@ -268,7 +275,7 @@ const NOVAS: Secao[] = [
 </ol>
 <p><strong>Retificar</strong>: depois de transmitida, uma nova conferência já sai como <strong>Retificadora</strong>. Corrija as notas, confira de novo e transmita.</p>
 <p><strong>Declaração feita no portal</strong>: em <strong>Consultar uma declaração já feita</strong>, digite o número da declaração (17 dígitos) e clique em <strong>Consultar</strong> para guardar o recibo e a declaração em PDF.</p>
-<p>A tela <strong>Apuração do mês</strong> tem só o movimento do mês. As receitas e as folhas dos 12 meses anteriores, o início de atividade e a credencial ficam em <strong>Configurações</strong>, no menu. A credencial é uma só para o escritório; o resto é de cada empresa. Quando falta algum mês, a apuração mostra o botão <strong>Completar receitas e folhas anteriores</strong>, que leva direto para lá.</p>
+<p>A tela <strong>Apuração do mês</strong> tem só o movimento do mês. As receitas e as folhas dos 12 meses anteriores, o início de atividade e a credencial ficam em <strong>Configurações</strong>, no menu. A credencial do escritório é uma só; a da empresa, as receitas e as folhas são de cada empresa. Quando falta algum mês, a apuração mostra o botão <strong>Completar receitas e folhas anteriores</strong>, que leva direto para lá.</p>
 <p>Tudo o que foi feito com a Receita no mês fica em <strong>Histórico com a Receita neste mês</strong>, com a hora, o resultado e os PDFs.</p>`,
   },
   {
