@@ -126,7 +126,8 @@ export type Tabelas = Record<Anexo, Faixa[]>;
 
 /** Tabela do período de apuração ("AAAA-MM-01"): de 2027 em diante, a da LC 214/2025. */
 export function tabelasDe(competencia: string): Tabelas {
-  return competencia >= "2027-01-01" ? TABELAS_2027 : TABELAS;
+  // Resolução CGSN 200/2026: PA 01 e 02/2027 seguem as tabelas de 2026; CBS/IBS entram no PA 03/2027
+  return competencia >= "2027-03-01" ? TABELAS_2027 : TABELAS;
 }
 
 /** Teto do Simples (EPP) e sublimite do ICMS/ISS: acima do sublimite, ICMS e ISS são pagos fora do DAS. */

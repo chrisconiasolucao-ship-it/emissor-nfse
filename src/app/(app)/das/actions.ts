@@ -5,7 +5,7 @@ import { z } from "zod";
 import { auditar } from "@/lib/auditoria/audit";
 import { exigir, podeGerirEmpresa, temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
-import { dozeMeses, receitaParaGuardar } from "@/lib/das/apuracao";
+import { janelaDoRbt12, receitaParaGuardar } from "@/lib/das/apuracao";
 import { ExtratoInvalido, lerExtratoPgdas, type ExtratoPgdas } from "@/lib/das/extrato-pgdas";
 import { lerValor } from "@/lib/money";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -47,7 +47,7 @@ export async function salvarHistorico(_: Estado, form: FormData): Promise<Estado
   const { perfil, admin } = await exigirDas(empresaId);
   const linhas = [];
   try {
-    for (const c of dozeMeses(competencia)) {
+    for (const c of janelaDoRbt12(competencia)) {
       const receita = valorOuNulo(form.get(`receita_${c}`));
       const folha = valorOuNulo(form.get(`folha_${c}`));
       if (receita === null && folha === null) continue;
@@ -97,7 +97,7 @@ export async function preencherComNotas(_: Estado, form: FormData): Promise<Esta
   const empresaId = z.uuid().parse(form.get("empresa_id"));
   const competencia = competenciaSchema.parse(form.get("competencia"));
   const { perfil, admin } = await exigirDas(empresaId);
-  const meses = dozeMeses(competencia);
+  const meses = janelaDoRbt12(competencia);
   const [{ data: ja }, { data: notas }] = await Promise.all([
     admin.from("das_historico").select("competencia").eq("empresa_id", empresaId).in("competencia", meses),
     admin.from("nota").select("competencia, valor_servico").eq("empresa_id", empresaId).eq("situacao", "autorizada").in("competencia", meses).limit(20000),

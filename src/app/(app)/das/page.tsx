@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 import Link from "next/link";
 import { Formulario } from "@/components/formulario";
 import { podeGerirEmpresa } from "@/lib/auth/permissoes";
-import { mesAntes } from "@/lib/das/apuracao";
+import { INICIO_JANELA_NOVA, mesAntes } from "@/lib/das/apuracao";
 import { ATIVIDADES_2027 } from "@/lib/das/pgdas2027";
 import { reais } from "@/lib/money";
 import { supabaseServidor } from "@/lib/supabase/server";
@@ -43,7 +43,7 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
 
       <div className="das-resumo">
         <div><span>Receita do mês</span><strong>{reais(a.receitaDoMes)}</strong><small>{estabs.length > 1 ? `${estabs.length} estabelecimentos` : "notas autorizadas"}</small></div>
-        <div><span>RBT12</span><strong>{reais(a.rbt12)}</strong><small>{a.rbt12Origem === "proporcional" ? "proporcional (início de atividade)" : "12 meses anteriores"}</small></div>
+        <div><span>RBT12</span><strong>{reais(a.rbt12)}</strong><small>{a.rbt12Origem === "proporcional" ? "proporcional (início de atividade)" : competencia >= INICIO_JANELA_NOVA ? "12 meses antes do mês anterior" : "12 meses anteriores"}</small></div>
         <div><span>Fator R</span><strong>{a.fatorR === null ? "—" : pct(a.fatorR)}</strong><small>{a.fatorR === null ? "sem folha completa" : "folha ÷ RBT12"}</small></div>
         <div className="destaque"><span>DAS do mês</span><strong>{a.incompleto ? "—" : reais(a.total)}</strong><small>{a.incompleto ? "falta histórico" : "prévia pelo TEU DAS"}</small></div>
         <div><span>Na Receita</span>
@@ -123,7 +123,9 @@ export default async function Das({ searchParams }: { searchParams: Promise<{ c?
           <summary className="suave">Como foi calculada (RBT12, faixa, CBS e IBS)</summary>
           <p className="suave">
             RBT12 de {nomeMes(mesAntes(proxima.competenciaRbt12, 12))} a {nomeMes(proxima.competenciaBase)}: {reais(proxima.rbt12)}{proxima.rbt12Origem === "proporcional" ? " (proporcional)" : ""}
-            {proxima.fatorR !== null && <> · fator R {pct(proxima.fatorR)}</>}. É a alíquota do período de {nomeMes(proxima.competenciaRbt12)}, que vai nas notas de {nomeMes(proxima.competenciaNotas)} (pTotTribSN).
+            {proxima.fatorR !== null && <> · fator R {pct(proxima.fatorR)}</>}. {proxima.competenciaNotas >= INICIO_JANELA_NOVA
+              ? <>Pela regra nova do RBT12 (12 meses antes do mês anterior, a partir de 03/2027), é a própria alíquota do período de {nomeMes(proxima.competenciaNotas)}, que vai nas notas desse mês (pTotTribSN).</>
+              : <>É a alíquota do período de {nomeMes(proxima.competenciaRbt12)}, que vai nas notas de {nomeMes(proxima.competenciaNotas)} (pTotTribSN).</>}
             Sem alíquota guardada, a nota usa a do cadastro da empresa.
           </p>
           <div className="tabela">

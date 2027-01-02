@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Decimal from "decimal.js";
-import { aliquotaParaNotas, dozeMeses } from "@/lib/das/apuracao";
+import { aliquotaParaNotas, dozeMeses, janelaDoRbt12 } from "@/lib/das/apuracao";
 import { aliquotaEfetiva } from "@/lib/das/calculo";
 import { TABELAS, TABELAS_2027, tabelasDe } from "@/lib/das/tabelas";
 
@@ -29,7 +29,10 @@ describe("tabelas de 2027 (LC 214/2025)", () => {
 
   it("a tabela vem pelo mês", () => {
     expect(tabelasDe("2026-12-01")).toBe(TABELAS);
-    expect(tabelasDe("2027-01-01")).toBe(TABELAS_2027);
+    // Resolução CGSN 200/2026: janeiro e fevereiro/2027 seguem as tabelas de 2026
+    expect(tabelasDe("2027-01-01")).toBe(TABELAS);
+    expect(tabelasDe("2027-02-01")).toBe(TABELAS);
+    expect(tabelasDe("2027-03-01")).toBe(TABELAS_2027);
   });
 });
 
@@ -49,11 +52,24 @@ describe("alíquota para as notas de dois meses depois", () => {
     // (490.000 × 13,5% − 17.640) ÷ 490.000 = 9,9000%
     expect(iii.efetiva).toBe("9.9000");
     expect(iii.naNota).toBe("9.90");
-    const cbs = iii.tributos.find((t) => t.tributo === "CBS")!;
-    expect(cbs.percentual).toBe("1.6246"); // 9,9% × 16,41%
-    expect(iii.tributos.some((t) => t.tributo === "PIS")).toBe(false);
+    // notas de janeiro/2027: tabela de 2026 (Resolução CGSN 200/2026), ainda com PIS/COFINS e sem CBS
+    expect(iii.tributos.some((t) => t.tributo === "PIS")).toBe(true);
+    expect(iii.tributos.some((t) => t.tributo === "CBS")).toBe(false);
     const soma = iii.tributos.reduce((x, t) => x.plus(t.percentual), new Decimal(0));
     expect(soma.toFixed(2)).toBe("9.90");
+  });
+
+  it("apurando janeiro/2027: RBT12 de fev/2026 a jan/2027, a própria janela do PA 03/2027, com CBS nas notas de março", () => {
+    const hist = dozeMeses("2027-01-01").slice(1).map((competencia) => ({ competencia, receita: "40000.00", folha: "12000.00" }));
+    const a = aliquotaParaNotas({ competencia: "2027-01-01", historico: hist, receitaDoMes: "50000.00", inicioAtividade: null, anexos: ["III"] });
+    expect(a.competenciaNotas).toBe("2027-03-01");
+    expect(janelaDoRbt12("2027-03-01")).toEqual(dozeMeses("2027-02-01"));
+    expect(janelaDoRbt12("2027-03-01").at(-1)).toBe("2027-01-01");
+    expect(a.rbt12).toBe("490000.00");
+    const iii = a.aliquotas[0]!;
+    expect(iii.efetiva).toBe("9.9000");
+    expect(iii.tributos.find((t) => t.tributo === "CBS")!.percentual).toBe("1.6246"); // 9,9% × 16,41%
+    expect(iii.tributos.some((t) => t.tributo === "PIS")).toBe(false);
   });
 
   it("o mês apurado do extrato (histórico) manda sobre as notas", () => {
