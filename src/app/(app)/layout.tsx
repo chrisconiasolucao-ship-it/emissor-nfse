@@ -5,6 +5,7 @@ import { ItensMenu, type GrupoMenu } from "@/components/menu-lateral";
 import { TrocarEmpresa } from "@/components/trocar-empresa";
 import { JanelaNovidades } from "@/components/novidades";
 import { novidadesDoPerfil } from "@/lib/novidades/lista";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { contaEmite, eDono, eEscritorio, temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
@@ -14,6 +15,10 @@ import { cookies } from "next/headers";
 import { linkSuporte } from "@/lib/suporte";
 import { avisoDaMensalidade } from "@/lib/cobranca/aviso";
 import { AvisoMensalidade } from "@/components/aviso-mensalidade";
+import { AvisoTeste } from "@/components/aviso-teste";
+import { JanelaOferta } from "@/components/oferta-emissao";
+import { COOKIE_OFERTA } from "@/lib/teste-emissao";
+import { testeDaConta } from "@/lib/teste-emissao-dados";
 import { COOKIE_MODULO, MENU_MODULO, MODULOS, type Modulo } from "@/lib/modulos";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +34,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const escritorio = eEscritorio(perfil);
   const producao = process.env.NFSE_AMBIENTE === "producao";
   const empresa = await empresaAtual(perfil);
+  const teste = escritorio ? await testeDaConta(perfil.contaId) : ({ tipo: "nenhuma" } as const);
+  // quem está testando ou já paga pelo escritório tem o plano e as faturas no menu
+  const temPlano = escritorio && (teste.tipo === "testando" || ((await supabaseAdmin().from("cobranca").select("id", { count: "exact", head: true }).eq("conta_id", perfil.contaId).eq("tipo", "escritorio").eq("situacao", "ativa")).count ?? 0) > 0);
   const daEmpresa = [
     { href: "/painel", rotulo: "Painel" },
     { href: "/notas", rotulo: "Notas" },
@@ -59,6 +67,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             { href: "/contador", rotulo: "Cadastro do contador" },
             { href: "/avisos", rotulo: "Avisos" },
             { href: "/municipios", rotulo: "Municípios" },
+            ...(temPlano ? [{ href: "/planos", rotulo: "Plano e faturas" }] : []),
           ] },
           ...(eDono(perfil) ? [{ titulo: "Produto", itens: [{ href: "/contas", rotulo: "Contas e acessos" }, { href: "/cobranca", rotulo: "Cobrança" }] }] : []),
         ];
@@ -85,7 +94,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           { titulo: "Escritório", itens: [{ href: "/api/empresa-atual?para=/comecar", rotulo: "Primeiros passos", simples: true }] },
         ]
       : [
-          { titulo: "TEU BUSCA ADN", itens: [{ href: "/comecar", rotulo: "Primeiros passos" }, { href: "/relatorios", rotulo: "Relatórios" }] },
+          { titulo: "TEU BUSCA ADN", itens: [{ href: "/comecar", rotulo: "Primeiros passos" }, { href: "/relatorios", rotulo: "Relatórios" }, { href: "/planos", rotulo: "Emitir notas: planos" }] },
           ...comuns,
         ];
   const porModulo: Partial<Record<Modulo, GrupoMenu[]>> = {
@@ -109,8 +118,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const mensalidade = await avisoDaMensalidade(perfil, empresa?.id ?? null, hoje);
   // novidades que este usuário ainda não viu (aparece uma vez; Acessar ou Entendi marcam como vistas)
   const novidades = novidadesDoPerfil(perfil, perfil.criadoEm).filter((n) => !perfil.novidadesVistas.includes(n.id));
+  // teste grátis da emissão (0049): oferta para o escritório que só busca no ADN; uma janela por vez, novidades primeiro
+  const oferecer = teste.tipo === "oferta" && contaEmite(perfil, hoje) && novidades.length === 0 && !(await cookies()).has(COOKIE_OFERTA);
   return (
     <>
+      {oferecer && <JanelaOferta />}
       {novidades.length > 0 && <JanelaNovidades novidades={novidades} />}
       {/* Faixa só no ambiente de teste; na produção real ela some (pedido do José, 30/11/2026). */}
       {!producao && <div className="faixa restrita">PRODUÇÃO RESTRITA · teste, sem valor fiscal</div>}
@@ -135,7 +147,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="quem"><i aria-hidden="true">{iniciais(nome)}</i><span><b>{nome}</b>{PAPEL[perfil.papel] ?? perfil.papel}</span></div>
           <form action="/api/auth/sair" method="post" className="sair"><button type="submit" className="mini secundario">Sair</button></form>
         </aside>
-        <main>{avisoConta && <div className="msg erro" role="status">{avisoConta} <a href={linkSuporte()} target="_blank" rel="noopener noreferrer">Falar com o suporte no WhatsApp</a></div>}{mensalidade && <AvisoMensalidade aviso={mensalidade} />}{children}</main>
+        <main>{avisoConta && <div className="msg erro" role="status">{avisoConta} <a href={linkSuporte()} target="_blank" rel="noopener noreferrer">Falar com o suporte no WhatsApp</a></div>}{mensalidade && <AvisoMensalidade aviso={mensalidade} />}{teste.tipo === "testando" && <AvisoTeste ate={teste.ate} dias={teste.dias} />}{children}</main>
       </div>
     </>
   );

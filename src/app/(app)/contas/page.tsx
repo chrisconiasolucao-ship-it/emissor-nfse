@@ -5,6 +5,7 @@ import { perfilAtual } from "@/lib/auth/sessao";
 import { documento } from "@/lib/formato";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { MODULOS } from "@/lib/modulos";
+import { situacaoDoTeste } from "@/lib/teste-emissao";
 import { telefoneWhatsApp } from "@/lib/envio/mensagens";
 import { PAPEL_ESCRITORIO } from "@/lib/auth/usuarios-conta";
 import { adicionarUsuarioConta, alterarModulos, alterarSituacao, alterarUsuarioConta, criarConta, decidirPedido, decidirTroca, novoLink } from "./actions";
@@ -44,6 +45,12 @@ export default async function Contas() {
     admin.from("pedido_acesso").select("id, tipo, nome_conta, documento, responsavel, email, telefone, mensagem, criado_em").eq("situacao", "pendente").order("criado_em"),
     admin.from("conta_modulo").select("conta_id, modulo, liberado, ate"),
   ]);
+  // teste grátis da emissão (0049); sem o SQL ainda, a lista vem vazia
+  const { data: testes } = await admin.from("teste_emissao").select("conta_id, ate");
+  const testeDe = (conta: string) => {
+    const s = situacaoDoTeste((mods ?? []).filter((m) => m.conta_id === conta), (testes ?? []).find((t) => t.conta_id === conta)?.ate ?? null, hoje());
+    return s.tipo === "testando" ? ` · testando a emissão até ${data(s.ate)}` : s.tipo === "terminou" ? ` · teste da emissão terminou em ${data(s.ate)}, sem contratar` : "";
+  };
   // trocas de escritório (0037): abertas, e as resolvidas nos últimos 30 dias
   const desde = trintaDiasAtras();
   const { data: trocas } = await admin.from("troca_escritorio")
@@ -172,7 +179,7 @@ export default async function Contas() {
               <div>
                 <h2 style={{ margin: 0 }}>{c.nome}{propria ? " (sua conta)" : ""}</h2>
                 <span className="suave">
-                  {c.tipo === "empresario" ? "Empresário" : "Escritório"}{modulo(c.id, "busca")?.liberado && !modulo(c.id, "emissor")?.liberado ? " · só busca no ADN e lote" : ""}{c.documento ? ` · ${documento(c.documento)}` : ""} · {qtdEmpresas(c.id)} {qtdEmpresas(c.id) === 1 ? "empresa ativa" : "empresas ativas"} · desde {new Date(c.criado_em).toLocaleDateString("pt-BR")}{foneNoCabecalho && <> · <Fone numero={c.telefone} /></>}
+                  {c.tipo === "empresario" ? "Empresário" : "Escritório"}{modulo(c.id, "busca")?.liberado && !modulo(c.id, "emissor")?.liberado ? " · só busca no ADN e lote" : ""}{testeDe(c.id)}{c.documento ? ` · ${documento(c.documento)}` : ""} · {qtdEmpresas(c.id)} {qtdEmpresas(c.id) === 1 ? "empresa ativa" : "empresas ativas"} · desde {new Date(c.criado_em).toLocaleDateString("pt-BR")}{foneNoCabecalho && <> · <Fone numero={c.telefone} /></>}
                 </span>
               </div>
               <span className={`selo ${vencida(c) ? "rejeitada" : s.selo}`}>

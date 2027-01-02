@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { eEscritorio, temModulo } from "@/lib/auth/permissoes";
+import { contaEmite, eEscritorio, temModulo } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
 import { documento } from "@/lib/formato";
 import { trilhaBusca, type EmpresaTrilha } from "@/lib/trilha-busca";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
+import { CartaoOferta } from "@/components/oferta-emissao";
+import { testeDaConta } from "@/lib/teste-emissao-dados";
 import { linkSuporte } from "@/lib/suporte";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +27,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   const { sem } = await searchParams;
   const escritorio = eEscritorio(perfil);
   const db = await supabaseServidor();
+  const teste = escritorio && contaEmite(perfil, new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })) ? await testeDaConta(perfil.contaId) : ({ tipo: "nenhuma" } as const);
 
   // RLS: só as empresas da conta (escritório) ou a do cliente
   const { data: lidas } = await db.from("empresa").select("id, razao_social, cnpj, certificado_uso, certificado_conta_id").eq("ativa", true).order("razao_social");
@@ -71,7 +74,8 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
           <p>O seu acesso é para buscar no ADN da Receita as notas de serviço das suas empresas (prestadas e tomadas), conferir nos relatórios e baixar os XMLs em lote para o seu sistema. Emitir e cancelar notas não fazem parte dele.</p>
         </div>
       </div>
-      {sem === "emissor" && <div className="msg alerta" role="status">Emitir, cancelar e cadastrar tomadores e serviços não estão liberados para a sua conta. Para liberar, <a href={linkSuporte("Olá! Quero liberar a emissão de notas na minha conta.")} target="_blank" rel="noopener noreferrer">fale com o suporte no WhatsApp</a>.</div>}
+      {sem === "emissor" && <div className="msg alerta" role="status">Emitir, cancelar e cadastrar tomadores e serviços não fazem parte do seu acesso. {teste.tipo === "nenhuma" ? <>Para liberar, <a href={linkSuporte("Olá! Quero liberar a emissão de notas na minha conta.")} target="_blank" rel="noopener noreferrer">fale com o suporte no WhatsApp</a>.</> : <>Para liberar, <Link href="/planos">{teste.tipo === "oferta" ? "teste grátis por 7 dias" : "contrate um plano"}</Link>.</>}</div>}
+      {(teste.tipo === "oferta" || teste.tipo === "terminou") && <CartaoOferta terminouEm={teste.tipo === "terminou" ? teste.ate : null} />}
 
       <section className="cartao trilha" aria-labelledby="t-trilha">
         <div className="trilha-cab">

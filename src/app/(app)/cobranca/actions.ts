@@ -6,7 +6,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { auditar } from "@/lib/auditoria/audit";
 import { eDono, exigir, type Perfil } from "@/lib/auth/permissoes";
 import { perfilAtual } from "@/lib/auth/sessao";
-import { asaas, buscarAssinatura, encerrarAssinatura, garantirAssinatura, garantirCliente, mudarValorAssinatura } from "@/lib/cobranca/asaas";
+import { abrirCobranca, ligarNoAsaas, semSql, type Cobranca, type NovaCobranca } from "@/lib/cobranca/abrir";
+import { asaas, buscarAssinatura, encerrarAssinatura, mudarValorAssinatura } from "@/lib/cobranca/asaas";
 import { valorNaFaixa, type Faixa, type FaixaContratada } from "@/lib/cobranca/regras";
 import { empresasQueContam } from "@/lib/cobranca/contagem";
 import { sincronizarCobranca } from "@/lib/cobranca/sincronizar";
@@ -32,7 +33,6 @@ const pagadorSchema = z.object({
   telefone: z.string().trim().max(30).optional().transform((v) => v || null),
   vencimento: dataSchema.refine((d) => d >= hoje(), "o 1º vencimento não pode ser no passado"),
 });
-type Pagador = z.infer<typeof pagadorSchema> & { documento: string };
 
 async function dono(): Promise<Perfil> {
   const perfil = await perfilAtual();
@@ -41,10 +41,7 @@ async function dono(): Promise<Perfil> {
 }
 const falha = (e: unknown): Estado => ({ erro: e instanceof Error ? e.message : String(e) });
 const erros = (e: z.ZodError): Estado => ({ erro: e.issues.map((i) => i.message).join("; ") });
-const semSql = (m: string) => (/cobranca/.test(m) && /schema cache|does not exist/.test(m) ? "Rode antes os SQL 0045_cobranca.sql e 0046_faixas_cobranca.sql no banco." : m);
 const atualizar = () => revalidatePath("/", "layout");
-
-type Cobranca = { id: string; conta_id: string; tipo: "empresa" | "escritorio"; situacao: string; pagador_nome: string; pagador_documento: string; pagador_email: string; pagador_telefone: string | null; valor: string | number; limite_empresas: number | null; valor_base: string | number | null; valor_extra: string | number | null; primeiro_vencimento: string; asaas_cliente_id: string | null; asaas_assinatura_id: string | null };
 
 async function ler(db: SupabaseClient, id: unknown, situacoes: string[]): Promise<Cobranca> {
   const { data, error } = await db.from("cobranca").select("*").eq("id", z.uuid().parse(id)).in("situacao", situacoes).maybeSingle();
@@ -53,42 +50,11 @@ async function ler(db: SupabaseClient, id: unknown, situacoes: string[]): Promis
   return data as Cobranca;
 }
 
-/** Cria (ou termina de criar) cliente e assinatura no Asaas. A referência é o id da cobrança: repetir não duplica. */
-async function ligarNoAsaas(db: SupabaseClient, c: Cobranca): Promise<void> {
-  const a = asaas();
-  const cliente = c.asaas_cliente_id ?? await garantirCliente(a, { nome: c.pagador_nome, documento: c.pagador_documento, email: c.pagador_email, telefone: c.pagador_telefone }, c.id);
-  const assinatura = await garantirAssinatura(a, { clienteId: cliente, valor: dinheiro(c.valor), vencimento: c.primeiro_vencimento, descricao: "Mensalidade do Teu Emissor" }, c.id);
-  const { error } = await db.from("cobranca").update({ asaas_cliente_id: cliente, asaas_assinatura_id: assinatura, situacao: "ativa" }).eq("id", c.id);
-  if (error) throw new Error(error.message);
-  // a conta em cortesia trava inteira no fim da data; com cobrança, quem não paga em dia trava sozinho (0045)
-  const { error: e2 } = await db.from("conta").update({ situacao: "ativa", motivo_situacao: "cobrança ligada" }).eq("id", c.conta_id).eq("situacao", "teste");
-  if (e2) throw new Error(`A cobrança foi criada, mas a conta continua em cortesia: ${e2.message}`);
-  // a 1ª fatura pode demorar alguns segundos no Asaas; o aviso e a rotina diária completam
-  await sincronizarCobranca(db, { id: c.id, asaas_assinatura_id: assinatura }, a).catch((e) => console.error(JSON.stringify({ acao: "conferir_cobranca", cobranca: c.id, erro: String(e) })));
-}
-
-async function abrir(perfil: Perfil, d: { contaId: string; tipo: "empresa" | "escritorio"; empresas: string[]; faixa: FaixaContratada | null; valor: string; trava: boolean; pagador: Pagador }): Promise<Estado> {
-  const db = supabaseAdmin();
-  asaas(); // sem a chave, para antes de gravar
-  const { data: c, error } = await db.from("cobranca").insert({
-    conta_id: d.contaId, tipo: d.tipo, pagador_nome: d.pagador.nome, pagador_documento: d.pagador.documento, pagador_email: d.pagador.email, pagador_telefone: d.pagador.telefone,
-    valor: d.valor, ...(d.faixa ?? {}), primeiro_vencimento: d.pagador.vencimento, trava_atraso: d.trava, criado_por: perfil.usuarioId,
-  }).select("*").single();
-  if (error || !c) return { erro: error?.code === "23505" ? "Este escritório já tem uma mensalidade." : semSql(error?.message ?? "não gravou a cobrança") };
-  // só a empresa que paga a própria mensalidade fica ligada à cobrança; as do escritório contam sozinhas (0046)
-  const l = d.empresas.length === 0 ? { error: null } : await db.from("cobranca_empresa").insert(d.empresas.map((empresa_id) => ({ empresa_id, cobranca_id: c.id })));
-  if (l.error) {
-    await db.from("cobranca").delete().eq("id", c.id);
-    return { erro: l.error.code === "23505" ? "Uma das empresas já tem quem pague. Atualize a página." : l.error.message };
-  }
-  await auditar(db, { empresaId: null, acao: "abrir_cobranca", entidade: "cobranca", entidadeId: c.id, depois: { tipo: d.tipo, conta_id: d.contaId, empresas: d.empresas, faixa: d.faixa, valor: d.valor, vencimento: d.pagador.vencimento, trava: d.trava }, quem: perfil.usuarioId });
-  try {
-    await ligarNoAsaas(db, c as Cobranca);
-  } catch (e) {
-    atualizar();
-    return { erro: `${e instanceof Error ? e.message : String(e)} A cobrança ficou como Incompleta: use Tentar de novo ou Parar de cobrar.` };
-  }
-  atualizar();
+/** Abre a cobrança pela tela do dono e traduz o resultado para a tela. */
+async function abrir(perfil: Perfil, d: Omit<NovaCobranca, "quem">): Promise<Estado> {
+  const r = await abrirCobranca(supabaseAdmin(), { ...d, quem: perfil.usuarioId });
+  if (r.gravada) atualizar();
+  if (!r.ok) return { erro: r.gravada ? `${r.erro} A cobrança ficou como Incompleta: use Tentar de novo ou Parar de cobrar.` : r.erro };
   return { ok: true, mensagem: `Cobrança criada: ${reais(d.valor)} por mês, 1º vencimento em ${dataBR(d.pagador.vencimento)}.` };
 }
 
