@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { comparar, lerValoresDevidos, montarDeclaracao, siafiDoIbge, ufDoIbge, valoresDoCalculo, type MontarDeclaracao } from "@/lib/das/pgdas2027";
 import { corpoPedido, ErroReceita, lerResposta, obterToken } from "@/lib/das/receita-integra";
-import { montarApuracao } from "@/lib/das/apuracao";
+import { montarApuracao, janelaDoRbt12 } from "@/lib/das/apuracao";
 
 const MATRIZ = "12345678000190";
 const FILIAL = "12345678000270";
@@ -87,8 +87,9 @@ describe("PGDAS-D 2027: declaração pelas notas", () => {
 
 describe("PGDAS-D 2027: comparação com a Receita", () => {
   it("valores do nosso cálculo nos códigos da Receita (CBS 333333, IBS 2756)", () => {
-    const hist = Array.from({ length: 12 }, (_, i) => ({ competencia: `${i < 1 ? "2026" : "2026"}-${String(i + 1).padStart(2, "0")}-01`, receita: "10000.00", folha: null }));
-    const a = montarApuracao({ competencia: "2027-01-01", notas: [nota("10000.00")], historico: hist, cativEmpresa: "07", issFixo: false, inicioAtividade: null });
+    // CBS/IBS no DAS só a partir do PA 03/2027 (Resolução CGSN 200/2026); janela nova: fev/2026 a jan/2027
+    const hist = janelaDoRbt12("2027-03-01").map((competencia) => ({ competencia, receita: "10000.00", folha: null }));
+    const a = montarApuracao({ competencia: "2027-03-01", notas: [nota("10000.00")], historico: hist, cativEmpresa: "07", issFixo: false, inicioAtividade: null });
     const v = valoresDoCalculo(a);
     const codigos = v.map((x) => x.codigoTributo);
     expect(codigos).toContain(333333);
