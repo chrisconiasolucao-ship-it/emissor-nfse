@@ -151,6 +151,15 @@ export const NOVIDADES: Novidade[] = [
     texto: "Nas empresas que mandam **IBS e CBS**, a **classificação** e o **indicador da operação (IndOp)** agora aparecem na própria nota. Se o serviço já tem, eles vêm preenchidos; se não tem, escolha ali mesmo e o sistema **guarda no cadastro do serviço** para a próxima.",
     link: (p) => (temModulo(p, "emissor") ? "/notas/nova" : null),
   },
+  {
+    id: "2027-01-credencial-empresa",
+    ajuda: "das-receita",
+    data: "2027-01-02",
+    titulo: "TEU DAS sem procuração",
+    icone: "🔑",
+    texto: "A empresa não deu procuração ao escritório? Agora ela pode gerar a **própria credencial** da Receita, e você cadastra em **TEU DAS › Configurações**. Para as empresas com procuração, continua valendo a credencial do escritório.",
+    link: (p) => (temModulo(p, "das") && eEscritorio(p) ? "/das/configuracoes" : null),
+  },
 ];
 
 export type NovidadeTela = { id: string; data: string; titulo: string; icone: string; texto: string; link: string; ajuda: string };

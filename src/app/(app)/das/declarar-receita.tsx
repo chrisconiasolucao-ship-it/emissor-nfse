@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseServidor } from "@/lib/supabase/server";
 import { conferirComReceita, consultarDeclaracao, gerarGuiaDas, transmitirDeclaracao } from "./api-actions";
 import { hrefDas } from "./contexto";
-import { declaracaoDoMes, situacaoCredencial } from "./pgdas";
+import { declaracaoDoMes, situacaoCredencial, situacaoPropria } from "./pgdas";
 
 type Linha = {
   id: string; operacao: string; situacao: string; tipo_declaracao: number | null; numero_declaracao: string | null; transmitida_em: string | null;
@@ -33,7 +33,10 @@ function Arquivos({ l }: { l: Linha }) {
  */
 export async function DeclararNaReceita({ perfil, empresa, competencia, edita }: { perfil: Perfil; empresa: { id: string; cnpj: string }; competencia: string; edita: boolean }) {
   const admin = supabaseAdmin();
-  const { semSql, credencial } = await situacaoCredencial(admin, perfil.contaId);
+  const [{ semSql, credencial: doEscritorio }, { credencial: propria }] = await Promise.all([
+    situacaoCredencial(admin, perfil.contaId), situacaoPropria(admin, { cnpj: empresa.cnpj, contaId: perfil.contaId }),
+  ]);
+  const credencial = propria ?? doEscritorio;
   const valeApi = competencia >= "2027-01-01";
   const db = await supabaseServidor();
   const { data: linhasRaw } = valeApi && !semSql
@@ -60,7 +63,7 @@ export async function DeclararNaReceita({ perfil, empresa, competencia, edita }:
       </div>
       {semSql && <div className="msg alerta">Esta função ainda não está ligada neste banco (falta o SQL 0040_pgdas_api.sql).</div>}
       {edita && !semSql && (!credencial || credencial.ultimo_teste_ok === false) && (
-        <div className="msg alerta">{credencial ? "A Receita não aceitou a credencial do escritório no último teste." : "Falta cadastrar a credencial da Receita do escritório."} <Link href={hrefDas("configuracoes", competencia)}>Abrir Configurações</Link></div>
+        <div className="msg alerta">{credencial ? `A Receita não aceitou a credencial ${propria ? "desta empresa" : "do escritório"} no último teste.` : "Falta cadastrar a credencial da Receita, do escritório ou desta empresa."} <Link href={hrefDas("configuracoes", competencia)}>Abrir Configurações</Link></div>
       )}
       {!valeApi ? (
         <p className="suave" style={{ marginTop: 0 }}>Até dezembro/2026 a declaração continua no portal do PGDAS-D. De janeiro/2027 em diante (a Receita liga a API em 01/02/2027), o TEU DAS confere, transmite e gera o DAS por aqui, em 3 passos.</p>
@@ -72,6 +75,7 @@ export async function DeclararNaReceita({ perfil, empresa, competencia, edita }:
             <div className={conf ? "feito" : passo === 1 ? "agora" : ""}>
               <h3>1. Conferir com a Receita</h3>
               <p>A Receita calcula sem transmitir nada. {conf ? `Conferido em ${quando(conf.criado_em)}.` : ""}</p>
+              {edita && credencial && <p className="suave">{propria ? "Com a credencial desta empresa." : "Com a credencial do escritório: a empresa precisa ter dado procuração."}</p>}
               {edita && credencial && d.pendencias.length === 0 && (
                 <Formulario acao={conferirComReceita} botao={<button type="submit" className={conf ? "secundario" : ""}>{conf ? "Conferir de novo" : "Conferir com a Receita"}</button>}>
                   <input type="hidden" name="empresa_id" value={empresa.id} />
