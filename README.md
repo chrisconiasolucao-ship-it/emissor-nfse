@@ -39,6 +39,7 @@ combina com as URLs da Sefin/ADN.
    `$aact_hmlg_`; produção: `$aact_prod_`) e `ASAAS_WEBHOOK_TOKEN` (`openssl rand -hex 32`). No Asaas, em
    Integrações → Webhooks, aponte os eventos de cobranças para `<app>/api/asaas/webhook` com o mesmo código.
    Mudou variável na Vercel: só vale depois de um novo deploy.
+10. **Teste grátis da emissão**: rode `0049_teste_emissao.sql`. Sem ele, a oferta não aparece para ninguém.
 
 A chave `CERT_MASTER_KEY` fica só na Vercel. Sem ela o certificado guardado não abre; perder a chave
 exige reenviar os certificados.

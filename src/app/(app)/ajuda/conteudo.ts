@@ -410,6 +410,28 @@ const NOVAS: Secao[] = [
 <p>Abra a nota em <strong>Notas</strong>, clique em <strong>Corrigir e reenviar</strong>, preencha o quadro <strong>IBS e CBS</strong> e clique em <strong>Emitir</strong>.</p>
 <p>Não sabe qual indicador usar? Confira com o contador da empresa: o sistema mostra as opções, mas não escolhe por você quando há mais de uma.</p>`,
   },
+  {
+    id: "teste-emissao",
+    titulo: "28. Testar a emissão grátis e contratar um plano",
+    html: `<p>O escritório que usa o Teu Emissor só para <strong>buscar no ADN</strong> pode testar a emissão de notas por <strong>7 dias grátis</strong> e contratar um plano sozinho, sem esperar liberação.</p>
+<h4>Começar o teste</h4>
+<ol>
+<li>Ao entrar, clique em <strong>Começar os 7 dias grátis</strong>, na janela ou no quadro de <strong>Primeiros passos</strong>.</li>
+<li>A emissão abre na hora, com as empresas e os certificados que você já cadastrou. Não pede cartão.</li>
+<li>Abra a empresa no <strong>Painel inicial</strong>, confira os dados fiscais em <strong>Cadastro da empresa</strong> e emita pela <strong>Nova nota</strong> (passo 6). São notas de verdade, com valor fiscal.</li>
+</ol>
+<p>Uma faixa no alto da tela mostra quantos dias faltam. O teste vale uma vez por escritório.</p>
+<h4>Contratar</h4>
+<ol>
+<li>Clique em <strong>Contratar</strong>, na faixa do teste, ou em <strong>Emitir notas: planos</strong>, no menu.</li>
+<li>Informe <strong>quantas empresas vão emitir nota</strong>. O sistema marca o plano certo e mostra o valor por mês.</li>
+<li>Confira os dados de quem paga, marque que concorda e clique em <strong>Contratar</strong>. Só o administrador do escritório contrata.</li>
+<li>A emissão fica liberada na hora. A fatura aparece em <strong>Plano e faturas</strong>, no menu do Painel inicial, com o link para pagar por Pix, boleto ou cartão.</li>
+</ol>
+<p>O 1º vencimento é no fim do teste, com pelo menos 3 dias para pagar. Para mudar de plano ou cancelar, fale com o suporte.</p>
+<h4>Se não contratar</h4>
+<p>Nada é cobrado. Depois do último dia, o acesso volta a ser só buscar no ADN e baixar em lote. As notas emitidas no teste continuam nos <strong>Relatórios</strong> e no <strong>Baixar em lote</strong>, e as notas agendadas deixam de sair. Para cancelar uma dessas notas sem contratar, use o portal da NFS-e.</p>`,
+  },
 ];
 
 /** Ordem do manual: passos 1 a 9, passos 10 em diante e, no fim, as Dúvidas comuns. */

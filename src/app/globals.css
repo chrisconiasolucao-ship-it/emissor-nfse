@@ -614,3 +614,36 @@ details.mais-usuario h3 { margin-top: 18px; }
 .atividade-simples .acoes.largo, .atividade-simples .msg.largo { width: auto; }
 .servicos-simples { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .servicos-simples li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+
+/* Teste grátis da emissão e planos (02/01/2027) */
+.oferta { background: var(--grafite); color: #fff; }
+.oferta h2 { margin: 0; color: #fff; font-size: 22px; line-height: 1.25; text-wrap: balance; }
+.oferta p { margin: 0; color: var(--grafite-texto); }
+.oferta-cartao { border-radius: var(--raio); padding: 22px 24px; display: grid; gap: 14px; justify-items: start; }
+.janela.oferta { position: relative; width: min(600px, 100%); padding: 30px 32px; gap: 18px; justify-items: start; }
+.janela.oferta .janela-x { position: absolute; top: 12px; right: 14px; color: var(--grafite-texto); }
+.janela.oferta .janela-x:hover { background: var(--grafite-2); color: #fff; }
+.janela.oferta h2 { font-size: 26px; }
+.oferta-selo { background: var(--gradiente-marca); color: var(--grafite); font-weight: 700; font-size: 13.5px; padding: 4px 12px; border-radius: 999px; }
+.oferta-vantagens { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.oferta-cartao .oferta-vantagens { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; width: 100%; }
+.oferta-vantagens li { display: grid; gap: 2px; }
+.oferta-vantagens span { color: var(--grafite-texto); font-size: 14px; }
+.oferta-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.form-oferta { display: grid; gap: 8px; margin: 0; }
+.form-oferta .acoes { order: -1; margin: 0; }
+button.botao-oferta, .botao.botao-oferta { background: var(--verde-marca); border-color: var(--verde-marca); color: var(--grafite); }
+button.botao-oferta:hover, .botao.botao-oferta:hover { background: #6be0a5; border-color: #6be0a5; color: var(--grafite); }
+.oferta .oferta-condicao { font-size: 13px; }
+.aviso-teste { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; background: var(--primaria-clara); color: var(--primaria-escura); border-radius: var(--raio-p); padding: 10px 14px; font-size: 14px; }
+.plano-qtd { margin-top: 10px; }
+.plano-qtd input { max-width: 140px; }
+form.grade label.aceite-plano { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 10px; }
+form.grade label.aceite-plano input { order: 0; grid-column: 1; grid-row: 1; width: auto; margin-top: 3px; }
+form.grade label.aceite-plano span { grid-column: 2; grid-row: 1; }
+.planos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+button.plano { display: grid; justify-content: start; justify-items: start; align-content: start; gap: 2px; padding: 14px 16px; background: var(--cartao); color: var(--texto); border-color: var(--borda-forte); font-weight: 400; text-align: left; white-space: normal; }
+button.plano:hover:not(:disabled) { background: var(--cartao); border-color: var(--primaria); color: var(--texto); }
+button.plano strong { font-size: 22px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+button.plano span { font-size: 13px; color: var(--suave); }
+button.plano.escolhido-plano { border-color: var(--primaria); background: var(--primaria-clara); box-shadow: inset 0 0 0 1px var(--primaria); }
