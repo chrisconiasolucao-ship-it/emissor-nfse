@@ -26,9 +26,21 @@ export function mesAntes(competencia: string, n: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
 
-/** Os 12 meses anteriores à competência, do mais antigo ao mais novo (base do RBT12 e do fator R). */
+/** Os 12 meses anteriores à competência, do mais antigo ao mais novo. */
 export function dozeMeses(competencia: string): string[] {
   return Array.from({ length: 12 }, (_, i) => mesAntes(competencia, 12 - i));
+}
+
+/**
+ * Primeiro período de apuração com a janela nova do RBT12 e da folha (FS12): a LC 214/2025 mudou para os 12 meses
+ * anteriores ao mês que antecede o período (pula o mês anterior), e a Resolução CGSN 200/2026 suspendeu a mudança
+ * em 01 e 02/2027 (DOU 29/12/2026). Ex.: PA 02/2027 = fev/2026 a jan/2027; PA 03/2027 = fev/2026 a jan/2027.
+ */
+export const INICIO_JANELA_NOVA = "2027-03-01";
+
+/** Meses do RBT12 e do fator R do período de apuração, do mais antigo ao mais novo. */
+export function janelaDoRbt12(competencia: string): string[] {
+  return competencia >= INICIO_JANELA_NOVA ? dozeMeses(mesAntes(competencia, 1)) : dozeMeses(competencia);
 }
 
 /**
@@ -118,8 +130,8 @@ export function receitasDasNotas(notas: readonly NotaDoMes[], cativEmpresa: stri
  * RBT12 e folha de 12 meses do período de apuração, a partir do histórico, com o proporcional de quem começou há
  * menos de 12 meses. receitaDoMes só entra no proporcional do 1º mês (receita do mês × 12).
  */
-export function baseDoRbt12(p: { competencia: string; historico: readonly MesHistorico[]; receitaDoMes: Valor; inicioAtividade: string | null }) {
-  const meses = dozeMeses(p.competencia);
+export function baseDoRbt12(p: { competencia: string; historico: readonly MesHistorico[]; receitaDoMes: Valor; inicioAtividade: string | null; meses?: readonly string[] }) {
+  const meses = p.meses ?? janelaDoRbt12(p.competencia);
   const doMes = (c: string) => p.historico.find((h) => h.competencia === c);
   const inicio = p.inicioAtividade ? `${p.inicioAtividade.slice(0, 7)}-01` : null;
   const ativos = inicio ? meses.filter((c) => c >= inicio) : meses;
@@ -200,8 +212,9 @@ export type AliquotaParaNotas = {
 const ORDEM_ANEXO: AnexoAtividade[] = ["I", "II", "III", "IV", "V_fator_r", "V"];
 
 /**
- * Alíquota efetiva para as notas de M + 2, calculada na apuração de M: é a alíquota do período M + 1, cujo RBT12
- * são os 12 meses até M (o próprio mês apurado entra). Ex.: apurando novembro/2026, o RBT12 vai de dez/2025 a
+ * Alíquota efetiva para as notas de M + 2, calculada na apuração de M, com o RBT12 dos 12 meses até M (o próprio
+ * mês apurado entra). A partir do PA 03/2027 essa é a janela do próprio mês das notas (12 meses antes do mês
+ * anterior); antes, era a do PA M + 1. Ex.: apurando novembro/2026, o RBT12 vai de dez/2025 a
  * nov/2026 e a alíquota vale para as notas de janeiro/2027. A repartição usa a tabela do mês das notas.
  */
 export function aliquotaParaNotas(p: {
@@ -216,7 +229,8 @@ export function aliquotaParaNotas(p: {
   const doHist = p.historico.find((h) => h.competencia === p.competencia);
   const receitaBase = doHist ? lerValor(String(doHist.receita)).toFixed(2) : lerValor(p.receitaDoMes).toFixed(2);
   const historico = doHist ? p.historico : [...p.historico, { competencia: p.competencia, receita: receitaBase, folha: null }];
-  const b = baseDoRbt12({ competencia: competenciaRbt12, historico, receitaDoMes: receitaBase, inicioAtividade: p.inicioAtividade });
+  // os 12 meses até M: é a janela nova do PA das notas (M + 2) e, na regra antiga, a do PA M + 1
+  const b = baseDoRbt12({ competencia: competenciaRbt12, historico, receitaDoMes: receitaBase, inicioAtividade: p.inicioAtividade, meses: dozeMeses(competenciaRbt12) });
   const tabelas = tabelasDe(competenciaNotas);
   const avisos: string[] = [];
   const fr = b.folha12 === null ? null : fatorR(b.folha12, b.rbt12);

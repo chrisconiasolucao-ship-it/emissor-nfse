@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { aliquotaParaNotas, anexoDoCAtv, dozeMeses, montarApuracao, receitaParaGuardar, receitasDasNotas, type MesHistorico } from "@/lib/das/apuracao";
+import { aliquotaParaNotas, anexoDoCAtv, dozeMeses, janelaDoRbt12, mesAntes, montarApuracao, receitaParaGuardar, receitasDasNotas, type MesHistorico } from "@/lib/das/apuracao";
 import type { AnexoAtividade } from "@/lib/das/calculo";
 import { semDuplicadas } from "@/lib/notas/importadas";
 
@@ -9,8 +9,10 @@ import { semDuplicadas } from "@/lib/notas/importadas";
  * juntas, notas do sistema e do ADN, histórico de 12 meses e o próprio mês apurado.
  */
 export async function carregarApuracao(db: SupabaseClient, empresa: { id: string; cnpj: string; contaId?: string }, competencia: string) {
-  const meses = dozeMeses(competencia);
-  const comMes = [...meses, competencia];
+  const meses = janelaDoRbt12(competencia);
+  // a alíquota das notas de M + 2 usa os 12 meses até M: na janela nova o mês anterior fica fora de `meses`
+  const paraNotas = dozeMeses(mesAntes(competencia, -1));
+  const comMes = [...new Set([...meses, ...paraNotas, competencia])];
   // Matriz e filiais (empresas da conta com o mesmo CNPJ básico) apuram juntas: um RBT12, uma parcela por estabelecimento.
   // com o cliente admin (sem RLS), contaId limita o grupo à conta da empresa
   let q = db.from("empresa").select("id, cnpj, cod_municipio, cativ_sn, regime_iss, das_inicio_atividade")
@@ -54,7 +56,10 @@ export async function carregarApuracao(db: SupabaseClient, empresa: { id: string
   // histórico: o desta empresa primeiro; mês que faltar vem de outro estabelecimento (o extrato é do CNPJ básico)
   const todasLinhas = (hist ?? []) as (MesHistorico & { origem: string; empresa_id: string })[];
   const historico = todasLinhas.filter((h) => h.empresa_id === empresa.id);
-  const doGrupo = meses.map((m) => historico.find((h) => h.competencia === m) ?? todasLinhas.find((h) => h.competencia === m)).filter((h): h is MesHistorico & { origem: string; empresa_id: string } => Boolean(h));
+  const doMesNoGrupo = (m: string) => historico.find((h) => h.competencia === m) ?? todasLinhas.find((h) => h.competencia === m);
+  type Linha = MesHistorico & { origem: string; empresa_id: string };
+  const doGrupo = meses.map(doMesNoGrupo).filter((h): h is Linha => Boolean(h));
+  const doGrupoNotas = paraNotas.filter((m) => m !== competencia).map(doMesNoGrupo).filter((h): h is Linha => Boolean(h));
   const a = montarApuracao({
     competencia,
     notas: [...doSistema, ...doAdn],
@@ -75,7 +80,7 @@ export async function carregarApuracao(db: SupabaseClient, empresa: { id: string
   const mesApurado = guardado && { ...guardado, ...receitaParaGuardar(guardado, a.receitaDoMes) };
   const proxima = aliquotaParaNotas({
     competencia,
-    historico: mesApurado ? [...doGrupo, mesApurado] : doGrupo,
+    historico: mesApurado ? [...doGrupoNotas, mesApurado] : doGrupoNotas,
     receitaDoMes: a.receitaDoMes,
     inicioAtividade: (emp?.das_inicio_atividade as string | null) ?? null,
     anexos: [...anexos],

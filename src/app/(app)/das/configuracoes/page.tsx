@@ -6,6 +6,7 @@ import { importarExtratos, preencherComNotas, salvarHistorico, salvarInicioAtivi
 import { CabecalhoDas } from "../cabecalho";
 import { campo, competenciaDaTela, contextoDas, nomeMes } from "../contexto";
 import { carregarApuracao } from "../dados";
+import { INICIO_JANELA_NOVA } from "@/lib/das/apuracao";
 import { CredencialEmpresa, CredencialReceita } from "./credencial";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function ConfiguracoesDas({ searchParams }: { searchParams:
           <h2 style={{ margin: 0 }}>Receitas e folhas anteriores</h2>
           <span className={falta ? "selo na_fila" : "selo autorizada"}>{falta ? a.mesesSemDado.length === 1 ? "falta 1 mês" : `faltam ${a.mesesSemDado.length} meses` : "completo"}</span>
         </div>
-        <p><strong>Só desta empresa:</strong> os 12 meses antes de {nomeMes(competencia)}.</p>
+        <p><strong>Só desta empresa:</strong> {nomeMes(meses[0]!)} a {nomeMes(meses[meses.length - 1]!)}, os 12 meses {competencia >= INICIO_JANELA_NOVA ? "antes do mês anterior a" : "antes de"} {nomeMes(competencia)}.</p>
         {deOutro > 0 && <div className="msg alerta">{deOutro} {deOutro === 1 ? "mês veio" : "meses vieram"} de outro estabelecimento do mesmo CNPJ básico.</div>}
         <p className="suave">Base do RBT12 e do fator R na apuração de {nomeMes(competencia)}. A receita e a folha do próprio mês ficam em Apuração do mês. O jeito mais rápido é importar o extrato do PGDAS-D: cada extrato traz 20 meses anteriores e o próprio mês.</p>
         {edita ? (

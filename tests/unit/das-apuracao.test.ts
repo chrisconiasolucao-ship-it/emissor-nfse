@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { lerExtratoPgdas } from "@/lib/das/extrato-pgdas";
-import { anexoDoCAtv, dozeMeses, montarApuracao, receitaParaGuardar, receitasDasNotas } from "@/lib/das/apuracao";
+import { anexoDoCAtv, dozeMeses, janelaDoRbt12, montarApuracao, receitaParaGuardar, receitasDasNotas } from "@/lib/das/apuracao";
 
 describe("apuração do DAS pelas notas", () => {
   it("cAtvSN vira anexo", () => {
@@ -81,5 +81,24 @@ describe("regressão do FluxoDAS: extrato de 09/2026 (Anexo III, matriz e filial
     ], null, false);
     expect(receitas.map((r) => r.descricao)).toEqual(["Anexo III · ISS para outro município (13)", "Anexo III · ISS do próprio município (14)", "Anexo III · ISS retido (15)"]);
     expect(avisos.some((x) => /outro município/.test(x))).toBe(true);
+  });
+});
+
+describe("janela do RBT12 na virada (LC 214/2025 e Resolução CGSN 200/2026)", () => {
+  it("dez/2026, jan e fev/2027 seguem os 12 meses anteriores; a partir de mar/2027, 12 meses antes do mês anterior", () => {
+    expect(janelaDoRbt12("2026-12-01")).toEqual(dozeMeses("2026-12-01")); // dez/2025 a nov/2026
+    expect(janelaDoRbt12("2027-01-01")[0]).toBe("2026-01-01");
+    expect(janelaDoRbt12("2027-01-01").at(-1)).toBe("2026-12-01");
+    expect(janelaDoRbt12("2027-02-01").at(-1)).toBe("2027-01-01"); // fev/2026 a jan/2027
+    expect(janelaDoRbt12("2027-03-01")[0]).toBe("2026-02-01"); // fev/2026 a jan/2027 (mesma de fevereiro)
+    expect(janelaDoRbt12("2027-03-01").at(-1)).toBe("2027-01-01");
+    expect(janelaDoRbt12("2027-05-01")[0]).toBe("2026-04-01"); // abr/2026 a mar/2027
+    expect(janelaDoRbt12("2027-05-01").at(-1)).toBe("2027-03-01");
+  });
+
+  it("a apuração de março/2027 não usa a receita de fevereiro no RBT12", () => {
+    const hist = [...janelaDoRbt12("2027-03-01"), "2027-02-01"].map((competencia) => ({ competencia, receita: competencia === "2027-02-01" ? "999999.00" : "10000.00", folha: null }));
+    const a = montarApuracao({ competencia: "2027-03-01", notas: [], historico: hist, cativEmpresa: "07", issFixo: false, inicioAtividade: null });
+    expect(a.rbt12).toBe("120000.00");
   });
 });
